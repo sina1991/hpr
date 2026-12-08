@@ -1,0 +1,1 @@
+Initial empty-repository bootstrap for HPR. The first commit establishes Git history; implementation is restricted to feat/phase1-gold-data.
