@@ -152,7 +152,7 @@ class Replay:
                 elif (price-p["tp"])*d>=0: self.close_trade(mode,stamp,price,"TP",evidence=evidence)
 
     def observe_m1_close(self, bar):
-        """Evaluate brackets for positions already open at the candle's open."""
+        """Resolve OHLC bracket and resting-limit touches without inventing timestamps."""
         stamp=bar.time+60
         for mode,p in self.positions.items():
             if not p or p["entry_time"]>bar.time:
@@ -165,6 +165,22 @@ class Replay:
                 self.close_trade(mode,stamp,p["sl"] if stop else p["tp"],
                                  "SL" if stop else "TP",
                                  evidence="m1_range",ambiguous=stop and target)
+        for mode,order in list(self.orders.items()):
+            if (order["type"]!="limit" or order["created_at"]>bar.time
+                    or stamp>order["expires_at"] or self.positions[mode]):
+                continue
+            d=order["direction"]
+            extreme=bar.low if d==1 else bar.high
+            limit=order["requested_price"]
+            if (self.fill(extreme,d)-limit)*d>0:
+                continue
+            # Infer only a touch at the limit, not a better price at the wick.
+            cost=self.config.spread/2+self.config.slippage
+            self.open_trade(mode,order,stamp,limit-d*cost,evidence="m1_range")
+            if self.positions[mode] and (extreme-order["sl"])*d<=0:
+                self.close_trade(mode,stamp,order["sl"],"SL",evidence="m1_range",
+                                 ambiguous=(bar.high>=order["tp"] if d==1 else bar.low<=order["tp"]))
+            # A target wick alone cannot prove TP was touched after the entry.
         self.observe(stamp,bar.close)
 
     def close_bar(self, bar):

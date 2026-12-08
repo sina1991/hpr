@@ -184,3 +184,21 @@ def test_team_activity_and_public_watch(tmp_path):
     assert key not in str(activity)
     assert client.get('/watch').status_code==200
     assert len(client.get('/watch/market').json()['candles'])==5
+
+def test_resting_limit_fills_on_wick_without_assuming_target_order(tmp_path):
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    with store.connect() as db:
+        db.execute('UPDATE candles SET high=130 WHERE time=180')
+        db.execute('UPDATE candles SET high=130 WHERE time=240')
+    replay=Replay(path,0,300,mode='hybrid',enabled=('pullback',))
+    for _ in range(4): state=replay.step()
+    assert state['pending_orders'][0]['requested_price']==108
+    state=replay.step()
+    position=state['open_trades'][0]
+    assert (position['entry_price'],position['entry_evidence'])==(108,'m1_range')
+    assert not state['closed_trades']
+    trade=replay.step()['closed_trades'][0]
+    assert trade['reason']=='TP' and trade['entry_time']==240 and trade['exit_time']==300
+    result=TestClient(create_app(path)).get('/research/run?start=0&strategies=pullback').json()['results'][0]
+    assert result['trades'][0]==trade

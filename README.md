@@ -157,15 +157,9 @@ variants remain separate future research tasks.
 python -m hpr backtest --strategy spike-immediate --strategy spike-pullback > spike-backtest.json
 ```
 
-Immediate means target on confirmation, filled at next observed open.
-Pullback waits up to 10 consecutive minutes for a later bar touching the
-gap and closing back at or beyond its near edge; a close at or beyond the
-far edge invalidates the setup. Missing minutes cancel pending setups.
-One position per strategy. Experimental exit: close at/beyond the far gap
-edge or 2R target calculated from the entry signal close, executed at the
-next open. These are close-confirmed thresholds, not broker stop/limit
-orders or exact realized risk. Thresholds are research defaults, not
-validated Al Brooks trading rules. No real orders.
+Immediate submits a market entry after confirmation. Pullback submits a resting
+limit at the near P-Gap edge. Stops are based on C1 plus the configured buffer.
+Each strategy has at most one position or pending entry.
 
 ### Live shadow replay (experimental)
 
@@ -250,8 +244,8 @@ samples. With the default 10-second poll interval, spacing is approximately
 10 seconds plus request/backfill latency; no guarantee of exact 10s ticks.
 Existing history is not reconstructed. Check /research/samples for coverage.
 
-In the Replay slot select a UTC start/end (up to seven days), or select a
-start candle on the live chart, choose M1 or recorded samples, and initialize.
+In the main chart Replay toolbar select a UTC start/end (up to seven days), or select a
+start candle on the live chart, choose hybrid, M1, or recorded samples, and initialize.
 Play/Pause/Step and 1x–120x speed control time. M1 reveals real open at open
 time and real OHLC at close time, without invented intraminute movements.
 Sample mode constructs OHLC only from observed samples, and confirms a bar
@@ -265,8 +259,7 @@ market DB as replay-ledger.sqlite3; restart loses active in-memory sessions
 but preserves their last recorded trades/positions. Maximum eight active
 sessions, expire after one hour idle. No broker connections.
 
-The real-time and replay charts use the same chart-core.js renderer and
-toolbar, with isolated state and separate sources. Replay has candle/line/OHLC,
+The main chart switches between live and replay data. Replay has candle/line/OHLC,
 M1/M5/M15/H1 visual aggregation, SMA20, zoom, pan, crosshair, horizontal
 levels, full-screen view and P-Gap/trade overlays. Reset View resets only
 the chart viewport, not the virtual clock. Replay shows up to 1000 revealed
@@ -274,18 +267,15 @@ bars; no future bars are passed to the renderer.
 
 ### Replay order and trade inspection
 
-Immediate and confirmed Pullback retain their existing close-confirmed
-entry/exit model; entry orders execute at the next observation and exits
-are labeled SL/TP based on the triggering close. A separate experimental
-Limit strategy creates a pending buy/sell at the near edge of a qualified
-P-Gap, SL at the far edge, and TP at configured R from the limit price.
-It expires after the configured wait or invalidates beyond SL; it only
-fills when observed executable price (including costs) meets the limit.
-Limit exits use observed prices, not inferred OHLC intrabar ordering.
-All three have independent hypothetical capital, and combined P&L is
-the sum across independent accounts, not one account return.
+In M1 and uncovered hybrid minutes, a resting limit fills at its order price
+if the candle's executable extreme reaches it before the modeled expiry.
+The fill is recorded at candle close. A stop beyond the entry can trigger in
+that candle. A wick reaching TP in the entry candle does not by itself establish
+that the target was reached after entry. Subsequent candles use both extremes
+for active brackets, with SL first when both are touched and the order is unknown.
+Covered hybrid minutes use recorded observations in timestamp order. No real orders.
 
-Replay displays pending orders, waiting setups, order history, open and
+Replay displays pending orders, order history, open and
 closed trades, SL/TP, trigger time, net/gross P&L and commission, and
 per-strategy realized/unrealized totals. Manual Close and Cancel pause
 replay and execute at the latest known observation, not future data.
