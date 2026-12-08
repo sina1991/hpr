@@ -264,3 +264,10 @@ No forced exit at end. Research ledger is stored separately beside the
 market DB as replay-ledger.sqlite3; restart loses active in-memory sessions
 but preserves their last recorded trades/positions. Maximum eight active
 sessions, expire after one hour idle. No broker connections.
+
+The real-time and replay charts use the same chart-core.js renderer and
+toolbar, with isolated state and separate sources. Replay has candle/line/OHLC,
+M1/M5/M15/H1 visual aggregation, SMA20, zoom, pan, crosshair, horizontal
+levels, full-screen view and P-Gap/trade overlays. Reset View resets only
+the chart viewport, not the virtual clock. Replay shows up to 1000 revealed
+bars; no future bars are passed to the renderer.

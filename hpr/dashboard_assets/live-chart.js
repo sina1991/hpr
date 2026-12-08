@@ -1,74 +1,9 @@
 (() => {
-  const $=id=>document.getElementById(id),canvas=$('livePrice');
-  let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false;
-  const fmt=v=>Number(v).toFixed(2);
+  const $=id=>document.getElementById(id);
+  let snapshot=null,busy=false;
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
-  function aggregate(rows,minutes){
-    if(minutes===1)return rows;
-    const result=[];
-    for(const b of rows){
-      const t=Math.floor(b.time/(minutes*60))*minutes*60,last=result.at(-1);
-      if(last&&last.time===t){last.high=Math.max(last.high,b.high);last.low=Math.min(last.low,b.low);last.close=b.close;last.is_open=b.is_open||b.time+60<t+minutes*60}
-      else result.push({...b,time:t,is_open:b.is_open||b.time+60<t+minutes*60});
-    }
-    return result;
-  }
-  function draw(){
-    if(!snapshot?.candles.length)return;
-    const tf=Number($('chartTF').value),all=aggregate(snapshot.candles,tf);
-    back=Math.max(0,Math.min(back,Math.max(0,all.length-1)));
-    const end=all.length-back,start=Math.max(0,end-viewCount),bars=all.slice(start,end),w=canvas.clientWidth,h=canvas.clientHeight;
-    if(!bars.length)return;
-    if(!w||!h)return;
-    const d=window.devicePixelRatio||1;canvas.width=w*d;canvas.height=h*d;
-    const c=canvas.getContext('2d');c.scale(d,d);
-    const right=76,top=18,bottom=28,pw=Math.max(1,w-right),ph=h-top-bottom;
-    let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
-    const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
-    const y=v=>top+(high-v)/(high-low)*ph,step=pw/bars.length,x=i=>(i+.5)*step;
-    geometry={step,pw,bars,all:all.length,low,high,top,ph};
-    c.font='11px system-ui';c.textAlign='left';c.textBaseline='middle';
-    for(let i=0;i<=6;i++){let v=low+(high-low)*i/6;c.strokeStyle='#29374e';c.beginPath();c.moveTo(0,y(v));c.lineTo(pw,y(v));c.stroke();c.fillStyle='#a5b5cc';c.fillText(fmt(v),pw+5,y(v))}
-    const index=new Map(bars.map((b,i)=>[b.time,i]));
-    c.save();c.beginPath();c.rect(0,top,pw,ph);c.clip();
-    if($('showGaps').checked)for(const e of snapshot.events){
-      if(!e.qualified&&!$('showAllGaps').checked)continue;
-      const i=index.get(Math.floor(e.third_time/(tf*60))*tf*60);if(i===undefined)continue;
-      c.fillStyle=e.qualified?(e.direction==='bull'?'#16a34a44':'#dc262644'):'#94a3b844';
-      c.fillRect(x(i)-(tf===1?2.5:.5)*step,y(e.gap_high),(tf===1?3:1)*step,Math.max(2,y(e.gap_low)-y(e.gap_high)));
-    }
-    const kind=$('chartType').value;
-    if(kind==='line'){
-      c.strokeStyle='#60a5fa';c.beginPath();bars.forEach((b,i)=>i?c.lineTo(x(i),y(b.close)):c.moveTo(x(i),y(b.close)));c.stroke();
-    }else bars.forEach((b,i)=>{c.strokeStyle=c.fillStyle=b.close>=b.open?'#4ade80':'#fb7185';c.globalAlpha=b.is_open?.6:1;c.beginPath();c.moveTo(x(i),y(b.high));c.lineTo(x(i),y(b.low));c.stroke();if(kind==='ohlc'){c.beginPath();c.moveTo(x(i)-step*.35,y(b.open));c.lineTo(x(i),y(b.open));c.moveTo(x(i),y(b.close));c.lineTo(x(i)+step*.35,y(b.close));c.stroke()}else c.fillRect(x(i)-step*.32,y(Math.max(b.open,b.close)),Math.max(1,step*.64),Math.max(1,Math.abs(y(b.open)-y(b.close))));c.globalAlpha=1});
-    if($('showSMA').checked){
-      c.strokeStyle='#facc15';c.beginPath();let started=false;
-      bars.forEach((b,i)=>{let j=start+i;if(j<19)return;let v=all.slice(j-19,j+1).reduce((sum,b)=>sum+b.close,0)/20;started?c.lineTo(x(i),y(v)):c.moveTo(x(i),y(v));started=true});c.stroke();
-    }
-    for(const level of levels){if(level<low||level>high)continue;c.strokeStyle='#facc15';c.setLineDash([5,3]);c.beginPath();c.moveTo(0,y(level));c.lineTo(pw,y(level));c.stroke();c.setLineDash([]);c.fillStyle='#facc15';c.fillText(fmt(level),5,y(level)-8)}
-    // Trade markers come only from an explicitly executed research snapshot.
-    if($('showTrades').checked&&typeof report!=='undefined'&&report){
-      for(const result of report.results)for(const trade of result.trades){
-        for(const [stamp,price,kind] of [[trade.entry_time,trade.entry_price,'E'],[trade.exit_time,trade.exit_price,'X']]){
-          const i=index.get(Math.floor(stamp/(tf*60))*tf*60);if(i===undefined)continue;
-          c.fillStyle=result.strategy==='immediate'?'#60a5fa':'#fb923c';c.fillText(kind,x(i),y(price)-9);
-        }
-      }
-    }
-    if(selected!==null&&index.has(selected)){const i=index.get(selected);c.strokeStyle='#e2e8f0';c.setLineDash([3,3]);c.beginPath();c.moveTo(x(i),top);c.lineTo(x(i),top+ph);c.stroke();c.setLineDash([])}
-    const last=snapshot.candles.at(-1);c.strokeStyle='#60a5fa';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(last.close));c.lineTo(pw,y(last.close));c.stroke();c.setLineDash([]);c.restore();
-    if(last.close>=low&&last.close<=high){c.fillStyle='#2563eb';c.fillRect(pw,y(last.close)-10,right,20);c.fillStyle='white';c.fillText(fmt(last.close),pw+5,y(last.close));}
-    const interval=Math.max(1,Math.ceil(bars.length/Math.max(2,Math.floor(pw/100))));
-    for(let i=0;i<bars.length;i+=interval){c.fillStyle='#a5b5cc';c.fillText(time(bars[i].time).slice(11),Math.min(x(i),pw-42),h-12)}
-    if(cross&&cross.x<pw&&cross.y>=top&&cross.y<h-bottom){
-      const i=Math.max(0,Math.min(bars.length-1,Math.floor(cross.x/step))),b=bars[i];
-      c.strokeStyle='#94a3b8';c.setLineDash([3,3]);c.beginPath();c.moveTo(x(i),top);c.lineTo(x(i),h-bottom);c.moveTo(0,cross.y);c.lineTo(pw,cross.y);c.stroke();c.setLineDash([]);
-      c.fillStyle='#334155';c.fillRect(pw,cross.y-9,right,18);c.fillStyle='white';c.fillText(fmt(high-(cross.y-top)/ph*(high-low)),pw+4,cross.y);
-      selected=b.time;
-    }
-    $('liveQuote').textContent=fmt(last.close)+' USD';
-    if(selected!==null&&index.has(selected)){const b=bars[index.get(selected)];$('liveDetail').textContent=time(b.time)+' | O '+fmt(b.open)+' H '+fmt(b.high)+' L '+fmt(b.low)+' C '+fmt(b.close)+(b.is_open?' | OPEN':' | CLOSED')}
-  }
+  const chart=HPRChart({onSelect:stamp=>window.dispatchEvent(new CustomEvent("hpr-candle-selected",{detail:stamp})),onLive:()=>refresh()});
+  function draw(){if(snapshot)chart.setData({...snapshot,results:typeof report!=='undefined'&&report?report.results:[]})}
   async function refresh(){
     if(busy)return;busy=true;
     try{
@@ -82,24 +17,6 @@
       draw();
     }catch(e){$('liveState').textContent=e.message+' — آخرین نمودار حفظ شد'}finally{busy=false}
   }
-  canvas.addEventListener('click',e=>{if(!geometry)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;window.dispatchEvent(new CustomEvent("hpr-candle-selected",{detail:selected}));draw()}});
-  $('liveLimit').onchange=()=>{viewCount=Number($('liveLimit').value);back=0;draw()};
-  $('chartTF').onchange=()=>{back=0;selected=null;draw()};
-  $('drawLevel').onclick=()=>{drawing=!drawing;$('drawLevel').textContent=drawing?'قیمت را روی نمودار انتخاب کنید':'خط افقی'};$('clearLevels').onclick=()=>{levels=[];drawing=false;$('drawLevel').textContent='خط افقی';draw()};
-  $('chartType').onchange=draw;$('showSMA').onchange=draw;
-  function zoom(f){viewCount=Math.max(10,Math.min(1000,Math.round(viewCount*f)));draw()}
-  $('zoomIn').onclick=()=>zoom(.75);$('zoomOut').onclick=()=>zoom(1.33);
-  function pan(n){back=Math.max(0,Math.min(Math.max(0,(geometry?.all||0)-1),back+n));draw()}
-  $('panLeft').onclick=()=>pan(Math.max(1,Math.floor(viewCount/4)));$('panRight').onclick=()=>pan(-Math.max(1,Math.floor(viewCount/4)));
-  $('chartLive').onclick=()=>{back=0;viewCount=Number($('liveLimit').value);selected=null;draw();refresh()};
-  $('chartExpand').onclick=()=>{const slot=canvas.closest('.slot');slot.classList.toggle('expanded');$('chartExpand').textContent=slot.classList.contains('expanded')?'خروج از تمام صفحه':'تمام صفحه';draw()};
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&canvas.closest('.slot').classList.contains('expanded'))$('chartExpand').click()});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:.87)}, {passive:false});
-  canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,back};canvas.setPointerCapture(e.pointerId)}});
-  canvas.addEventListener('pointerup',()=>{drag=null});canvas.addEventListener('pointercancel',()=>{drag=null});
-  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();cross={x:e.clientX-r.left,y:e.clientY-r.top};if(drag&&geometry){back=Math.max(0,Math.min(geometry.all-1,drag.back+Math.round((e.clientX-drag.x)/geometry.step)))}draw()});
-  canvas.addEventListener('pointerleave',()=>{cross=null;draw()});
-  for(const id of ['showGaps','showAllGaps','showTrades'])$(id).onchange=draw;
-  window.addEventListener('resize',draw);window.addEventListener('hpr-report',draw);
+  window.addEventListener('hpr-report',draw);
   refresh();setInterval(refresh,5000);
 })();

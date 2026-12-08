@@ -104,7 +104,7 @@ class Replay:
                 pnl=(self.fill(self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.config.quantity-2*self.config.commission
                 opened.append(dict(p,unrealized=pnl))
         return dict(clock=self.clock,price=self.price,mode=self.mode,
-                    candles=self.bars[-240:],partial=self.partial,events=self.events[-240:],
+                    candles=self.bars[-1000:],partial=self.partial,events=self.events[-240:],
                     open_trades=opened,closed_trades=self.trades,
                     finished=self.cursor>=len(self.feed),
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)

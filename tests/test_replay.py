@@ -62,3 +62,14 @@ def test_collector_observation_filter(tmp_path):
     s.save_bars([{**b,'isOpen':False}],historical=True,observed_at=90)
     with s.connect() as db:
         assert [r[0] for r in db.execute('SELECT observed_at FROM price_samples ORDER BY observed_at')]==[70,80]
+
+def test_shared_chart_assets(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    c=TestClient(create_app(path))
+    html=c.get('/').text
+    assert html.index('chart-core.js') < html.index('live-chart.js') < html.index('replay.js')
+    for control in ('chartTF','chartType','showSMA','showGaps','showAllGaps','showTrades','zoomIn','zoomOut','panLeft','panRight','chartLive','chartExpand','drawLevel','clearLevels'):
+        assert f'id="{control}"' in html
+        assert f'id="rp-{control}"' in html
+    assert c.get('/research/assets/chart-core.js').status_code==200
