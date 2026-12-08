@@ -126,7 +126,8 @@ def create_app(path=None):
     def start_replay(request:Request,start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
-                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01):
+                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
+                     tp_price:float|None=None, sl_price:float|None=None):
         try:
             with guard:
                 now=time.monotonic()
@@ -134,7 +135,8 @@ def create_app(path=None):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
-                              SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer)
+                              SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer,
+                              tp_price=tp_price,sl_price=sl_price)
                 key=uuid.uuid4().hex
                 state=replay.state()
                 persist(key,replay,state)
@@ -217,7 +219,8 @@ def create_app(path=None):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid"):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
+                 tp_price:float|None=None, sl_price:float|None=None):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -239,7 +242,8 @@ def create_app(path=None):
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
             for mode in dict.fromkeys(strategies.split(",")):
-                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples)))
+                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples,
+                    tp_price=tp_price,sl_price=sl_price)))
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True

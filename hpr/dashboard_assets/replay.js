@@ -45,7 +45,7 @@
    const count=state.open_trades.length+state.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';
    $('replayExport').disabled=false;
-   $('tradeReportState').textContent=[count?'':state.pending_orders.length?'سفارش در صف است.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
+   $('tradeReportState').textContent=[count?'':state.pending_orders.length?'سفارش در صف است.':state.order_history.some(o=>o.rejection)?'سفارش با سطح نامعتبر رد شد. تاریخچه سفارش‌ها را ببینید.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
    const side=t=>t.direction===1?'Long':'Short';
    const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);(r.cells.length<$(id).tHead.rows[0].cells.length?r.insertCell():r.cells[r.cells.length-1]).append(b)});
    reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],state.open_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.quantity),fmt(t.unrealized)]),[9]);
@@ -54,7 +54,7 @@
    action('replayClosed',state.closed_trades,t=>inspectTrade(t));
    table('replayPending',['کد','روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC','عملیات'],state.pending_orders.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
    action('replayPending',state.pending_orders,t=>manual('cancel',t.strategy));
-   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],state.order_history.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),t.status,stamp(t.resolved_at)]));
+   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],state.order_history.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),t.rejection==='levels_at_signal'?'رد شد · سطح نامعتبر نسبت به ورود':t.rejection==='levels_at_fill'?'رد شد · سطح نامعتبر در قیمت اجرا':t.status,stamp(t.resolved_at)]));
    const totals=Object.entries(state.totals),sum=k=>totals.reduce((a,[,v])=>a+v[k],0);
    const row=(m,v)=>[m,v.open,v.closed,fmt(v.realized),fmt(v.unrealized),fmt(v.realized+v.unrealized)];
    reportTable('replayTotals',['روش','باز','بسته','Realized','Unrealized','مجموع'],[...totals.map(([m,v])=>row(m,v)),row('جمع حساب‌های مستقل',{open:sum('open'),closed:sum('closed'),realized:sum('realized'),unrealized:sum('unrealized')})],[3,4,5]);
@@ -71,7 +71,7 @@
  async function manual(action,strategy){if(busy||!session)return;pause();busy=true;try{state=await request('/research/replay/'+session+'/action?'+new URLSearchParams({action,strategy}),'POST');draw()}catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
  async function init(play=false){if(busy||!$('form').reportValidity())return;pause();busy=true;try{
 
-   let q=new URLSearchParams(new FormData($('form')));q.set("strategies",selectedStrategies());const start=parse('start'),end=parse('end');
+   let q=researchParams();q.set("strategies",selectedStrategies());const start=parse('start'),end=parse('end');
    if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('مبدأ و پایان را انتخاب کنید');
    q.set('start',start);q.set('end',end+60);q.set('mode',$('replayMode').value);
    if(session)await request('/research/replay/'+session,'DELETE');

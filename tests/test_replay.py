@@ -202,3 +202,57 @@ def test_resting_limit_fills_on_wick_without_assuming_target_order(tmp_path):
     assert trade['reason']=='TP' and trade['entry_time']==240 and trade['exit_time']==300
     result=TestClient(create_app(path)).get('/research/run?start=0&strategies=pullback').json()['results'][0]
     assert result['trades'][0]==trade
+
+
+def test_direct_tp_and_sl_are_independent_in_replay_and_backtest(tmp_path):
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    with store.connect() as db:
+        db.execute('UPDATE candles SET high=122 WHERE time=240')
+    client=TestClient(create_app(path))
+    for query,sl,tp in [
+        ("tp_price=112",98.99,112),
+        ("sl_price=106",106,121),
+        ("tp_price=112&sl_price=106",106,112),
+    ]:
+        params=f'start=0&strategies=immediate&{query}'
+        response=client.post(f'/research/replay?end=300&{params}')
+        assert response.status_code==200, response.text
+        session=response.json()['session']
+        for _ in range(4):
+            snapshot=client.post(f'/research/replay/{session}/step').json()
+        order=snapshot['open_trades'][0]
+        assert (order['sl'],order['tp'])==(sl,tp)
+        result=client.get(f'/research/run?{params}').json()['results'][0]
+        trade=result['trades'][0]
+        assert (trade['sl'],trade['tp'],trade['reason'])==(sl,tp,'TP')
+        assert result['exit_overrides']==snapshot['exit_overrides']
+
+
+def test_invalid_direct_exit_is_rejected_at_signal_or_fill(tmp_path):
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    client=TestClient(create_app(path))
+    assert client.post('/research/replay?start=0&end=300&tp_price=nan').status_code==400
+    assert client.get('/research/run?start=0&sl_price=-1').status_code==400
+    for high, open_price, target, rejection in [
+        (112,111,110,'levels_at_signal'),
+        (114,113,112,'levels_at_fill'),
+    ]:
+        with store.connect() as db:
+            db.execute('UPDATE candles SET high=?, open=? WHERE time=180',(high,open_price))
+        result=client.get(f'/research/run?start=0&strategies=immediate&tp_price={target}').json()['results'][0]
+        first=result['order_history'][0]
+        assert (first['status'],first['rejection'])==('rejected',rejection)
+        assert all(trade['id']!=first['id'] for trade in result['trades'])
+
+
+def test_direct_exit_levels_for_short_limit(tmp_path):
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    with store.connect() as db:
+        db.execute('UPDATE candles SET open=220-open, high=220-low, low=220-high, close=220-close')
+    client=TestClient(create_app(path))
+    result=client.get('/research/run?start=0&strategies=pullback&tp_price=106&sl_price=115').json()['results'][0]
+    trade=result['trades'][0]
+    assert (trade['side'],trade['entry_price'],trade['sl'],trade['tp'],trade['reason'])==('short',112,115,106,'TP')

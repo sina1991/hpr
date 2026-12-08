@@ -12,7 +12,8 @@
 <dt>حداقل Gap ($/oz)</dt><dd>فاصله میان سایه‌های C1 و C3. مثال: High C1=2650 و Low C3=2650.30 یعنی Gap=0.30؛ حداقل 0.20 قبول، 0.50 رد.</dd>
 <dt>نسبت بدنه (Body Ratio)</dt><dd>قدر مطلق Close−Open تقسیم بر High−Low کندل دوم. مثال: بدنه 1.2 و دامنه 2 یعنی 0.60.</dd>
 <dt>موقعیت Close</dt><dd>محل بسته‌شدن در جهت اسپایک. مثال صعودی: Low=2650، High=2652، Close=2651.5 یعنی 0.75؛ نزولی از سقف محاسبه می‌شود.</dd>
-<dt>هدف R</dt><dd>ضریب فاصله ورود تا SL مبتنی بر C1. مثال ریسک 1 دلار و R=2 یعنی هدف 2 دلار؛ خروج در قیمت مشاهده‌شده.</dd>
+<dt>حد سود و حد ضرر مستقیم</dt><dd>قیمت ثابت XAUUSD بر حسب دلار برای کل اجرا. هر فیلد مستقل است. SL خالی از C1 و Buffer، و TP خالی از R و فاصله ورود تا SL محاسبه می‌شود. اگر سطح‌ها با جهت معامله سازگار نباشند، سفارش رد می‌شود.</dd>
+<dt>هدف R</dt><dd>ضریب فاصلهٔ ورود تا SL مؤثر. برای نمونه، ریسک ۱ دلار و R برابر ۲، هدف را ۲ دلار از ورود قرار می‌دهد.</dd>
 <dt>انتظار Pullback</dt><dd>حداکثر تعداد کندل متوالی پس از تأیید برای بازگشت به Gap؛ 10 یعنی حداکثر ۱۰ دقیقه M1. پس از انقضا یا عبور قیمت از SL، سفارش لغو می‌شود.</dd>
 <dt>سرمایه ($)</dt><dd>سرمایه فرضی آغاز هر استراتژی؛ مثال 10000 دلار. مدل فعلی مارجین یا اهرم ندارد.</dd>
 <dt>حجم (oz)</dt><dd>تعداد اونس ثابت هر معامله؛ 2 اونس با حرکت 1 دلار، 2 دلار سود/زیان ناخالص پیش از هزینه‌ها دارد.</dd>
@@ -23,6 +24,8 @@
 <label>حداقل Gap ($/oz)<input name="min_gap" type="number" min="0" step="any" value="0" required></label>
 <label>نسبت بدنه<input name="body" type="number" min="0" max="1" step=".05" value=".6" required></label>
 <label>موقعیت Close<input name="location" type="number" min="0" max="1" step=".05" value=".75" required></label>
+<label>حد سود مستقیم · TP<input name="tp_price" type="number" inputmode="decimal" min="0.000001" step="any" placeholder="خودکار"></label>
+<label>حد ضرر مستقیم · SL<input name="sl_price" type="number" inputmode="decimal" min="0.000001" step="any" placeholder="خودکار"></label>
 <label>هدف R<input name="reward" type="number" min=".01" step="any" value="2" required></label>
 <label>انتظار Pullback<input name="wait" type="number" min="1" step="1" value="10" required></label>
 <label>سرمایه ($)<input name="capital" type="number" min=".01" step="any" value="10000" required></label>
