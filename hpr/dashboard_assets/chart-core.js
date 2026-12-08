@@ -50,14 +50,14 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     // Trade markers come only from an explicitly executed research snapshot.
     if($('showTrades').checked){
       for(const result of (snapshot.results||[]))for(const trade of result.trades){
-        for(const [stamp,price,kind] of [[trade.entry_time,trade.entry_price,'E'],[trade.exit_time,trade.exit_price,'X']]){
+        for(const [stamp,price,kind] of [[trade.entry_time,trade.entry_price,'E'],[trade.exit_evidence==='m1_range'?trade.exit_time-1:trade.exit_time,trade.exit_price,'X']]){
           if(stamp==null||price==null)continue;
           const bucket=Math.floor(stamp/(tf*60))*tf*60;
           const i=index.get(bucket)??(kind==='X' && stamp===bucket ? index.get(bucket-tf*60) : undefined);
           if(i===undefined)continue;
           c.fillStyle=result.strategy==='immediate'?'#60a5fa':'#fb923c';const py=Math.max(top+12,Math.min(top+ph-10,y(price)));
           c.beginPath();c.arc(x(i),py,3,0,Math.PI*2);c.fill();
-          c.fillText(kind,x(i)+5,Math.max(top+10,py-9));
+          c.fillText(trade.trade_ref?kind+' '+trade.trade_ref:kind,x(i)+5,Math.max(top+10,py-9));
         }
       }
     }
@@ -65,7 +65,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showTrades').checked)for(const t of (snapshot.levels||[])){
       for(const [label,price,color] of [['ENTRY',t.entry_price??t.requested_price,'#60a5fa'],['SL',t.sl,'#fb7185'],['TP',t.tp,'#4ade80']]){
         if(price==null||price<low||price>high)continue;
-        const style=snapshot.lineStyles?.[label]||{};c.strokeStyle=style.color||color;c.lineWidth=style.width||1;c.setLineDash(style.dash==='solid'?[]:style.dash==='dot'?[1,3]:[4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.lineWidth=1;c.fillStyle=style.color||color;c.fillText(t.strategy+' '+label+' '+fmt(price),8,y(price)-8);
+        const style=snapshot.lineStyles?.[label]||{};c.strokeStyle=style.color||color;c.lineWidth=style.width||1;c.setLineDash(style.dash==='solid'?[]:style.dash==='dot'?[1,3]:[4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.lineWidth=1;c.fillStyle=style.color||color;c.fillText((t.trade_ref??t.strategy)+' '+label+' '+fmt(price),8,y(price)-8);
       }
     }
     const last=snapshot.candles.at(-1);c.strokeStyle='#60a5fa';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(last.close));c.lineTo(pw,y(last.close));c.stroke();c.setLineDash([]);c.restore();

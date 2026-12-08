@@ -62,7 +62,7 @@ class Replay:
 
     def new_order(self, mode, direction, kind, entry, sl, tp, signal, expires=None):
         self.sequence+=1
-        return dict(id=self.sequence,strategy=mode,direction=direction,type=kind,
+        return dict(id=self.sequence,trade_ref=f"{mode[0].upper()}-{self.sequence:03d}",strategy=mode,direction=direction,type=kind,
                     requested_price=entry,sl=sl,tp=tp,created_at=self.clock,
                     signal_time=signal,expires_at=expires,status="pending")
 
@@ -80,14 +80,15 @@ class Replay:
                                   quantity=self.config.quantity,side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
-    def close_trade(self, mode, stamp, price, reason):
+    def close_trade(self, mode, stamp, price, reason, *, evidence="observed", ambiguous=False):
         p=self.positions[mode]
         if not p: return
         exit_price=self.fill(price,-p["direction"])
         gross=(exit_price-p["entry_price"])*p["direction"]*self.config.quantity
         self.trades.append(dict(p,status="closed",exit_time=stamp,exit_price=exit_price,
                                 duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.config.commission,
-                                net_profit=gross-2*self.config.commission,reason=reason))
+                                net_profit=gross-2*self.config.commission,reason=reason,
+                                exit_evidence=evidence,exit_ambiguous=ambiguous))
         self.positions[mode]=None
 
     def manual_close(self, mode):
@@ -120,6 +121,22 @@ class Replay:
                 if (price-p["sl"])*d<=0: self.close_trade(mode,stamp,price,"SL")
                 elif (price-p["tp"])*d>=0: self.close_trade(mode,stamp,price,"TP")
 
+    def observe_m1_close(self, bar):
+        """Evaluate brackets for positions already open at the candle's open."""
+        stamp=bar.time+60
+        for mode,p in self.positions.items():
+            if not p or p["entry_time"]>bar.time:
+                continue
+            long=p["direction"]==1
+            stop=bar.low<=p["sl"] if long else bar.high>=p["sl"]
+            target=bar.high>=p["tp"] if long else bar.low<=p["tp"]
+            if stop or target:
+                # OHLC has no touch order. Use the adverse outcome and record it.
+                self.close_trade(mode,stamp,p["sl"] if stop else p["tp"],
+                                 "SL" if stop else "TP",
+                                 evidence="m1_range",ambiguous=stop and target)
+        self.observe(stamp,bar.close)
+
     def close_bar(self, bar):
         self.bars.append(asdict(bar))
         event=self.detector.on_bar(bar)
@@ -145,7 +162,7 @@ class Replay:
             if kind=="close":
                 self.price=value.close
                 self.partial=None
-                self.observe(stamp,value.close)
+                self.observe_m1_close(value)
                 self.close_bar(value)
             elif kind=="price":
                 self.observe(stamp,value)
@@ -196,7 +213,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
         previous=b.time
         digest.update(struct.pack(">qdddd",b.time,b.open,b.high,b.low,b.close))
         r.clock=b.time; r.observe(b.time,b.open)
-        r.clock=b.time+60; r.observe(r.clock,b.close); r.close_bar(b)
+        r.clock=b.time+60; r.observe_m1_close(b); r.close_bar(b)
         p=r.positions[mode]
         realized+=sum(t["net_profit"] for t in r.trades[counted:]); counted=len(r.trades)
         value=config.capital+realized

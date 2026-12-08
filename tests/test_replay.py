@@ -119,3 +119,23 @@ def test_strategy_selection_and_batch(tmp_path):
     c=TestClient(create_app(path))
     assert c.get('/research/run?start=0&strategies=pullback').json()['results'][0]['strategy']=='pullback'
     assert c.post('/research/replay?start=0&end=300&strategies=limit').status_code==400
+
+def test_m1_wick_exit_and_ambiguity(tmp_path):
+    from hpr.backtest.replay import run_spike
+    from hpr.backtest.reader import read_bars
+    from hpr.backtest.engine import Config
+    from hpr.backtest.spike import SpikeConfig
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    for low, reason, ambiguous in [(107,'TP',False),(98,'SL',True)]:
+        with store.connect() as db:
+            db.execute('UPDATE candles SET high=136, low=? WHERE time=180',(low,))
+        replay=Replay(path,0,300)
+        for _ in range(4): snapshot=replay.step()
+        assert snapshot['open_trades'][0]['trade_ref']=='I-001'
+        trade=replay.step()['closed_trades'][0]
+        assert (trade['reason'],trade['exit_ambiguous'])==(reason,ambiguous)
+        assert trade['exit_evidence']=='m1_range'
+        assert trade['trade_ref']=='I-001'
+        batch=run_spike(read_bars(path),Config(),SpikeConfig(),'immediate')
+        assert batch['trades'][0]==trade

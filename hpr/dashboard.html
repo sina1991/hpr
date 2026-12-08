@@ -6,7 +6,7 @@
 <div class="replay-actions"><button id="replayPlay" type="button">▶ پخش</button><button id="replayStep" type="button" class="secondary">گام</button><button id="replayInit" type="button" class="secondary">بازنشانی</button><label>سرعت<select id="replaySpeed"><option>1</option><option>2</option><option>5</option><option selected>10</option><option>30</option><option>60</option><option>120</option></select></label></div>
 <details class="replay-config"><summary>بازه و تنظیمات</summary>
 <div class="replay-fields"><label>شروع (UTC)<input form="form" id="start" type="datetime-local" required></label><label>پایان (UTC)<input form="form" id="end" type="datetime-local"></label>
-<label>منبع<select id="replayMode"><option value="m1">M1 · Open/Close</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
+<label>منبع<select id="replayMode"><option value="m1">M1 · OHLC</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
 <details><summary>پژوهش</summary><form id="form"><details class="research-help"><summary>راهنمای تنظیمات پژوهش و مثال‌ها</summary><dl>
 <dt>شروع و پایان (UTC)</dt><dd>بازه زمانی تحلیل. مثال: 2026-12-07 09:00 تا 12:00 UTC؛ پایان خالی یعنی آخرین داده. حداکثر ۳۱ روز.</dd>
 <dt>حداقل Gap ($/oz)</dt><dd>فاصله میان سایه‌های C1 و C3. مثال: High C1=2650 و Low C3=2650.30 یعنی Gap=0.30؛ حداقل 0.20 قبول، 0.50 رد.</dd>
