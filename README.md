@@ -292,3 +292,42 @@ replay and execute at the latest known observation, not future data.
 Closed trades can be inspected on the chart; historical window is capped
 at 1000 revealed bars. Order ledger persists alongside trade ledger.
 No actual broker orders are submitted.
+
+### Public viewer and team activity
+
+Keep the dashboard bound to loopback and keep HTTP Basic authentication on the
+operator location. Give each colleague a separate htpasswd login. In that
+authenticated Nginx location, add:
+
+```nginx
+proxy_set_header X-HPR-Operator $remote_user;
+```
+
+Inside the same TLS server, allow only the following exact public locations:
+
+```nginx
+location = /watch {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:8765;
+}
+location = /watch/market {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:8765;
+}
+location = /research/assets/activity.js {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:8765;
+}
+location = /research/assets/dashboard.css {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:8765;
+}
+```
+
+The public view displays recent market candles. The authenticated dashboard's
+«فعالیت همکاران» panel refreshes every three seconds. It shows recent activity
+from the running dashboard process, including the operator, virtual clock, and
+order and trade counts. It does not return replay session credentials. Replay
+controls are scoped to the authenticated operator. Keep one dashboard worker
+because both replay sessions and the team activity panel use process memory.
+A replay advances while the operator's browser sends steps.

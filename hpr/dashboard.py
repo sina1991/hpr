@@ -6,7 +6,7 @@ import time
 import uuid
 import json
 from contextlib import closing
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, FileResponse
 from .config import Settings
 from .storage import Store
@@ -26,9 +26,22 @@ def create_app(path=None):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
+
+    @app.get("/watch", response_class=HTMLResponse)
+    def watch():
+        return Path(__file__).with_name("watch.html").read_text(encoding="utf-8")
+
+    @app.get("/watch/market")
+    def watch_market():
+        try:
+            bars = Store(path,read_only=True).candles(limit=120,include_open=True)
+            return {"candles": [{key: row[key] for key in
+                                ("time","open","high","low","close")} for row in bars]}
+        except sqlite3.Error as exc:
+            raise HTTPException(503,"Market database unavailable") from exc
 
     @app.get("/research/status")
     def status():
@@ -68,6 +81,30 @@ def create_app(path=None):
     guard = threading.Lock()
     ledger_path = Path(path).with_name("replay-ledger.sqlite3")
 
+    activity = {}
+
+    def operator(request):
+        # The loopback reverse proxy replaces this header with its authenticated user.
+        return request.headers.get("x-hpr-operator", "")[:80]
+
+    def require_owner(key, request):
+        if key not in sessions or sessions[key][2] != operator(request):
+            raise HTTPException(404,"Replay session not found")
+
+    def track(key, **fields):
+        if key not in activity and len(activity)>=60:
+            oldest=min(activity,key=lambda item:activity[item]["updated_at"])
+            activity.pop(oldest)
+        activity.setdefault(key,{}).update(updated_at=int(time.time()),**fields)
+
+    @app.get("/research/activity")
+    def recent_activity():
+        with guard:
+            now=int(time.time())
+            rows=sorted(activity.values(),key=lambda item:item["updated_at"],reverse=True)
+            return {"activity":[dict(row,status="idle") if row["status"]=="active"
+                    and now-row["updated_at"]>60 else dict(row) for row in rows[:30]]}
+
     def persist(key, replay, state):
         # Separate research ledger; market database stays read-only.
         with closing(sqlite3.connect(ledger_path, timeout=10)) as db, db:
@@ -79,8 +116,14 @@ def create_app(path=None):
                         json.dumps(state["open_trades"]),state["clock"]))
 
 
+    def track_replay(key,replay,state,owner):
+        track(key,operator=owner,kind="Replay",
+              status="finished" if state["finished"] else "active",
+              mode=replay.mode,clock=state["clock"],open=len(state["open_trades"]),
+              closed=len(state["closed_trades"]),pending=len(state["pending_orders"]))
+
     @app.post("/research/replay")
-    def start_replay(start:int, end:int, mode:str="m1", min_gap:float=0,
+    def start_replay(request:Request,start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01):
@@ -95,7 +138,8 @@ def create_app(path=None):
                 key=uuid.uuid4().hex
                 state=replay.state()
                 persist(key,replay,state)
-                sessions[key]=(now,replay)
+                sessions[key]=(now,replay,operator(request))
+                track(key,operator=operator(request),kind="Replay",status="active",mode=mode,clock=state["clock"],open=0,closed=0,pending=0)
                 return dict(session=key,**state)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
@@ -103,14 +147,15 @@ def create_app(path=None):
             raise HTTPException(503,"Sample data unavailable; restart updated collector or choose M1")
 
     @app.post("/research/replay/{key}/step")
-    def replay_step(key:str):
+    def replay_step(key:str,request:Request):
         with guard:
-            if key not in sessions: raise HTTPException(404,"Replay session expired")
-            _,replay=sessions[key]
-            sessions[key]=(time.monotonic(),replay)
+            require_owner(key,request)
+            _,replay,owner=sessions[key]
+            sessions[key]=(time.monotonic(),replay,owner)
             try:
                 state=replay.step()
                 persist(key,replay,state)
+                track_replay(key,replay,state,owner)
                 return state
             except ValueError as exc: raise HTTPException(400,str(exc))
             except sqlite3.Error:
@@ -118,10 +163,10 @@ def create_app(path=None):
                 raise HTTPException(503,"Ledger write failed; replay stopped")
 
     @app.get("/research/replay/{key}/trade/{trade_id}")
-    def replay_trade(key:str, trade_id:int):
+    def replay_trade(key:str, trade_id:int,request:Request):
         with guard:
-            if key not in sessions: raise HTTPException(404,"Replay session expired")
-            _,replay=sessions[key]
+            require_owner(key,request)
+            _,replay,owner=sessions[key]
             trade=next((t for t in replay.trades if t["id"]==trade_id),None)
             if trade is None: raise HTTPException(404,"Trade not found")
             start=trade["entry_time"]-120*60
@@ -131,16 +176,17 @@ def create_app(path=None):
             return dict(candles=bars,events=[e for e in replay.events if start<=e["third_time"]<=end],trade=trade)
 
     @app.post("/research/replay/{key}/action")
-    def replay_action(key:str, action:str, strategy:str):
+    def replay_action(key:str, action:str, strategy:str,request:Request):
         with guard:
-            if key not in sessions: raise HTTPException(404,"Replay session expired")
-            _,replay=sessions[key]
+            require_owner(key,request)
+            _,replay,owner=sessions[key]
             try:
                 if action=="close": state=replay.manual_close(strategy)
                 elif action=="cancel": state=replay.cancel(strategy)
                 else: raise ValueError("invalid action")
                 persist(key,replay,state)
-                sessions[key]=(time.monotonic(),replay)
+                track_replay(key,replay,state,owner)
+                sessions[key]=(time.monotonic(),replay,owner)
                 return state
             except ValueError as exc: raise HTTPException(400,str(exc))
             except sqlite3.Error:
@@ -148,8 +194,12 @@ def create_app(path=None):
                 raise HTTPException(503,"Ledger write failed; replay stopped")
 
     @app.delete("/research/replay/{key}")
-    def replay_delete(key:str):
-        with guard: sessions.pop(key,None)
+    def replay_delete(key:str,request:Request):
+        with guard:
+            if key in sessions:
+                require_owner(key,request)
+                sessions.pop(key)
+                if key in activity: track(key,status="stopped")
         return {"ok":True}
 
     @app.get("/research/samples")
@@ -163,11 +213,16 @@ def create_app(path=None):
             return dict(first=None,last=None,count=0)
 
     @app.get("/research/run")
-    def research(start:int, end:int|None=None, min_gap:float=0,
+    def research(request:Request,start:int, end:int|None=None, min_gap:float=0,
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
                  live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid"):
+        key=uuid.uuid4().hex
+        with guard:
+            track(key,operator=operator(request),kind="Backtest",status="active",
+                  mode=mode,clock=None,open=0,closed=0,pending=0)
+        completed=False
         try:
             # Bound research resource usage; never silently truncate.
             _, latest, _ = Store(path,read_only=True).bounds()
@@ -185,10 +240,18 @@ def create_app(path=None):
             results = []
             for mode in dict.fromkeys(strategies.split(",")):
                 results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples)))
+            with guard:
+                if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
+            completed=True
             return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
         except sqlite3.Error:
             raise HTTPException(503,"Market database unavailable")
+
+        finally:
+            if not completed:
+                with guard:
+                    if key in activity: track(key,status="failed")
 
     return app

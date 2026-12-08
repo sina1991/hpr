@@ -166,3 +166,21 @@ def test_hybrid_order_and_incomplete_coverage(tmp_path):
     trade,coverage=closed()
     assert trade['reason']=='SL' and trade['exit_ambiguous']
     assert coverage=={'sample_minutes':0,'m1_minutes':5}
+
+def test_team_activity_and_public_watch(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    client=TestClient(create_app(path))
+    alice={'X-HPR-Operator':'alice'}
+    bob={'X-HPR-Operator':'bob'}
+    response=client.post('/research/replay?start=0&end=300',headers=alice)
+    assert response.status_code==200
+    key=response.json()['session']
+    assert client.post(f'/research/replay/{key}/step',headers=bob).status_code==404
+    assert client.delete(f'/research/replay/{key}',headers=bob).status_code==404
+    assert client.post(f'/research/replay/{key}/step',headers=alice).status_code==200
+    activity=client.get('/research/activity',headers=bob).json()
+    assert activity['activity'][0]['operator']=='alice'
+    assert key not in str(activity)
+    assert client.get('/watch').status_code==200
+    assert len(client.get('/watch/market').json()['candles'])==5
