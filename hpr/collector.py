@@ -53,9 +53,47 @@ class Collector:
         self.store, self.client, self.settings = store, client, settings
 
     def ingest_latest(self):
+        _, previous, _ = self.store.bounds()
         bars = self.client.fetch(300)
+        parsed = [parse_bar(b) for b in bars]
+        closed = [b['time'] for b in parsed if not b['is_open']]
+        if previous is not None and closed and min(closed) > previous + 60:
+            status = self.store.status()
+            # The initial history may be an older VPS snapshot. Walk backwards
+            # from the recent batch toward the previous newest stored candle,
+            # rather than only requesting data older than the entire history.
+            target = status.get('catchup_target') or previous
+            self.store.set_status('catchup_target', target)
+            self.store.set_status('catchup_cursor', min(closed))
+            self.store.set_status('catchup_state', 'pending')
         self.store.save_bars(bars)
         return len(bars)
+
+    def catch_up(self, max_pages=1):
+        status = self.store.status()
+        if not status.get('catchup_cursor'):
+            return 0
+        cursor = int(status['catchup_cursor'])
+        target = int(status['catchup_target'])
+        pages = 0
+        while pages < max_pages and cursor > target + 60:
+            bars = self.client.fetch(300, before=cursor - 60)
+            parsed = [parse_bar(b) for b in bars]
+            older = [b['time'] for b in parsed if not b['is_open'] and b['time'] < cursor]
+            if not older:
+                self.store.set_status('catchup_state', 'no_progress')
+                break
+            self.store.save_bars(bars, historical=True)
+            cursor = min(older)
+            self.store.set_status('catchup_cursor', cursor)
+            pages += 1
+        else:
+            if cursor > target + 60:
+                return pages
+            self.store.set_status('catchup_state', 'reached_previous_history')
+        self.store.set_status('catchup_cursor', '')
+        self.store.set_status('catchup_target', '')
+        return pages
 
     def backfill(self, max_pages=None):
         max_pages = self.settings.max_backfill_pages if max_pages is None else max_pages
@@ -95,7 +133,9 @@ class Collector:
         try:
             count = self.ingest_latest()
             if backfill_pages:
-                self.backfill(max_pages=backfill_pages)
+                used = self.catch_up(max_pages=backfill_pages)
+                if used < backfill_pages:
+                    self.backfill(max_pages=backfill_pages - used)
             return count
         except (httpx.HTTPError, ValueError, TypeError, KeyError, OSError) as exc:
             LOG.exception('Collector error: %s', type(exc).__name__)
