@@ -215,3 +215,15 @@ module currently has one slot; duplicate instances and server-shared
 workspaces are not implemented. All result modules share the same research
 snapshot, preserving consistency with CLI simulation. No database schema,
 collector or Nginx changes are required.
+
+### Fixed live chart
+
+The permanent full-width live chart is visible in Overview and Slots
+regardless of saved workspace settings. It polls the latest SQLite candles
+every five seconds without running historical backtests, displays the
+provisional candle separately, and marks confirmed P-Gaps using the same
+closed-bar detector. Chart limits are 60–1000 displayed candles, not elapsed
+clock time. Research entry/exit markers are shown only where their times
+match the displayed candles; they are simulated observations, not orders.
+The historical research chart remains a separate slot. Stale or failed
+updates are labeled; no external market feed or fabricated ticks are used.

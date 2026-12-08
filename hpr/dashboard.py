@@ -21,7 +21,7 @@ def create_app(path=None):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -32,6 +32,31 @@ def create_app(path=None):
             return dict(first=lo,last=hi,count=count)
         except sqlite3.Error:
             raise HTTPException(503,"Market database unavailable")
+
+    @app.get("/research/chart")
+    def live_chart(limit: int = 240, min_gap: float = 0, body: float = .6,
+                   location: float = .75):
+        try:
+            if not 30 <= limit <= 1000:
+                raise ValueError("limit must be 30..1000")
+            from .backtest.engine import Candle
+            from .backtest.spike import SpikeDetector
+            store = Store(path, read_only=True)
+            rows = store.candles(limit=limit + 2, include_open=True)
+            detector = SpikeDetector(SpikeConfig(min_gap, body, location))
+            events = []
+            for row in rows:
+                if not row["is_open"]:
+                    event = detector.on_bar(Candle(**{k: row[k] for k in ("time","open","high","low","close")}))
+                    if event:
+                        events.append(asdict(event))
+            visible = rows[-limit:]
+            return {"candles": visible, "events": events, "collector": {
+                "last_success": store.status().get("last_success")}}
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        except sqlite3.Error:
+            raise HTTPException(503, "Market database unavailable")
 
     @app.get("/research/run")
     def research(start:int, end:int|None=None, min_gap:float=0,

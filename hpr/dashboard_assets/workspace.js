@@ -4,7 +4,7 @@
   const modules=Array.from(grid.querySelectorAll('[data-module]'));
   const registry=new Map(modules.map(el=>[el.dataset.module,el]));
   const key='hpr.workspace.v1';
-  const defaults=()=>modules.map(el=>({id:el.dataset.module,visible:true,pinned:true,locked:false,minimized:false,width:['settings','chart','equity','events','trades'].includes(el.dataset.module)?'full':'half'}));
+  const defaults=()=>modules.map(el=>({id:el.dataset.module,visible:true,pinned:true,locked:false,minimized:false,width:['live-chart','settings','chart','equity','events','trades'].includes(el.dataset.module)?'full':'half'}));
   let slots=defaults(), editing=false, overview=true;
   try {
     const saved=JSON.parse(localStorage.getItem(key)||'null');
@@ -18,6 +18,8 @@
       slots=[...loaded,...slots.filter(s=>!used.has(s.id))];
     }
   } catch {}
+  const fixed=slots.find(s=>s.id==="live-chart");
+  if(fixed){Object.assign(fixed,{visible:true,pinned:true,locked:true,minimized:false,width:"full"});slots=[fixed,...slots.filter(s=>s!==fixed)]}
   const titles=new Map();
   function button(label,action,edit=false){
     const b=document.createElement('button');b.type='button';b.textContent=label;
@@ -40,6 +42,7 @@
     for(const s of slots){
       const el=registry.get(s.id),tools=el.querySelector('.slot-tools'),head=el.querySelector('.slot-header');
       grid.append(el);el.hidden=!s.visible||(overview&&!s.pinned);el.dataset.width=s.width;el.dataset.locked=s.locked;head.draggable=editing&&!s.locked;el.querySelector('.slot-body').hidden=s.minimized;
+      if(s.id==='live-chart'){tools.replaceChildren();continue}
       tools.replaceChildren(button(s.minimized?'باز کردن':'جمع کردن',()=>change(s.id,x=>x.minimized=!x.minimized)),button(s.pinned?'Unpin':'Pin',()=>change(s.id,x=>x.pinned=!x.pinned)),button(s.locked?'Unlock':'Lock',()=>change(s.id,x=>x.locked=!x.locked),true));
       for(const [label,fn] of [['↑',()=>move(s.id,-1)],['↓',()=>move(s.id,1)],['اندازه',()=>change(s.id,x=>x.width=({full:'half',half:'third',third:'full'})[x.width])],['مخفی',()=>change(s.id,x=>x.visible=false)]]){
         const b=button(label,fn,true);b.disabled=s.locked;tools.append(b);
@@ -53,6 +56,6 @@
   document.getElementById('overviewView').onclick=()=>{overview=true;render()};
   document.getElementById('slotsView').onclick=()=>{overview=false;render()};
   document.getElementById('editLayout').onclick=()=>{editing=!editing;render()};
-  document.getElementById('resetLayout').onclick=()=>{if(confirm('چیدمان اولیه بازیابی شود؟')){slots=defaults();save();render()}};
+  document.getElementById('resetLayout').onclick=()=>{if(confirm('چیدمان اولیه بازیابی شود؟')){slots=defaults();const fixed=slots.find(s=>s.id==='live-chart');if(fixed)fixed.locked=true;save();render()}};
   render();
 })();
