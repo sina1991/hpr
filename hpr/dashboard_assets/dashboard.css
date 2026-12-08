@@ -17,3 +17,12 @@
 .replay-config summary{cursor:pointer;padding:.35rem}
 .replay-config .fields,.replay-fields{margin:.5rem 0}
 .replay-config input[type=datetime-local]{direction:ltr;max-width:100%}
+.trade-report{margin-top:1rem;padding:.7rem;border:1px solid #344158;border-radius:10px}
+.trade-report summary{cursor:pointer;font-weight:700}
+.trade-report .scroll[hidden]{display:none}
+.trade-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin:.65rem 0}
+.trade-tabs button{background:#26374f;padding:.35rem .65rem}
+.trade-tabs button[aria-pressed=true]{background:#18504c}
+.trade-report td.pnl-up{color:#86efac;font-weight:700}
+.trade-report td.pnl-down{color:#fda4af;font-weight:700}
+#tradeReportState:empty{display:none}

@@ -52,8 +52,12 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
       for(const result of (snapshot.results||[]))for(const trade of result.trades){
         for(const [stamp,price,kind] of [[trade.entry_time,trade.entry_price,'E'],[trade.exit_time,trade.exit_price,'X']]){
           if(stamp==null||price==null)continue;
-          const i=index.get(Math.floor(stamp/(tf*60))*tf*60);if(i===undefined)continue;
-          c.fillStyle=result.strategy==='immediate'?'#60a5fa':'#fb923c';c.fillText(kind,x(i),y(price)-9);
+          const bucket=Math.floor(stamp/(tf*60))*tf*60;
+          const i=index.get(bucket)??(kind==='X' && stamp===bucket ? index.get(bucket-tf*60) : undefined);
+          if(i===undefined)continue;
+          c.fillStyle=result.strategy==='immediate'?'#60a5fa':'#fb923c';const py=Math.max(top+12,Math.min(top+ph-10,y(price)));
+          c.beginPath();c.arc(x(i),py,3,0,Math.PI*2);c.fill();
+          c.fillText(kind,x(i)+5,Math.max(top+10,py-9));
         }
       }
     }

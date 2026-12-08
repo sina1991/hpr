@@ -32,9 +32,24 @@
 <label>Commission<input name="commission" type="number" min="0" step="any" value="0" required></label>
 </div><div class="actions"><button id="run">Backtest</button><button type="button" id="live" class="secondary">شروع شبیه‌سازی زنده</button><button type="button" id="stop" class="secondary" disabled>توقف</button><button type="button" id="download" class="secondary" disabled>دانلود JSON</button></div></form><small id="message" role="status"></small></details>
 <details><summary>نمایش معاملات</summary><div class="fields"><label><input type="checkbox" id="displayImmediate" checked>Immediate</label><label><input type="checkbox" id="displayPullback" checked>Pullback</label><label>ENTRY <input id="colorENTRY" type="color" value="#60a5fa"></label><label>نوع ENTRY<select id="dashENTRY"><option value="dash">Dashed</option><option value="solid">Solid</option><option value="dot">Dotted</option></select></label><label>ضخامت ENTRY<input id="widthENTRY" type="number" min="1" max="5" value="1"></label><label>SL <input id="colorSL" type="color" value="#fb7185"></label><label>نوع SL<select id="dashSL"><option value="dash">Dashed</option><option value="solid">Solid</option><option value="dot">Dotted</option></select></label><label>ضخامت SL<input id="widthSL" type="number" min="1" max="5" value="1"></label><label>TP <input id="colorTP" type="color" value="#4ade80"></label><label>نوع TP<select id="dashTP"><option value="dash">Dashed</option><option value="solid">Solid</option><option value="dot">Dotted</option></select></label><label>ضخامت TP<input id="widthTP" type="number" min="1" max="5" value="1"></label></div></details><small id="sampleStatus"></small></details>
-<span id="replayStatus" role="status"></span><strong id="replayQuote" dir="ltr" hidden></strong></div><canvas id="livePrice" aria-label="نمودار کندل‌های طلا"></canvas><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ کشیدن: حرکت تاریخچه.</div><small>کندل باز موقت است. تایم‌فریم بالاتر از M1 فقط تجمیع نمایشی است؛ P-Gap و معاملات همواره M1 هستند. زمان‌ها UTC هستند. آبی: Immediate؛ نارنجی: Pullback؛ E ورود، X خروج.</small></section>
+<button id="showTradeReport" type="button" class="secondary">گزارش</button><span id="replayStatus" role="status"></span><strong id="replayQuote" dir="ltr" hidden></strong></div><canvas id="livePrice" aria-label="نمودار کندل‌های طلا"></canvas><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ کشیدن: حرکت تاریخچه.</div><small>UTC · آبی Immediate · نارنجی Pullback · E ورود · X خروج</small><details id="tradeReport" class="trade-report">
+<summary>گزارش معاملات <span id="tradeCount"></span></summary>
+<p id="tradeReportState" role="status">برای ساخت گزارش، بازپخش را شروع کنید.</p>
+<div class="scroll"><table id="replayTotals" aria-label="خلاصه سود و زیان"></table></div>
+<nav class="trade-tabs" aria-label="بخش‌های گزارش">
+<button type="button" data-trade-tab="replayOpen" aria-pressed="false">باز</button>
+<button type="button" data-trade-tab="replayClosed" aria-pressed="true">بسته</button>
+<button type="button" data-trade-tab="replayPending" aria-pressed="false">در صف</button>
+<button type="button" data-trade-tab="replayOrders" aria-pressed="false">تاریخچه سفارش‌ها</button>
+<button id="replayExport" type="button" disabled>JSON</button>
+</nav>
+<div class="scroll" hidden><table id="replayOpen" aria-label="معاملات باز"></table></div>
+<div class="scroll"><table id="replayClosed" aria-label="معاملات بسته"></table></div>
+<div class="scroll" hidden><table id="replayPending" aria-label="سفارش‌های در صف"></table></div>
+<div class="scroll" hidden><table id="replayOrders" aria-label="تاریخچه سفارش‌ها"></table></div>
+</details></section>
 
-<section class="panel slot" data-module="replay-trades"><h2>معاملات Market Replay</h2><p class="muted">Immediate: Market | Pullback: Limit</p><h3>خلاصه سود و زیان ($)</h3><div class="scroll"><table id="replayTotals"></table></div><h3>سفارش‌های منتظر اجرا</h3><div class="scroll"><table id="replayPending"></table></div><h3>معاملات باز</h3><div class="scroll"><table id="replayOpen"></table></div><h3>معاملات بسته‌شده</h3><div class="scroll"><table id="replayClosed"></table></div><h3>تاریخچه سفارش‌ها</h3><div class="scroll"><table id="replayOrders"></table></div><button id="replayExport">دریافت گزارش JSON</button></section>
+
 
 <section class="panel slot" data-module="summary"><h2>نتیجه تشخیص</h2><div id="stats" class="stats"></div></section><section class="panel slot" data-module="chart"><h2>نمودار تاریخی و P-Gap</h2><div class="actions"><button id="prev" class="secondary" type="button">قبلی</button><button id="next" class="secondary" type="button">بعدی</button><span id="range"></span></div><canvas id="price" aria-label="نمودار کندل و اسپایک"></canvas><small>سبز/قرمز: محدوده P-Gap معتبر؛ هر صفحه ۱۲۰ کندل. برای مشاهده اسپایک روی ردیف جدول کلیک کنید.</small></section>
 <section class="panel slot" data-module="comparison"><h2>مقایسه Immediate و Pullback</h2><div class="scroll"><table id="comparison"></table></div></section><section class="panel slot" data-module="equity"><h2>نمودار سرمایه</h2><canvas id="equity" aria-label="نمودار سرمایه"></canvas><small>آبی: Immediate؛ نارنجی: Pullback</small></section>
