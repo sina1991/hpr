@@ -187,3 +187,20 @@ def test_storage_rejects_301_closed(store):
     with pytest.raises(ValueError):
         store.save_bars([bar(i) for i in range(301)])
     assert store.count() == 0
+
+
+def test_api_store_is_read_only(store, settings):
+    import sqlite3
+    readonly = Store(store.path, read_only=True)
+    with pytest.raises(sqlite3.OperationalError):
+        readonly.save_bars([bar(0)])
+    assert store.count() == 0
+    api = TestClient(create_app(settings=settings))
+    assert api.get('/api/v1/candles?start_time=999999999999999999999').status_code == 422
+
+
+def test_api_missing_database_does_not_create_file(tmp_path, settings):
+    path = tmp_path / 'missing.sqlite3'
+    api = TestClient(create_app(db_path=path, settings=settings))
+    assert api.get('/health').status_code == 503
+    assert not path.exists()

@@ -1,3 +1,4 @@
+from contextlib import closing
 from datetime import datetime
 import math
 from pathlib import Path
@@ -62,10 +63,13 @@ def parse_batch(bars, limit=300):
     return parsed
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, *, read_only=False):
         self.path = Path(path).expanduser().resolve()
+        self.read_only = read_only
+        if read_only:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS candles (
                     time INTEGER PRIMARY KEY, open REAL NOT NULL, high REAL NOT NULL,
@@ -78,18 +82,18 @@ class Store:
             ''')
 
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=10) if self.read_only else sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA busy_timeout=10000')
         return db
 
     def set_status(self, key, value):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute('INSERT INTO collector_status(key,value) VALUES(?,?) '
                        'ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, str(value)))
 
     def status(self):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             return dict(db.execute('SELECT key,value FROM collector_status').fetchall())
 
     def save_bars(self, bars, historical=False):
@@ -98,7 +102,7 @@ class Store:
             parsed = [b for b in parsed if not b['is_open']]
         latest_open = max((b['time'] for b in parsed if b['is_open']), default=None)
         changed = 0
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             for b in parsed:
                 if b['is_open'] and b['time'] != latest_open:
                     continue
@@ -122,12 +126,12 @@ class Store:
         return changed
 
     def bounds(self):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             row = db.execute('SELECT MIN(time),MAX(time),COUNT(*) FROM candles WHERE is_open=0').fetchone()
             return row[0], row[1], row[2]
 
     def count(self):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             return db.execute('SELECT count(*) FROM candles').fetchone()[0]
 
     @staticmethod
@@ -135,7 +139,7 @@ class Store:
         return {**dict(row), 'is_open': bool(row['is_open'])}
 
     def latest(self, *, closed_only=False):
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             where = 'WHERE is_open=0 ' if closed_only else ''
             row = db.execute('SELECT * FROM candles ' + where + 'ORDER BY time DESC LIMIT 1').fetchone()
             return self._render(row) if row else None
@@ -146,7 +150,7 @@ class Store:
         if type(include_open) is not bool:
             raise ValueError('invalid include_open')
         for value in (start_time, end_time):
-            if value is not None and (type(value) is not int or value < 0):
+            if value is not None and (type(value) is not int or not 0 <= value < 2**63):
                 raise ValueError('invalid time')
         if start_time is not None and end_time is not None and start_time > end_time:
             raise ValueError('start_time must be less than or equal to end_time')
@@ -158,6 +162,6 @@ class Store:
         if end_time is not None:
             clauses.append('time<=?'); params.append(end_time)
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             rows = db.execute('SELECT * FROM candles' + where + ' ORDER BY time DESC LIMIT ?', (*params, limit)).fetchall()
         return [self._render(row) for row in reversed(rows)]

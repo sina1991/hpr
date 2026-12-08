@@ -137,8 +137,8 @@ class Collector:
                     self.backfill(max_pages=backfill_pages - used)
             return count
         except (httpx.HTTPError, ValueError, TypeError, KeyError, OSError) as exc:
-            LOG.exception('Collector error: %s', type(exc).__name__)
-            self.store.set_status('error', f'{type(exc).__name__}: {exc}')
+            LOG.error('Collector error: %s', type(exc).__name__)
+            self.store.set_status('error', type(exc).__name__)
             raise
 
     def run(self, once=False):
