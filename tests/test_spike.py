@@ -42,3 +42,26 @@ def test_replay_equivalent():
     d=SpikeDetector()
     events=[e for b in bull() if (e:=d.on_bar(b)) is not None]
     assert len(events)==scan(bull())["gaps"]
+
+def test_entry_modes():
+    from hpr.backtest.spike_strategy import SpikeStrategy, EntryConfig
+    from hpr.backtest.engine import run
+    bars=bull()+[Candle(180,111,112,107,109),Candle(240,109,115,109,114)]
+    immediate=run(bars,SpikeStrategy())
+    pullback=run(bars,SpikeStrategy(EntryConfig("pullback")))
+    assert immediate["trades"][0]["entry_time"]==180
+    assert pullback["trades"][0]["entry_time"]==240
+
+def test_pending_invalidated_by_gap():
+    from hpr.backtest.spike_strategy import SpikeStrategy, EntryConfig
+    strategy=SpikeStrategy(EntryConfig("pullback"))
+    for b in bull():
+        assert strategy.on_bar(b)==0
+    assert strategy.on_bar(Candle(240,111,112,107,109))==0
+    assert strategy.pending is None
+
+def test_close_confirmed_exit():
+    from hpr.backtest.spike_strategy import SpikeStrategy
+    strategy=SpikeStrategy()
+    assert [strategy.on_bar(b) for b in bull()]==[0,0,1]
+    assert strategy.on_bar(Candle(180,111,112,100,101))==0

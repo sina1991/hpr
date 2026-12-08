@@ -150,3 +150,19 @@ The detector operates incrementally on closed bars and can be reused in
 historical replay or future live simulation. No entry, exit, broker or live
 daemon is implemented by this detection stage. Immediate and pullback entry
 variants remain separate future research tasks.
+
+### Experimental spike entry comparison
+
+```bash
+python -m hpr backtest --strategy spike-immediate --strategy spike-pullback > spike-backtest.json
+```
+
+Immediate means target on confirmation, filled at next observed open.
+Pullback waits up to 10 consecutive minutes for a later bar touching the
+gap and closing back at or beyond its near edge; a close at or beyond the
+far edge invalidates the setup. Missing minutes cancel pending setups.
+One position per strategy. Experimental exit: close at/beyond the far gap
+edge or 2R target calculated from the entry signal close, executed at the
+next open. These are close-confirmed thresholds, not broker stop/limit
+orders or exact realized risk. Thresholds are research defaults, not
+validated Al Brooks trading rules. No real orders.
