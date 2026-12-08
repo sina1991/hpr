@@ -45,12 +45,12 @@
    const count=state.open_trades.length+state.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';
    $('replayExport').disabled=false;
-   $('tradeReportState').textContent=count?'':state.pending_orders.length?'سفارش در صف است.':'تا این لحظه معامله‌ای ثبت نشده است.';
+   $('tradeReportState').textContent=[count?'':state.pending_orders.length?'سفارش در صف است.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
    const side=t=>t.direction===1?'Long':'Short';
    const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);(r.cells.length<$(id).tHead.rows[0].cells.length?r.insertCell():r.cells[r.cells.length-1]).append(b)});
    reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],state.open_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.quantity),fmt(t.unrealized)]),[9]);
    action('replayOpen',state.open_trades,t=>manual('close',t.strategy));
-   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','نمودار'],state.closed_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),'']),[10,12]);
+   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','نمودار'],state.closed_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":t.exit_evidence==="sample_10s"?" · 10s":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),'']),[10,12]);
    action('replayClosed',state.closed_trades,t=>inspectTrade(t));
    table('replayPending',['کد','روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC','عملیات'],state.pending_orders.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
    action('replayPending',state.pending_orders,t=>manual('cancel',t.strategy));

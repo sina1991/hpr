@@ -139,3 +139,30 @@ def test_m1_wick_exit_and_ambiguity(tmp_path):
         assert trade['trade_ref']=='I-001'
         batch=run_spike(read_bars(path),Config(),SpikeConfig(),'immediate')
         assert batch['trades'][0]==trade
+
+def test_hybrid_order_and_incomplete_coverage(tmp_path):
+    path=tmp_path/'market.sqlite'
+    store=fixture(path)
+    with store.connect() as db:
+        db.execute('UPDATE candles SET high=136, low=98 WHERE time=180')
+        db.executemany('INSERT INTO price_samples VALUES(?,?,?,?,?)',
+                       [(180+i*10,180,136 if i==1 else 98 if i==2 else 111,1,'Biquote')
+                        for i in range(6)])
+    def closed():
+        replay=Replay(path,0,300,mode='hybrid')
+        while replay.cursor<len(replay.feed):
+            state=replay.step()
+        return state['closed_trades'][0],state['coverage']
+    trade,coverage=closed()
+    assert (trade['reason'],trade['exit_evidence'],trade['exit_time'])==('TP','sample_10s',190)
+    assert coverage=={'sample_minutes':1,'m1_minutes':4}
+    response=TestClient(create_app(path)).get('/research/run?start=0&mode=hybrid')
+    assert response.status_code==200
+    result=response.json()['results'][0]
+    assert result['trades'][0]==trade
+    assert result['data']['sample_minutes']==1
+    with store.connect() as db:
+        db.execute('DELETE FROM price_samples WHERE observed_at=230')
+    trade,coverage=closed()
+    assert trade['reason']=='SL' and trade['exit_ambiguous']
+    assert coverage=={'sample_minutes':0,'m1_minutes':5}

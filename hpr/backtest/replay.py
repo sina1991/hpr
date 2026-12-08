@@ -1,6 +1,8 @@
 """Bounded, causal replay. Historical OHLC is revealed only at its close."""
 from dataclasses import asdict
 import math
+from collections import defaultdict
+import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
 from .spike import SpikeConfig, SpikeDetector
@@ -9,6 +11,32 @@ from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
 STRATEGIES={"immediate": "market", "pullback": "limit"}
+
+def covered_samples(db, start, end):
+    """Require a real observation in each 10s bucket of the source minute."""
+    grouped = defaultdict(list)
+    try:
+        rows = db.execute(
+            "SELECT observed_at,source_time,price FROM price_samples "
+            "WHERE observed_at>=? AND observed_at<? ORDER BY observed_at", (start,end))
+    except sqlite3.OperationalError as error:
+        if "no such table: price_samples" not in str(error):
+            raise
+        return {}
+    for stamp, minute, price in rows:
+        if minute % 60 == 0 and minute <= stamp < minute+60:
+            grouped[minute].append((stamp,price))
+    return {minute: points for minute, points in grouped.items()
+            if len({(stamp-minute)//10 for stamp,_ in points}) == 6}
+
+
+def candle_feed(bar, points=()):
+    close_kind = "hybrid_close" if points else "close"
+    yield bar.time, 1, "price", bar.open
+    for stamp, price in points:
+        yield stamp, 2, "hybrid_price", price
+    yield bar.time+60, 0, close_kind, bar
+
 
 class Replay:
     def __init__(self, path, start, end, config=Config(), detector=SpikeConfig(),
@@ -20,10 +48,11 @@ class Replay:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
             rows=db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time>=? AND time+60<=? ORDER BY time",(start,end)).fetchall()
-            if mode=="m1":
+            if mode in ("m1","hybrid"):
+                samples=covered_samples(db,start,end) if mode=="hybrid" else {}
                 for r in rows:
                     b=Candle(*r)
-                    self.feed.extend([(b.time,1,"price",b.open),(b.time+60,0,"close",b)])
+                    self.feed.extend(candle_feed(b,samples.get(b.time,())))
             else:
                 # Sample mode builds observed OHLC from sampled prices only.
                 for r in db.execute("SELECT observed_at,source_time,price FROM price_samples WHERE observed_at>=? AND observed_at<=? ORDER BY observed_at",(start,end)):
@@ -32,7 +61,7 @@ class Replay:
         if not self.feed: raise ValueError("no observations in the selected range")
 
     def initialize(self,start,config,detector,mode,wait,reward,enabled,sl_buffer):
-        if mode not in ("m1","samples"):
+        if mode not in ("m1","samples","hybrid"):
             raise ValueError("invalid replay mode")
         EntryConfig("immediate",wait,reward)
         if not enabled or set(enabled)-STRATEGIES.keys() or not math.isfinite(sl_buffer) or sl_buffer<0:
@@ -55,6 +84,7 @@ class Replay:
         self.partial=None
         self.cursor=0
         self.feed=[]
+        self.coverage={"sample_minutes":0,"m1_minutes":0}
     def fill(self, price, side):
         result=price+side*(self.config.spread/2+self.config.slippage)
         if result<=0: raise ValueError("execution cost exceeds price")
@@ -71,12 +101,12 @@ class Replay:
         if order:
             self.order_history.append(dict(order,status=status,resolved_at=self.clock))
 
-    def open_trade(self, mode, order, stamp, price):
+    def open_trade(self, mode, order, stamp, price, *, evidence="observed"):
         d=order["direction"]
         entry=self.fill(price,d)
         if order["type"]=="limit" and (entry-order["requested_price"])*d>1e-9:
             return
-        self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,
+        self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
                                   quantity=self.config.quantity,side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
@@ -103,7 +133,7 @@ class Replay:
         self.finish_order(mode,"cancelled")
         return self.state()
 
-    def observe(self, stamp, price):
+    def observe(self, stamp, price, *, evidence="observed"):
         self.price=price
         for mode in self.positions:
             order=self.orders.get(mode)
@@ -114,12 +144,12 @@ class Replay:
                 elif (price-order["sl"])*d<=0:
                     self.finish_order(mode,"invalidated")
                 elif order["type"]=="market" or (self.fill(price,d)-order["requested_price"])*d<=0:
-                    self.open_trade(mode,order,stamp,price)
+                    self.open_trade(mode,order,stamp,price,evidence=evidence)
             p=self.positions[mode]
             if p:
                 d=p["direction"]
-                if (price-p["sl"])*d<=0: self.close_trade(mode,stamp,price,"SL")
-                elif (price-p["tp"])*d>=0: self.close_trade(mode,stamp,price,"TP")
+                if (price-p["sl"])*d<=0: self.close_trade(mode,stamp,price,"SL",evidence=evidence)
+                elif (price-p["tp"])*d>=0: self.close_trade(mode,stamp,price,"TP",evidence=evidence)
 
     def observe_m1_close(self, bar):
         """Evaluate brackets for positions already open at the candle's open."""
@@ -159,14 +189,8 @@ class Replay:
             _,_,kind,value=self.feed[self.cursor]
             self.cursor+=1
             self.clock=stamp
-            if kind=="close":
-                self.price=value.close
-                self.partial=None
-                self.observe_m1_close(value)
-                self.close_bar(value)
-            elif kind=="price":
-                self.observe(stamp,value)
-                self.partial=dict(time=stamp,open=value,high=value,low=value,close=value)
+            if kind!="sample":
+                self.apply_candle_event(stamp,kind,value)
             else:
                 source,price=value
                 if self.partial and source>self.partial["time"]:
@@ -178,8 +202,26 @@ class Replay:
                     self.partial.update(high=max(self.partial["high"],price),low=min(self.partial["low"],price),close=price)
                 else:
                     continue
-                self.observe(stamp,price)
+                self.observe(stamp,price,evidence="sample_10s")
         return self.state()
+
+    def apply_candle_event(self, stamp, kind, value):
+        self.clock=stamp
+        if kind in ("close","hybrid_close"):
+            self.partial=None
+            if kind=="close":
+                self.observe_m1_close(value)
+            else:
+                self.observe(stamp,value.close)
+            self.coverage["m1_minutes" if kind=="close" else "sample_minutes"]+=1
+            self.close_bar(value)
+        elif kind=="price":
+            self.observe(stamp,value)
+            self.partial=dict(time=stamp,open=value,high=value,low=value,close=value)
+        elif kind=="hybrid_price":
+            self.observe(stamp,value,evidence="sample_10s")
+            self.partial.update(high=max(self.partial["high"],value),
+                                low=min(self.partial["low"],value),close=value)
 
     def state(self):
         opened=[]
@@ -187,7 +229,7 @@ class Replay:
             if p:
                 pnl=(self.fill(self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.config.quantity-2*self.config.commission
                 opened.append(dict(p,unrealized=pnl))
-        return dict(clock=self.clock,price=self.price,mode=self.mode,
+        return dict(clock=self.clock,price=self.price,mode=self.mode,coverage=dict(self.coverage),
                     candles=self.bars[-1000:],partial=self.partial,events=self.events[-240:],
                     open_trades=opened,closed_trades=self.trades,pending_orders=list(self.orders.values()),
                     order_history=self.order_history,waiting_setups=[],
@@ -199,12 +241,14 @@ class Replay:
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
 
 
-def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True):
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None):
     """Batch and replay share observed-price order execution."""
     import hashlib, struct
     if not bars: raise ValueError("no closed candles in selected range")
     r=Replay.__new__(Replay)
     r.initialize(bars[0].time,config,detector,"m1",wait,reward,(mode,),sl_buffer)
+    samples=samples or {}
+    covered=0
     equity=[]; digest=hashlib.sha256(); gaps=missing=0; previous=None
     peak=config.capital; dd=dd_pct=0; realized=0; counted=0
     for b in bars:
@@ -212,8 +256,12 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
             gaps+=1; missing+=(b.time-previous)//60-1
         previous=b.time
         digest.update(struct.pack(">qdddd",b.time,b.open,b.high,b.low,b.close))
-        r.clock=b.time; r.observe(b.time,b.open)
-        r.clock=b.time+60; r.observe_m1_close(b); r.close_bar(b)
+        points=samples.get(b.time,())
+        covered+=bool(points)
+        for stamp,price in points:
+            digest.update(struct.pack(">qd",stamp,price))
+        for stamp,_,kind,value in candle_feed(b,points):
+            r.apply_candle_event(stamp,kind,value)
         p=r.positions[mode]
         realized+=sum(t["net_profit"] for t in r.trades[counted:]); counted=len(r.trades)
         value=config.capital+realized
@@ -225,6 +273,6 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     wins=[t["net_profit"] for t in r.trades if t["net_profit"]>0]
     losses=[t["net_profit"] for t in r.trades if t["net_profit"]<0]
     final=equity[-1]["equity"]; count=len(r.trades)
-    return dict(config=asdict(config),data=dict(candles=len(bars), first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
+    return dict(config=asdict(config),data=dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered, first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
         metrics=dict(signals=r.sequence,trades=count,net_profit=final-config.capital,final_equity=final,win_rate=100*len(wins)/count if count else 0,profit_factor=sum(wins)/-sum(losses) if losses else None,max_drawdown=dd,max_drawdown_pct=dd_pct,average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None),
         trades=r.trades,equity_curve=equity,open_position=r.positions[mode],pending_orders=list(r.orders.values()),order_history=r.order_history)

@@ -63,7 +63,7 @@ def create_app(path=None):
         except sqlite3.Error:
             raise HTTPException(503, "Market database unavailable")
 
-    from .backtest.replay import Replay, run_spike
+    from .backtest.replay import Replay, run_spike, covered_samples
     sessions = {}
     guard = threading.Lock()
     ledger_path = Path(path).with_name("replay-ledger.sqlite3")
@@ -167,7 +167,7 @@ def create_app(path=None):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid"):
         try:
             # Bound research resource usage; never silently truncate.
             _, latest, _ = Store(path,read_only=True).bounds()
@@ -178,9 +178,13 @@ def create_app(path=None):
             detector = SpikeConfig(min_gap,body,location)
             cfg = Config(capital,quantity,spread,slippage,commission)
             report = scan(bars,detector)
+            if mode not in ("hybrid","m1"):
+                raise ValueError("Backtest source must be hybrid or M1")
+            with closing(Store(path,read_only=True).connect()) as db:
+                samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
             for mode in dict.fromkeys(strategies.split(",")):
-                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live)))
+                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples)))
             return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
