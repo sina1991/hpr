@@ -11,6 +11,8 @@ pytestmark = pytest.mark.live
 def test_live_biquote_three_bars():
     cfg = Settings.from_env()
     bars = BiquoteClient(cfg.upstream_url, cfg.api_token).fetch(3)
-    assert isinstance(bars, list) and len(bars) <= 3
-    for candle in bars:
-        parse_bar(candle)
+    assert isinstance(bars, list) and len(bars) <= 4
+    parsed = [parse_bar(candle) for candle in bars]
+    if len(parsed) == 4:
+        assert sum(c['is_open'] for c in parsed) == 1
+    print(f"received={len(parsed)}, closed={sum(not c['is_open'] for c in parsed)}, open={sum(c['is_open'] for c in parsed)}")

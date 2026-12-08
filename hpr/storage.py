@@ -52,6 +52,15 @@ def parse_bar(bar):
     return {'time': timestamp, 'open': op, 'high': high, 'low': low, 'close': close,
             'tick_volume': volume, 'is_open': int(bar['isOpen'])}
 
+def parse_batch(bars, limit=300):
+    # Biquote can return the requested closed candles plus one live candle.
+    if not isinstance(bars, list) or len(bars) > limit + 1:
+        raise ValueError('invalid candle collection')
+    parsed = [parse_bar(b) for b in bars]
+    if len(parsed) > limit and sum(b['is_open'] for b in parsed) != 1:
+        raise ValueError('upstream exceeded candle limit without one open candle')
+    return parsed
+
 class Store:
     def __init__(self, path):
         self.path = Path(path).expanduser().resolve()
@@ -84,9 +93,7 @@ class Store:
             return dict(db.execute('SELECT key,value FROM collector_status').fetchall())
 
     def save_bars(self, bars, historical=False):
-        if not isinstance(bars, list) or len(bars) > 300:
-            raise ValueError('invalid candle collection')
-        parsed = [parse_bar(b) for b in bars]
+        parsed = parse_batch(bars)
         if historical:
             parsed = [b for b in parsed if not b['is_open']]
         latest_open = max((b['time'] for b in parsed if b['is_open']), default=None)

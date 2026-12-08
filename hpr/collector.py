@@ -5,7 +5,7 @@ import logging
 import os
 import time
 import httpx
-from .storage import parse_bar
+from .storage import parse_bar, parse_batch
 from .schedule import market_status
 
 LOG = logging.getLogger(__name__)
@@ -44,8 +44,7 @@ class BiquoteClient:
         payload = json.loads(raw)
         if not isinstance(payload, dict) or not isinstance(payload.get('bars'), list):
             raise ValueError('invalid upstream response')
-        if len(payload['bars']) > 300:
-            raise ValueError('upstream exceeded candle limit')
+        parse_batch(payload['bars'], limit=limit)
         return payload['bars']
 
 class Collector:

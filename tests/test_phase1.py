@@ -157,3 +157,33 @@ def test_backfill_only_closed_and_no_duplicate(store, settings):
     col = Collector(store, Historical(), settings)
     assert col.backfill(max_pages=2) == 1
     assert store.count() == 2
+
+
+@pytest.mark.parametrize('limit', [3, 300])
+def test_biquote_extra_open_candle(store, limit):
+    batch = [bar(i) for i in range(limit)] + [bar(limit, opened=True)]
+    with httpx.Client(transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={'bars': batch}))) as mock:
+        client = BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock)
+        assert len(client.fetch(limit)) == limit + 1
+        assert store.save_bars(client.fetch(limit)) == limit + 1
+        assert store.count() == limit + 1
+        assert store.latest()['is_open']
+
+
+@pytest.mark.parametrize('batch', [
+    [bar(i) for i in range(4)],
+    [bar(0), bar(1), bar(2, opened=True), bar(3, opened=True)],
+    [bar(i) for i in range(4)] + [bar(4, opened=True)],
+])
+def test_reject_unexpected_extra_candles(batch):
+    with httpx.Client(transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={'bars': batch}))) as mock:
+        with pytest.raises(ValueError):
+            BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock).fetch(3)
+
+
+def test_storage_rejects_301_closed(store):
+    with pytest.raises(ValueError):
+        store.save_bars([bar(i) for i in range(301)])
+    assert store.count() == 0
