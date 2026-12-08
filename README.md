@@ -166,3 +166,17 @@ edge or 2R target calculated from the entry signal close, executed at the
 next open. These are close-confirmed thresholds, not broker stop/limit
 orders or exact realized risk. Thresholds are research defaults, not
 validated Al Brooks trading rules. No real orders.
+
+### Live shadow replay (experimental)
+
+```bash
+python -m hpr paper-replay --strategy spike-immediate --strategy spike-pullback --start "$(date +%s)" --poll-seconds 10
+```
+
+Choose a fixed UTC timestamp with existing closed history if needed; an empty
+selection exits with an error. This research command polls SQLite, recomputes
+from the fixed start when data changes, and emits JSON lines. It retains an
+open simulated position instead of liquidating at every refresh. Historical
+corrections can revise results. This is a shadow replay, not durable forward-only
+paper trading: it does not persist execution state, model live fills, or send
+orders. Stop with Ctrl-C. Use --once for one snapshot.

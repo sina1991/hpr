@@ -7,7 +7,7 @@ from .config import Settings
 from .storage import Store
 from .collector import BiquoteClient, Collector
 from .import_history import import_history
-from .backtest.cli import register, execute, register_spike, execute_spike
+from .backtest.cli import register, execute, register_spike, execute_spike, paper_replay
 
 def main():
     parser = argparse.ArgumentParser(description='HPR gold data and historical research')
@@ -20,11 +20,19 @@ def main():
     migration.add_argument('--assume-closed', action='store_true')
     migration.add_argument('--dry-run', action='store_true')
     register(sub)
+    register(sub, live=True)
     register_spike(sub)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     cfg = Settings.from_env()
-    if args.command in ('backtest', 'scan-spike'):
+    if args.command == 'paper-replay':
+        try:
+            paper_replay(args, cfg.db_path)
+        except KeyboardInterrupt:
+            return
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            parser.exit(1, f'Paper replay failed: {exc}\n')
+    elif args.command in ('backtest', 'scan-spike'):
         try:
             action = execute if args.command == "backtest" else execute_spike
             print(json.dumps(action(args, cfg.db_path), allow_nan=False))

@@ -64,3 +64,10 @@ def test_strategy_examples():
 
 def test_last_signal_not_executed():
     assert run([bar(0,100)],Targets(1))['metrics']['trades']==0
+
+def test_paper_replay_retains_position():
+    r=run([bar(0,100),bar(60,110,120)],Targets(1,1),liquidate=False)
+    assert r['metrics']['trades']==0
+    assert r['open_position']['entry_price']==110
+    assert r['metrics']['final_equity']==10010
+    assert r['pending_target']==1
