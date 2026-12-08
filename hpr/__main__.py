@@ -13,6 +13,8 @@ def main():
     parser = argparse.ArgumentParser(description='HPR gold data and historical research')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('api')
+    web = sub.add_parser('dashboard')
+    web.add_argument('--port',type=int,default=8765)
     collect = sub.add_parser('collect')
     collect.add_argument('--once', action='store_true')
     migration = sub.add_parser('import-history', help='import a legacy SQLite snapshot once')
@@ -25,7 +27,10 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     cfg = Settings.from_env()
-    if args.command == 'paper-replay':
+    if args.command == 'dashboard':
+        from .dashboard import create_app
+        uvicorn.run(create_app(cfg.db_path),host='127.0.0.1',port=args.port)
+    elif args.command == 'paper-replay':
         try:
             paper_replay(args, cfg.db_path)
         except KeyboardInterrupt:

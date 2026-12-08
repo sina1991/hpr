@@ -180,3 +180,19 @@ open simulated position instead of liquidating at every refresh. Historical
 corrections can revise results. This is a shadow replay, not durable forward-only
 paper trading: it does not persist execution state, model live fills, or send
 orders. Stop with Ctrl-C. Use --once for one snapshot.
+
+### Browser research dashboard
+
+```bash
+python -m hpr dashboard --port 8765
+```
+
+The dashboard binds only to loopback and uses the same read-only SQLite
+database. For remote access, forward the port over SSH from your computer:
+`ssh -N -L 8765:127.0.0.1:8765 user@server`, then open
+http://127.0.0.1:8765. Do not expose this unauthenticated dashboard directly
+to the Internet. Choose a free port with `ss -ltn`. Historical and shadow
+replay controls, candles, gap inspection, comparison, trade history and
+JSON export are included. Date inputs are UTC. Each run is limited to
+31 calendar days to bound memory and response size; use CLI for longer
+ranges. No live orders and no changes to the collector.
