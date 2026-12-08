@@ -2,7 +2,7 @@
 from pathlib import Path
 import sqlite3
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
@@ -18,6 +18,12 @@ def create_app(path=None):
     @app.get("/", response_class=HTMLResponse)
     def home():
         return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+
+    @app.get("/research/assets/{name}")
+    def asset(name: str):
+        if name not in {"dashboard.css", "research.js", "workspace.js"}:
+            raise HTTPException(404)
+        return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
     @app.get("/research/status")
     def status():

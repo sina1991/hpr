@@ -196,3 +196,22 @@ replay controls, candles, gap inspection, comparison, trade history and
 JSON export are included. Date inputs are UTC. Each run is limited to
 31 calendar days to bound memory and response size; use CLI for longer
 ranges. No live orders and no changes to the collector.
+
+### Modular dashboard workspace
+
+The HPR workspace adopts the Overview/Slots/module-catalog pattern from
+30nA-Hybrid-architecture (reference commit
+`00cea196d4ee162dbcb8b6ebde4fb35de32aa8b6`). It does not import the
+30nA account system, workers, database or execution modules.
+
+Seven built-in modules: research settings, detection summary, candle chart,
+comparison table, equity chart, gap events and trade history. Overview shows
+pinned visible slots; Slots shows all enabled slots. Use the module catalog
+to show/hide modules. Edit layout enables drag-and-drop, arrow buttons,
+width cycling, lock and hide. Minimize collapses a slot without losing its
+data. Layout is saved per browser origin using localStorage; no credentials
+or trade data are saved there. Reset restores defaults. Each built-in
+module currently has one slot; duplicate instances and server-shared
+workspaces are not implemented. All result modules share the same research
+snapshot, preserving consistency with CLI simulation. No database schema,
+collector or Nginx changes are required.

@@ -27,3 +27,12 @@ def test_missing_database(tmp_path):
     c=TestClient(create_app(path))
     assert c.get('/research/status').status_code==503
     assert not path.exists()
+
+def test_workspace_assets(tmp_path):
+    c=TestClient(create_app(tmp_path/'missing.sqlite'))
+    html=c.get('/').text
+    for name in ('settings','summary','chart','comparison','equity','events','trades'):
+        assert f'data-module="{name}"' in html
+    for asset in ('dashboard.css','research.js','workspace.js'):
+        assert c.get('/research/assets/'+asset).status_code==200
+    assert c.get('/research/assets/unknown.js').status_code==404
