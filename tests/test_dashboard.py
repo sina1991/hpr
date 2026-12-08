@@ -17,7 +17,7 @@ def test_dashboard(tmp_path):
     assert r['scan']['qualified_spikes']>=1
     assert len(r['candles'])==5
     assert len(r['results'])==2
-    assert client.get('/research/run?start=0&live=true').json()['results'][0]['open_position']
+    assert client.get('/research/run?start=0&live=true&RiskUSD=15').json()['results'][0]['open_position']
     assert client.get('/research/run?start=0&body=2').status_code==400
     assert client.get('/research/run?start=0&end=9999999').status_code==400
     assert store.count()==6

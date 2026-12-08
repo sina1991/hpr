@@ -111,7 +111,7 @@ python -m hpr backtest --strategy sma --fast 10 --slow 30 --strategy breakout --
 ```
 
 Cost values above are illustrative inputs, not measured broker costs. Defaults
-for costs are zero. Quantity is fixed troy ounces, spread is full USD/oz,
+for costs are zero. For SMA and Breakout, quantity is fixed troy ounces. For both paths, spread is full USD/oz,
 slippage is adverse USD/oz per fill and commission is USD per fill.
 Optional `--start` and `--end` are inclusive UTC Unix candle-open timestamps.
 All matching closed candles are loaded in chronological order without the API
@@ -160,6 +160,14 @@ python -m hpr backtest --strategy spike-immediate --strategy spike-pullback > sp
 Immediate submits a market entry after confirmation. Pullback submits a resting
 limit at the near P-Gap edge. Stops are based on C1 plus the configured buffer.
 Each strategy has at most one position or pending entry.
+
+### Fixed USD risk and automatic Spike lot sizing
+
+Spike Replay and Backtest default to a fixed **5 USD per position**. The
+simulator rounds lots down to symbol limits and rejects orders whose minimum
+lot breaches the budget. An automatic TP targets net `RiskUSD × Reward`;
+a direct TP remains an explicit override. See [risk settings, reports, and
+demo setup](docs/fixed-dollar-risk.md) and the [agent handoff](agent.md).
 
 ### Live shadow replay (experimental)
 

@@ -1,5 +1,6 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
+from dataclasses import replace
 import sqlite3
 import threading
 import time
@@ -14,15 +15,18 @@ from .backtest.reader import read_bars
 from .backtest.spike import SpikeConfig, scan
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
+from .backtest.risk import RiskSettings
 from dataclasses import asdict
 
-def create_app(path=None):
+def create_app(path=None, *, risk_settings=None):
     path = path or Settings.from_env().db_path
+    risk_settings = risk_settings or RiskSettings.from_env()
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+        html = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+        return html.replace("__HPR_RISK_USD__", str(risk_settings.RiskUSD))
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
@@ -127,7 +131,7 @@ def create_app(path=None):
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
-                     tp_price:float|None=None, sl_price:float|None=None):
+                     tp_price:float|None=None, sl_price:float|None=None, RiskUSD:float|None=None):
         try:
             with guard:
                 now=time.monotonic()
@@ -136,7 +140,8 @@ def create_app(path=None):
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
                               SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer,
-                              tp_price=tp_price,sl_price=sl_price)
+                              tp_price=tp_price,sl_price=sl_price,
+                              risk_settings=risk_settings if RiskUSD is None else replace(risk_settings,RiskUSD=RiskUSD))
                 key=uuid.uuid4().hex
                 state=replay.state()
                 persist(key,replay,state)
@@ -220,7 +225,7 @@ def create_app(path=None):
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
                  live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None):
+                 tp_price:float|None=None, sl_price:float|None=None, RiskUSD:float|None=None):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -240,10 +245,11 @@ def create_app(path=None):
                 raise ValueError("Backtest source must be hybrid or M1")
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
+            effective_risk = risk_settings if RiskUSD is None else replace(risk_settings,RiskUSD=RiskUSD)
             results = []
             for mode in dict.fromkeys(strategies.split(",")):
                 results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples,
-                    tp_price=tp_price,sl_price=sl_price)))
+                    tp_price=tp_price,sl_price=sl_price,risk_settings=effective_risk)))
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True

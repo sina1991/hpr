@@ -1,3 +1,5 @@
+from dataclasses import replace
+from .risk import RiskSettings
 from .engine import Config, run
 from .reader import read_bars
 from .strategies import MovingAverage, Breakout
@@ -12,6 +14,7 @@ def register(sub, live=False):
     p.add_argument("--lookback",type=int,default=20)
     p.add_argument("--pullback-bars",type=int,default=10)
     p.add_argument("--sl-buffer",type=float,default=.01)
+    p.add_argument("--risk-usd","--RiskUSD",type=float,help="fixed USD budget per Spike position")
     p.add_argument("--reward-risk",type=float,default=2)
     p.add_argument("--min-gap",type=float,default=0)
     p.add_argument("--min-body-ratio",type=float,default=0.6)
@@ -28,14 +31,20 @@ def execute(args,path, *, liquidate=True):
     results=[]
     for name in args.strategy:
         if name.startswith("spike-"):
-            from .spike_strategy import SpikeStrategy, EntryConfig
+            from .spike_strategy import EntryConfig
             from .spike import SpikeConfig
             from dataclasses import asdict
             entry = EntryConfig(name.removeprefix("spike-"),args.pullback_bars,args.reward_risk,args.sl_buffer)
             detector = SpikeConfig(args.min_gap,args.min_body_ratio,args.min_close_location)
             parameters = dict(entry=asdict(entry),detector=asdict(detector))
             from .replay import run_spike
-            results.append(dict(strategy=name,parameters=parameters,**run_spike(bars,config,detector,entry.mode,entry.pullback_bars,entry.reward_risk,args.sl_buffer,liquidate)))
+            risk = RiskSettings.from_env()
+            requested_risk = getattr(args,"risk_usd",None)
+            if requested_risk is not None:
+                risk = replace(risk,RiskUSD=requested_risk)
+            results.append(dict(strategy=name,parameters=parameters,
+                                **run_spike(bars,config,detector,entry.mode,entry.pullback_bars,
+                                            entry.reward_risk,args.sl_buffer,liquidate,risk_settings=risk)))
             continue
         else:
             parameters = dict(fast=args.fast,slow=args.slow) if name=="sma" else dict(lookback=args.lookback)

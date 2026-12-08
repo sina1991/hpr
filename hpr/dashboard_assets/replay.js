@@ -35,6 +35,17 @@
      if(value)cell.classList.add(value>0?'pnl-up':'pnl-down');
    }
  }
+ const rejectionLabels={
+   levels_at_signal:'سطح نامعتبر نسبت به ورود',
+   levels_at_fill:'سطح نامعتبر در قیمت اجرا',
+   minimum_lot_exceeds_risk:'حداقل لات از بودجهٔ ریسک بیشتر است',
+   invalid_stop_or_entry:'استاپ یا ورود نامعتبر',
+   stop_off_tick:'استاپ با گام قیمت نماد سازگار نیست',
+   limit_off_tick:'قیمت Limit با گام قیمت نماد سازگار نیست',
+   invalid_direct_tp:'هدف دستی نامعتبر',
+   direct_tp_has_no_net_profit:'هدف دستی پس از هزینه سود ندارد',
+ };
+ const orderStatus=t=>t.rejection?'رد شد · '+(rejectionLabels[t.rejection]??t.rejection):t.status;
  function draw(){
    if(!state)return;
    $('replayQuote').hidden=!showing;
@@ -45,16 +56,16 @@
    const count=state.open_trades.length+state.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';
    $('replayExport').disabled=false;
-   $('tradeReportState').textContent=[count?'':state.pending_orders.length?'سفارش در صف است.':state.order_history.some(o=>o.rejection)?'سفارش با سطح نامعتبر رد شد. تاریخچه سفارش‌ها را ببینید.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
+   $('tradeReportState').textContent=[count?'':state.pending_orders.length?'سفارش در صف است.':state.order_history.some(o=>o.rejection)?'سفارش رد شد. تاریخچه سفارش‌ها را ببینید.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
    const side=t=>t.direction===1?'Long':'Short';
    const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);(r.cells.length<$(id).tHead.rows[0].cells.length?r.insertCell():r.cells[r.cells.length-1]).append(b)});
-   reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],state.open_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.quantity),fmt(t.unrealized)]),[9]);
+   reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','لات','ریسک ($)','PnL','عملیات'],state.open_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),t.lot_size??'—',fmt(t.actual_risk_usd),fmt(t.unrealized)]),[10]);
    action('replayOpen',state.open_trades,t=>manual('close',t.strategy));
-   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','نمودار'],state.closed_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":t.exit_evidence==="sample_10s"?" · 10s":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),'']),[10,12]);
+   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','لات','ریسک ($)','سواپ','نمودار'],state.closed_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":t.exit_evidence==="sample_10s"?" · 10s":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),t.lot_size??'—',fmt(t.actual_risk_usd),fmt(t.swap),'']),[10,12]);
    action('replayClosed',state.closed_trades,t=>inspectTrade(t));
    table('replayPending',['کد','روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC','عملیات'],state.pending_orders.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
    action('replayPending',state.pending_orders,t=>manual('cancel',t.strategy));
-   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],state.order_history.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),t.rejection==='levels_at_signal'?'رد شد · سطح نامعتبر نسبت به ورود':t.rejection==='levels_at_fill'?'رد شد · سطح نامعتبر در قیمت اجرا':t.status,stamp(t.resolved_at)]));
+   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],state.order_history.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),orderStatus(t),stamp(t.resolved_at)]));
    const totals=Object.entries(state.totals),sum=k=>totals.reduce((a,[,v])=>a+v[k],0);
    const row=(m,v)=>[m,v.open,v.closed,fmt(v.realized),fmt(v.unrealized),fmt(v.realized+v.unrealized)];
    reportTable('replayTotals',['روش','باز','بسته','Realized','Unrealized','مجموع'],[...totals.map(([m,v])=>row(m,v)),row('جمع حساب‌های مستقل',{open:sum('open'),closed:sum('closed'),realized:sum('realized'),unrealized:sum('unrealized')})],[3,4,5]);

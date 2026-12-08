@@ -12,11 +12,11 @@
 <dt>حداقل Gap ($/oz)</dt><dd>فاصله میان سایه‌های C1 و C3. مثال: High C1=2650 و Low C3=2650.30 یعنی Gap=0.30؛ حداقل 0.20 قبول، 0.50 رد.</dd>
 <dt>نسبت بدنه (Body Ratio)</dt><dd>قدر مطلق Close−Open تقسیم بر High−Low کندل دوم. مثال: بدنه 1.2 و دامنه 2 یعنی 0.60.</dd>
 <dt>موقعیت Close</dt><dd>محل بسته‌شدن در جهت اسپایک. مثال صعودی: Low=2650، High=2652، Close=2651.5 یعنی 0.75؛ نزولی از سقف محاسبه می‌شود.</dd>
-<dt>حد سود و حد ضرر مستقیم</dt><dd>قیمت ثابت XAUUSD بر حسب دلار برای کل اجرا. هر فیلد مستقل است. SL خالی از C1 و Buffer، و TP خالی از R و فاصله ورود تا SL محاسبه می‌شود. اگر سطح‌ها با جهت معامله سازگار نباشند، سفارش رد می‌شود.</dd>
-<dt>هدف R</dt><dd>ضریب فاصلهٔ ورود تا SL مؤثر. برای نمونه، ریسک ۱ دلار و R برابر ۲، هدف را ۲ دلار از ورود قرار می‌دهد.</dd>
+<dt>حد سود و حد ضرر مستقیم</dt><dd>قیمت ثابت XAUUSD بر حسب دلار برای کل اجرا. هر فیلد مستقل است. SL خالی از C1 و Buffer، و TP خالی برای سود هدف RiskUSD × R با حجم و هزینه‌ها تنظیم می‌شود. TP مستقیم اولویت دارد. اگر سطح‌ها با جهت معامله سازگار نباشند، سفارش رد می‌شود.</dd>
+<dt>هدف R</dt><dd>نسبت سود به ریسک. برای نمونه، RiskUSD برابر ۵ و R برابر ۲، سود هدف را ۱۰ دلار قرار می‌دهد.</dd>
 <dt>انتظار Pullback</dt><dd>حداکثر تعداد کندل متوالی پس از تأیید برای بازگشت به Gap؛ 10 یعنی حداکثر ۱۰ دقیقه M1. پس از انقضا یا عبور قیمت از SL، سفارش لغو می‌شود.</dd>
 <dt>سرمایه ($)</dt><dd>سرمایه فرضی آغاز هر استراتژی؛ مثال 10000 دلار. مدل فعلی مارجین یا اهرم ندارد.</dd>
-<dt>حجم (oz)</dt><dd>تعداد اونس ثابت هر معامله؛ 2 اونس با حرکت 1 دلار، 2 دلار سود/زیان ناخالص پیش از هزینه‌ها دارد.</dd>
+<dt>RiskUSD و حجم خودکار</dt><dd>سقف زیان برآوردی هر پوزیشن Spike بر حسب دلار. حجم با فاصلهٔ ورود تا SL و هزینه‌ها محاسبه و رو به پایین گرد می‌شود. اگر حداقل لات در سقف ریسک جا نشود، سفارش رد می‌شود.</dd>
 <dt>Spread</dt><dd>اختلاف کامل Bid/Ask به دلار بر اونس؛ 0.30 یعنی 0.15 هزینه در هر سمت اجرا.</dd>
 <dt>Slippage</dt><dd>لغزش نامطلوب هر اجرا به دلار بر اونس؛ 0.05 یعنی 0.05 در ورود و 0.05 در خروج.</dd>
 <dt>Commission</dt><dd>کارمزد ثابت هر اجرا به دلار؛ 0.10 یعنی 0.20 برای ورود و خروج کامل، مستقل از حجم.</dd>
@@ -29,7 +29,7 @@
 <label>هدف R<input name="reward" type="number" min=".01" step="any" value="2" required></label>
 <label>انتظار Pullback<input name="wait" type="number" min="1" step="1" value="10" required></label>
 <label>سرمایه ($)<input name="capital" type="number" min=".01" step="any" value="10000" required></label>
-<label>حجم (oz)<input name="quantity" type="number" min=".001" step="any" value="1" required></label>
+<label>RiskUSD · ریسک هر پوزیشن<input name="RiskUSD" type="number" min="0.000001" step="any" value="__HPR_RISK_USD__" required></label>
 <label>Spread<input name="spread" type="number" min="0" step="any" value="0" required></label>
 <label>Slippage<input name="slippage" type="number" min="0" step="any" value="0" required></label>
 <label>Commission<input name="commission" type="number" min="0" step="any" value="0" required></label>

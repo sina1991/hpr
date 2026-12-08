@@ -47,16 +47,18 @@ def test_entry_modes():
     from hpr.backtest.spike_strategy import SpikeStrategy, EntryConfig
     from hpr.backtest.engine import run
     bars=bull()+[Candle(180,111,112,107,109),Candle(240,108,115,108,114)]
+    bars=[Candle(b.time,b.open/10,b.high/10,b.low/10,b.close/10) for b in bars]
     immediate=run(bars,SpikeStrategy())
     pullback=run(bars,SpikeStrategy(EntryConfig("pullback")))
     assert immediate["trades"][0]["entry_time"]==180
     assert pullback["trades"][0]["entry_time"]==240
     assert pullback["trades"][0]["type"]=="limit"
-    assert pullback["trades"][0]["sl"]==98.99
+    assert pullback["trades"][0]["sl"]==9.89
 
 def test_bear_stop():
     from hpr.backtest.replay import run_spike
     from hpr.backtest.engine import Config
-    r=run_spike(bear(),Config(),SpikeConfig(),"pullback",liquidate=False)
-    assert r["pending_orders"][0]["sl"]==121.01
+    bars=[Candle(b.time,b.open/10,b.high/10,b.low/10,b.close/10) for b in bear()]
+    r=run_spike(bars,Config(),SpikeConfig(),"pullback",liquidate=False)
+    assert r["pending_orders"][0]["sl"]==12.11
     assert r["pending_orders"][0]["type"]=="limit"
