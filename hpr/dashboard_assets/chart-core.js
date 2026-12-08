@@ -61,7 +61,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showTrades').checked)for(const t of (snapshot.levels||[])){
       for(const [label,price,color] of [['ENTRY',t.entry_price??t.requested_price,'#60a5fa'],['SL',t.sl,'#fb7185'],['TP',t.tp,'#4ade80']]){
         if(price==null||price<low||price>high)continue;
-        c.strokeStyle=color;c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.fillStyle=color;c.fillText(t.strategy+' '+label+' '+fmt(price),8,y(price)-8);
+        const style=snapshot.lineStyles?.[label]||{};c.strokeStyle=style.color||color;c.lineWidth=style.width||1;c.setLineDash(style.dash==='solid'?[]:style.dash==='dot'?[1,3]:[4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.lineWidth=1;c.fillStyle=style.color||color;c.fillText(t.strategy+' '+label+' '+fmt(price),8,y(price)-8);
       }
     }
     const last=snapshot.candles.at(-1);c.strokeStyle='#60a5fa';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(last.close));c.lineTo(pw,y(last.close));c.stroke();c.setLineDash([]);c.restore();

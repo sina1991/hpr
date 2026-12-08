@@ -79,15 +79,15 @@ def test_order_lifecycle_and_manual_close(tmp_path):
     fixture(path)
     r=Replay(path,0,300)
     for _ in range(4): state=r.step()
-    assert state['open_trades'][0]['sl']==102
-    assert state['open_trades'][0]['tp']==129
+    assert state['open_trades'][0]['sl']==98.99
+    assert state['open_trades'][0]['tp']==135.02
     assert state['pending_orders'][0]['type']=='limit'
     assert state['pending_orders'][0]['requested_price']==108
     state=r.manual_close('immediate')
     assert state['closed_trades'][0]['reason']=='manual'
     assert state['totals']['immediate']['realized']==0
     assert not state['open_trades']
-    state=r.cancel('limit')
+    state=r.cancel('pullback')
     assert state['order_history'][-1]['status']=='cancelled'
 
 def test_limit_execution_only_observed(tmp_path):
@@ -96,7 +96,24 @@ def test_limit_execution_only_observed(tmp_path):
     r=Replay(path,0,300)
     for _ in range(4): r.step()
     r.observe(181,108)
-    assert r.positions['limit']['entry_price']==108
-    r.observe(182,102)
+    assert r.positions['pullback']['entry_price']==108
+    r.observe(182,98)
     assert r.trades[-1]['reason']=='SL'
-    assert r.trades[-1]['net_profit']==-6
+    assert r.trades[-1]['net_profit']==-10
+
+def test_strategy_selection_and_batch(tmp_path):
+    from hpr.backtest.replay import run_spike
+    from hpr.backtest.reader import read_bars
+    from hpr.backtest.engine import Config
+    from hpr.backtest.spike import SpikeConfig
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    r=Replay(path,0,300,enabled=('pullback',))
+    while not r.state()['finished']: state=r.step()
+    assert list(state['totals'])==['pullback']
+    batch=run_spike(read_bars(path),Config(),SpikeConfig(),'pullback',liquidate=False)
+    assert batch['pending_orders']==state['pending_orders']
+    assert batch['trades']==state['closed_trades']
+    c=TestClient(create_app(path))
+    assert c.get('/research/run?start=0&strategies=pullback').json()['results'][0]['strategy']=='pullback'
+    assert c.post('/research/replay?start=0&end=300&strategies=limit').status_code==400

@@ -11,6 +11,7 @@ def register(sub, live=False):
     p.add_argument("--slow",type=int,default=30)
     p.add_argument("--lookback",type=int,default=20)
     p.add_argument("--pullback-bars",type=int,default=10)
+    p.add_argument("--sl-buffer",type=float,default=.01)
     p.add_argument("--reward-risk",type=float,default=2)
     p.add_argument("--min-gap",type=float,default=0)
     p.add_argument("--min-body-ratio",type=float,default=0.6)
@@ -30,10 +31,12 @@ def execute(args,path, *, liquidate=True):
             from .spike_strategy import SpikeStrategy, EntryConfig
             from .spike import SpikeConfig
             from dataclasses import asdict
-            entry = EntryConfig(name.removeprefix("spike-"),args.pullback_bars,args.reward_risk)
+            entry = EntryConfig(name.removeprefix("spike-"),args.pullback_bars,args.reward_risk,args.sl_buffer)
             detector = SpikeConfig(args.min_gap,args.min_body_ratio,args.min_close_location)
             parameters = dict(entry=asdict(entry),detector=asdict(detector))
-            strategy = SpikeStrategy(entry,detector)
+            from .replay import run_spike
+            results.append(dict(strategy=name,parameters=parameters,**run_spike(bars,config,detector,entry.mode,entry.pullback_bars,entry.reward_risk,args.sl_buffer,liquidate)))
+            continue
         else:
             parameters = dict(fast=args.fast,slow=args.slow) if name=="sma" else dict(lookback=args.lookback)
             strategy = (MovingAverage if name=="sma" else Breakout)(**parameters)

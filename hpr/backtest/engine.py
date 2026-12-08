@@ -39,6 +39,11 @@ class Config:
 
 def run(bars, strategy: Strategy, config=Config(), *, liquidate=True):
     """Fixed ounce quantity, no margin model; next observed open, final close liquidation."""
+    from .spike_strategy import SpikeStrategy
+    if isinstance(strategy,SpikeStrategy):
+        from .replay import run_spike
+        e=strategy.config
+        return run_spike(list(bars),config,strategy.detector_config,e.mode,e.pullback_bars,e.reward_risk,e.sl_buffer,liquidate)
     cash = config.capital
     position = pending = 0
     entry = None

@@ -30,6 +30,8 @@ class Spike:
     body_ratio: float
     close_location: float
     qualified: bool
+    c1_low: float
+    c1_high: float
 
 class SpikeDetector:
     """Feed strictly increasing CLOSED 1m bars, one at a time."""
@@ -66,7 +68,7 @@ class SpikeDetector:
         qualified = (directional and size >= self.config.min_gap
                      and ratio >= self.config.min_body_ratio
                      and location >= self.config.min_close_location)
-        return Spike(direction,a.time,b.time,c.time,c.time+60,low,high,size,ratio,location,qualified)
+        return Spike(direction,a.time,b.time,c.time,c.time+60,low,high,size,ratio,location,qualified,a.low,a.high)
 
 def scan(bars, config=SpikeConfig()):
     detector = SpikeDetector(config)

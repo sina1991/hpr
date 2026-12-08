@@ -1,38 +1,21 @@
 """Bounded, causal replay. Historical OHLC is revealed only at its close."""
 from dataclasses import asdict
+import math
 from contextlib import closing
 from .engine import Config, Candle
 from .spike import SpikeConfig, SpikeDetector
-from .spike_strategy import SpikeStrategy, EntryConfig
+from .spike_strategy import EntryConfig
 from ..storage import Store
+
+# New strategies use resting limit orders unless explicitly registered as market.
+STRATEGIES={"immediate": "market", "pullback": "limit"}
 
 class Replay:
     def __init__(self, path, start, end, config=Config(), detector=SpikeConfig(),
-                 mode="m1", wait=10, reward=2):
+                 mode="m1", wait=10, reward=2, enabled=("immediate","pullback"), sl_buffer=.01):
         if start < 0 or end < start or end-start > 7*86400:
             raise ValueError("replay range must be at most seven days")
-        if mode not in ("m1","samples"):
-            raise ValueError("invalid replay mode")
-        self.mode=mode
-        self.config=config
-        self.detector=SpikeDetector(detector)
-        self.strategies={m:SpikeStrategy(EntryConfig(m,wait,reward),detector) for m in ("immediate","pullback")}
-        self.positions={m:None for m in self.strategies}
-        self.pending={m:0 for m in self.strategies}
-        self.positions["limit"]=None
-        self.orders={}
-        self.order_history=[]
-        self.reward=reward
-        self.wait=wait
-        self.sequence=0
-        self.trades=[]
-        self.events=[]
-        self.price=None
-        self.clock=start
-        self.bars=[]
-        self.partial=None
-        self.cursor=0
-        self.feed=[]
+        self.initialize(start,config,detector,mode,wait,reward,enabled,sl_buffer)
         with closing(Store(path,read_only=True).connect()) as db:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
@@ -48,6 +31,30 @@ class Replay:
         self.feed.sort(key=lambda x:(x[0],x[1]))
         if not self.feed: raise ValueError("no observations in the selected range")
 
+    def initialize(self,start,config,detector,mode,wait,reward,enabled,sl_buffer):
+        if mode not in ("m1","samples"):
+            raise ValueError("invalid replay mode")
+        EntryConfig("immediate",wait,reward)
+        if not enabled or set(enabled)-STRATEGIES.keys() or not math.isfinite(sl_buffer) or sl_buffer<0:
+            raise ValueError("invalid strategies or SL buffer")
+        self.sl_buffer=sl_buffer
+        self.mode=mode
+        self.config=config
+        self.detector=SpikeDetector(detector)
+        self.positions={m:None for m in dict.fromkeys(enabled)}
+        self.orders={}
+        self.order_history=[]
+        self.reward=reward
+        self.wait=wait
+        self.sequence=0
+        self.trades=[]
+        self.events=[]
+        self.price=None
+        self.clock=start
+        self.bars=[]
+        self.partial=None
+        self.cursor=0
+        self.feed=[]
     def fill(self, price, side):
         result=price+side*(self.config.spread/2+self.config.slippage)
         if result<=0: raise ValueError("execution cost exceeds price")
@@ -70,7 +77,7 @@ class Replay:
         if order["type"]=="limit" and (entry-order["requested_price"])*d>1e-9:
             return
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,
-                                  quantity=self.config.quantity)
+                                  quantity=self.config.quantity,side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
     def close_trade(self, mode, stamp, price, reason):
@@ -79,7 +86,7 @@ class Replay:
         exit_price=self.fill(price,-p["direction"])
         gross=(exit_price-p["entry_price"])*p["direction"]*self.config.quantity
         self.trades.append(dict(p,status="closed",exit_time=stamp,exit_price=exit_price,
-                                gross_profit=gross,commission=2*self.config.commission,
+                                duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.config.commission,
                                 net_profit=gross-2*self.config.commission,reason=reason))
         self.positions[mode]=None
 
@@ -87,72 +94,46 @@ class Replay:
         if mode not in self.positions or not self.positions[mode] or self.price is None:
             raise ValueError("no open position")
         self.close_trade(mode,self.clock,self.price,"manual")
-        if mode in self.strategies:
-            self.strategies[mode].target=0
-            self.strategies[mode].pending=None
-            self.pending[mode]=0
         self.finish_order(mode,"cancelled")
         return self.state()
 
     def cancel(self, mode):
         if mode not in self.orders: raise ValueError("no pending order")
         self.finish_order(mode,"cancelled")
-        if mode in self.strategies:
-            self.strategies[mode].target=0
-            self.pending[mode]=0
         return self.state()
 
     def observe(self, stamp, price):
         self.price=price
-        for mode,target in self.pending.items():
-            position=self.positions[mode]
-            current=position["direction"] if position else 0
-            if target==current: continue
-            if position:
-                self.close_trade(mode,stamp,price,position.get("exit_signal","signal"))
-            if target and mode in self.orders:
-                self.open_trade(mode,self.orders[mode],stamp,price)
-        self.observe_limit(stamp,price)
-
-    def observe_limit(self, stamp, price):
-        # Limit strategy: observed executable price only, not inferred intrabar fills.
-        order=self.orders.get("limit")
-        if order:
-            d=order["direction"]
-            if stamp>order["expires_at"]:
-                self.finish_order("limit","expired")
-            elif (price-order["sl"])*d<=0:
-                self.finish_order("limit","invalidated")
-            elif (self.fill(price,d)-order["requested_price"])*d<=0:
-                self.open_trade("limit",order,stamp,price)
-        p=self.positions["limit"]
-        if p:
-            d=p["direction"]
-            if (price-p["sl"])*d<=0: self.close_trade("limit",stamp,price,"SL")
-            elif (price-p["tp"])*d>=0: self.close_trade("limit",stamp,price,"TP")
+        for mode in self.positions:
+            order=self.orders.get(mode)
+            if order:
+                d=order["direction"]
+                if order["expires_at"] is not None and stamp>order["expires_at"]:
+                    self.finish_order(mode,"expired")
+                elif (price-order["sl"])*d<=0:
+                    self.finish_order(mode,"invalidated")
+                elif order["type"]=="market" or (self.fill(price,d)-order["requested_price"])*d<=0:
+                    self.open_trade(mode,order,stamp,price)
+            p=self.positions[mode]
+            if p:
+                d=p["direction"]
+                if (price-p["sl"])*d<=0: self.close_trade(mode,stamp,price,"SL")
+                elif (price-p["tp"])*d>=0: self.close_trade(mode,stamp,price,"TP")
 
     def close_bar(self, bar):
         self.bars.append(asdict(bar))
         event=self.detector.on_bar(bar)
         if event: self.events.append(asdict(event))
-        for mode,strategy in self.strategies.items():
-            old=self.pending[mode]
-            target=strategy.on_bar(bar)
-            self.pending[mode]=target
-            if target and not old:
-                setup=strategy.setup
-                self.orders[mode]=self.new_order(mode,target,"market",bar.close,strategy.stop,strategy.goal,setup.confirmed_at)
-            elif old and not target and not self.positions[mode]:
-                self.finish_order(mode,"cancelled")
-            elif old and not target and self.positions[mode]:
-                p=self.positions[mode]
-                p["exit_signal"]="SL" if (bar.close-p["sl"])*old<=0 else "TP"
-        if event and event.qualified and not self.positions["limit"] and "limit" not in self.orders:
-            d=1 if event.direction=="bull" else -1
-            entry=event.gap_high if d==1 else event.gap_low
-            sl=event.gap_low if d==1 else event.gap_high
+        if not event or not event.qualified: return
+        d=1 if event.direction=="bull" else -1
+        sl=event.c1_low-self.sl_buffer if d==1 else event.c1_high+self.sl_buffer
+        for mode in self.positions:
+            if self.positions[mode] or mode in self.orders: continue
+            kind=STRATEGIES.get(mode,"limit")
+            entry=(event.gap_high if d==1 else event.gap_low) if kind=="limit" else bar.close
+            if (entry-sl)*d<=0: continue
             tp=entry+d*abs(entry-sl)*self.reward
-            self.orders["limit"]=self.new_order("limit",d,"limit",entry,sl,tp,event.confirmed_at,self.clock+self.wait*60)
+            self.orders[mode]=self.new_order(mode,d,kind,entry,sl,tp,event.confirmed_at,self.clock+self.wait*60 if kind=="limit" else None)
 
     def step(self):
         if self.cursor>=len(self.feed): return self.state()
@@ -164,7 +145,7 @@ class Replay:
             if kind=="close":
                 self.price=value.close
                 self.partial=None
-                self.observe_limit(stamp,value.close)
+                self.observe(stamp,value.close)
                 self.close_bar(value)
             elif kind=="price":
                 self.observe(stamp,value)
@@ -192,10 +173,41 @@ class Replay:
         return dict(clock=self.clock,price=self.price,mode=self.mode,
                     candles=self.bars[-1000:],partial=self.partial,events=self.events[-240:],
                     open_trades=opened,closed_trades=self.trades,pending_orders=list(self.orders.values()),
-                    order_history=self.order_history,waiting_setups=[dict(strategy=m,**asdict(s.pending)) for m,s in self.strategies.items() if s.pending],
+                    order_history=self.order_history,waiting_setups=[],
                     totals={m:dict(realized=sum(t["net_profit"] for t in self.trades if t["strategy"]==m),
                                    unrealized=sum(t["unrealized"] for t in opened if t["strategy"]==m),
                                    closed=sum(t["strategy"]==m for t in self.trades),
                                    open=sum(t["strategy"]==m for t in opened)) for m in self.positions},
                     finished=self.cursor>=len(self.feed),
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
+
+
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True):
+    """Batch and replay share observed-price order execution."""
+    import hashlib, struct
+    if not bars: raise ValueError("no closed candles in selected range")
+    r=Replay.__new__(Replay)
+    r.initialize(bars[0].time,config,detector,"m1",wait,reward,(mode,),sl_buffer)
+    equity=[]; digest=hashlib.sha256(); gaps=missing=0; previous=None
+    peak=config.capital; dd=dd_pct=0; realized=0; counted=0
+    for b in bars:
+        if previous is not None and b.time>previous+60:
+            gaps+=1; missing+=(b.time-previous)//60-1
+        previous=b.time
+        digest.update(struct.pack(">qdddd",b.time,b.open,b.high,b.low,b.close))
+        r.clock=b.time; r.observe(b.time,b.open)
+        r.clock=b.time+60; r.observe(r.clock,b.close); r.close_bar(b)
+        p=r.positions[mode]
+        realized+=sum(t["net_profit"] for t in r.trades[counted:]); counted=len(r.trades)
+        value=config.capital+realized
+        if p: value+=(r.fill(b.close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
+        peak=max(peak,value); dd=max(dd,peak-value); dd_pct=max(dd_pct,(peak-value)/peak*100)
+        equity.append(dict(time=r.clock,equity=value))
+    if liquidate:
+        r.close_trade(mode,r.clock,bars[-1].close,"end_of_data")
+    wins=[t["net_profit"] for t in r.trades if t["net_profit"]>0]
+    losses=[t["net_profit"] for t in r.trades if t["net_profit"]<0]
+    final=equity[-1]["equity"]; count=len(r.trades)
+    return dict(config=asdict(config),data=dict(candles=len(bars), first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
+        metrics=dict(signals=r.sequence,trades=count,net_profit=final-config.capital,final_equity=final,win_rate=100*len(wins)/count if count else 0,profit_factor=sum(wins)/-sum(losses) if losses else None,max_drawdown=dd,max_drawdown_pct=dd_pct,average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None),
+        trades=r.trades,equity_curve=equity,open_position=r.positions[mode],pending_orders=list(r.orders.values()),order_history=r.order_history)

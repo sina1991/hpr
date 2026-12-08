@@ -63,7 +63,7 @@ def create_app(path=None):
         except sqlite3.Error:
             raise HTTPException(503, "Market database unavailable")
 
-    from .backtest.replay import Replay
+    from .backtest.replay import Replay, run_spike
     sessions = {}
     guard = threading.Lock()
     ledger_path = Path(path).with_name("replay-ledger.sqlite3")
@@ -83,7 +83,7 @@ def create_app(path=None):
     def start_replay(start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
-                     spread:float=0, slippage:float=0, commission:float=0):
+                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01):
         try:
             with guard:
                 now=time.monotonic()
@@ -91,7 +91,7 @@ def create_app(path=None):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
-                              SpikeConfig(min_gap,body,location),mode,wait,reward)
+                              SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer)
                 key=uuid.uuid4().hex
                 state=replay.state()
                 persist(key,replay,state)
@@ -167,7 +167,7 @@ def create_app(path=None):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01):
         try:
             # Bound research resource usage; never silently truncate.
             _, latest, _ = Store(path,read_only=True).bounds()
@@ -179,9 +179,8 @@ def create_app(path=None):
             cfg = Config(capital,quantity,spread,slippage,commission)
             report = scan(bars,detector)
             results = []
-            for mode in ("immediate","pullback"):
-                entry = EntryConfig(mode,wait,reward)
-                results.append(dict(strategy=mode,**run(bars,SpikeStrategy(entry,detector),cfg,liquidate=not live)))
+            for mode in dict.fromkeys(strategies.split(",")):
+                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live)))
             return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))

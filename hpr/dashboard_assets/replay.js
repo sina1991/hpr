@@ -8,12 +8,15 @@
  const field=x=>new Date(x*1000).toISOString().slice(0,16);
  const parse=id=>Math.floor(Date.parse($(id).value+'Z')/1000);
  function pause(){running=false;clearTimeout(timer);timer=null;$('replayPlay').disabled=false}
+ const visible=m=>$(m==="immediate"?"displayImmediate":"displayPullback").checked;
+ const styles=()=>Object.fromEntries(["ENTRY","SL","TP"].map(k=>[k,{color:$("color"+k).value,dash:$("dash"+k).value,width:Math.max(1,Math.min(5,Number($("width"+k).value)||1))}]));
+ for(const id of ["displayImmediate","displayPullback",...["ENTRY","SL","TP"].flatMap(k=>["color"+k,"dash"+k,"width"+k])])$(id).addEventListener("input",draw);
  function draw(){
    if(!state)return;
    $('replayQuote').textContent=stamp(state.clock)+' UTC | '+fmt(state.price)+' USD';
    const candles=[...state.candles.map(b=>({...b,is_open:false})),...(state.partial?[{...state.partial,is_open:true}]:[])];
-   const results=['immediate','pullback','limit'].map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
-   graph.setData({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])]});
+   const results=['immediate','pullback'].filter(visible).map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
+   graph.setData({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])].filter(t=>visible(t.strategy)),lineStyles:styles()});
    const side=t=>t.direction===1?'Long':'Short';
    const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);r.insertCell().append(b)});
    table('replayOpen',['روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],state.open_trades.map(t=>[t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.quantity),fmt(t.unrealized),'']));
@@ -22,7 +25,6 @@
    action('replayClosed',state.closed_trades,t=>inspectTrade(t));
    table('replayPending',['روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC'],state.pending_orders.map(t=>[t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
    action('replayPending',state.pending_orders,t=>manual('cancel',t.strategy));
-   table('replaySetups',['روش','جهت','Gap Low','Gap High','تأیید UTC'],state.waiting_setups.map(t=>[t.strategy,t.direction,fmt(t.gap_low),fmt(t.gap_high),stamp(t.confirmed_at)]));
    table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],state.order_history.map(t=>[t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),t.status,stamp(t.resolved_at)]));
    const totals=Object.entries(state.totals),sum=k=>totals.reduce((a,[,v])=>a+v[k],0);
    const row=(m,v)=>[m,v.open,v.closed,fmt(v.realized),fmt(v.unrealized),fmt(v.realized+v.unrealized)];
@@ -33,14 +35,14 @@
  async function inspectTrade(t){
    if(busy||!session)return;pause();busy=true;
    try{const detail=await request('/research/replay/'+session+'/trade/'+t.id,'GET');
-     focused=t;graph.setData({candles:detail.candles,events:detail.events,results:[{strategy:t.strategy,trades:[t]}],levels:[t]},{reset:true});
+     focused=t;graph.setData({candles:detail.candles,events:detail.events,results:[{strategy:t.strategy,trades:[t]}],levels:[t],lineStyles:styles()},{reset:true});
      graph.focus(t.entry_time);$('replayChart').scrollIntoView({block:'center'});$('replayStatus').textContent='نمای معامله بسته‌شده؛ برای ادامه Replay دکمه Play را بزنید';
    }catch(e){$('replayStatus').textContent=e.message}finally{busy=false}
  }
  async function manual(action,strategy){if(busy||!session)return;pause();busy=true;try{state=await request('/research/replay/'+session+'/action?'+new URLSearchParams({action,strategy}),'POST');draw()}catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
  async function init(){if(busy)return;pause();busy=true;try{
    if(session)await request('/research/replay/'+session,'DELETE');session=null;state=null;focused=null;graph.setData({candles:[],events:[],results:[]},{reset:true});
-   let q=new URLSearchParams(new FormData($('form')));const start=parse('replayStart'),end=parse('replayEnd');
+   let q=new URLSearchParams(new FormData($('form')));q.set("strategies",selectedStrategies());const start=parse('replayStart'),end=parse('replayEnd');
    if(!Number.isFinite(start)||!Number.isFinite(end))throw Error('مبدأ و پایان را انتخاب کنید');
    q.set('start',start);q.set('end',end);q.set('mode',$('replayMode').value);
    state=await request('/research/replay?'+q,'POST');session=state.session;draw();$('replayStatus').textContent='آماده Play';
