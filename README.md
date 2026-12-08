@@ -99,3 +99,54 @@ HPR_LIVE_SMOKE=1 python -m pytest -q -m live
 Mock-based tests cover overlaps, >300 stored records, malformed bars, persistence, provisional-to-closed transitions, API contract, market schedule, backfill and error reporting. Actual Biquote accessibility/pagination is unverified until running the optional live smoke test.
 
 See `REFERENCE_BASELINES.md` for the pinned reference repositories and SHA values. No merge to `main` is performed.
+
+## Historical backtest (v1.0.1 development)
+
+Run offline against the existing `HPR_DB_PATH` (same default as collector).
+No broker, network access, database writes or user accounts are involved.
+
+```bash
+python -m hpr backtest --help
+python -m hpr backtest --strategy sma --fast 10 --slow 30 --strategy breakout --lookback 20 --capital 10000 --quantity 1 --spread 0.30 --slippage 0.05 --commission 0.10 > backtest-report.json
+```
+
+Cost values above are illustrative inputs, not measured broker costs. Defaults
+for costs are zero. Quantity is fixed troy ounces, spread is full USD/oz,
+slippage is adverse USD/oz per fill and commission is USD per fill.
+Optional `--start` and `--end` are inclusive UTC Unix candle-open timestamps.
+All matching closed candles are loaded in chronological order without the API
+limit. Each strategy gets the same in-memory snapshot and separate simulated
+capital. Reports contain parameters, data hash, gaps (including normal market
+closures), trades, equity curve and metrics. JSON null profit factor indicates
+no losing trades. Equity drawdown is sampled at candle closes; no intrabar
+drawdown claim. Signals use only the current and earlier closed candles and
+execute at the next observed open (possibly after a gap). Open positions are
+liquidated at the final close; the last signal is not executed. The simulator
+does not fabricate candles or model margin, leverage, stop orders, liquidity,
+financing, or broker-specific execution. Results are hypothetical, not a
+prediction of future returns.
+
+To implement a custom strategy, create an independent class implementing
+`on_bar(Candle) -> int` (target position -1 short, 0 flat, +1 long), and
+pass a fresh instance to `hpr.backtest.run`. Register it in the CLI to expose
+it to command-line users. Example SMA and breakout strategies are research
+fixtures, not recommended trading systems.
+
+### Spike / P-Gap detection (research stage)
+
+```bash
+python -m hpr scan-spike --min-body-ratio 0.6 --min-close-location 0.75 > spike-report.json
+```
+
+Three consecutive closed 1m candles A, B, C: bullish gap if C.low > A.high;
+bearish gap if C.high < A.low. Equality is not a gap. Confirmation is at
+C's close (C.time + 60). A discontinuity resets the window (including
+weekends). No synthetic bars. All geometric gaps are reported, independently
+of spike qualification. The middle candle must be directional, have a body
+at least 60% of its range, and close in the directional outer 25% of its
+range by default. These adjustable thresholds are HPR research assumptions,
+not universal Al Brooks rules. Minimum gap defaults to zero USD/oz.
+The detector operates incrementally on closed bars and can be reused in
+historical replay or future live simulation. No entry, exit, broker or live
+daemon is implemented by this detection stage. Immediate and pullback entry
+variants remain separate future research tasks.

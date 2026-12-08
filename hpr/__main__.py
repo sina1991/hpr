@@ -7,9 +7,10 @@ from .config import Settings
 from .storage import Store
 from .collector import BiquoteClient, Collector
 from .import_history import import_history
+from .backtest.cli import register, execute, register_spike, execute_spike
 
 def main():
-    parser = argparse.ArgumentParser(description='HPR phase-1 gold data')
+    parser = argparse.ArgumentParser(description='HPR gold data and historical research')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('api')
     collect = sub.add_parser('collect')
@@ -18,10 +19,18 @@ def main():
     migration.add_argument('--source', required=True)
     migration.add_argument('--assume-closed', action='store_true')
     migration.add_argument('--dry-run', action='store_true')
+    register(sub)
+    register_spike(sub)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     cfg = Settings.from_env()
-    if args.command == 'import-history':
+    if args.command in ('backtest', 'scan-spike'):
+        try:
+            action = execute if args.command == "backtest" else execute_spike
+            print(json.dumps(action(args, cfg.db_path), allow_nan=False))
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            parser.exit(1, f'Backtest failed: {exc}\n')
+    elif args.command == 'import-history':
         try:
             report = import_history(args.source, cfg.db_path,
                                     assume_closed=args.assume_closed, dry_run=args.dry_run)
