@@ -1,0 +1,20 @@
+name: Publish HPR v1.0.0
+on:
+  push:
+    branches: [release/publish-v1.0.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish tested baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases" \
+            -d '{"tag_name":"v1.0.0","target_commitish":"1d992dd520eb72ef66de2ba1329fe6169bc45a83","name":"HPR v1.0.0 - Gold Data Service","body":"Stable Phase 1 baseline: independent XAUUSD 1m collector, persistent SQLite, historical import, read-only localhost API. VPS acceptance: 36 offline tests and 1 live Biquote test passed. Exact market hours remain unverified; unknown state is intentional.","draft":false,"prerelease":false}'
