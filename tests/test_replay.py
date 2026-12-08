@@ -71,7 +71,9 @@ def test_shared_chart_assets(tmp_path):
     assert html.index('chart-core.js') < html.index('live-chart.js') < html.index('replay.js')
     for control in ('chartTF','chartType','showSMA','showGaps','showAllGaps','showTrades','zoomIn','zoomOut','panLeft','panRight','chartLive','chartExpand','drawLevel','clearLevels'):
         assert f'id="{control}"' in html
-        assert f'id="rp-{control}"' in html
+        assert html.count(f'id="{control}"')==1
+    assert 'id="replayChart"' not in html
+    assert html.index('id="replayPlay"') < html.index('id="livePrice"')
     assert c.get('/research/assets/chart-core.js').status_code==200
 
 def test_order_lifecycle_and_manual_close(tmp_path):

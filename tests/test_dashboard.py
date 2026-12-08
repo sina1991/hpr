@@ -31,7 +31,7 @@ def test_missing_database(tmp_path):
 def test_workspace_assets(tmp_path):
     c=TestClient(create_app(tmp_path/'missing.sqlite'))
     html=c.get('/').text
-    for name in ('replay','summary','chart','comparison','equity','events','trades'):
+    for name in ('live-chart','summary','chart','comparison','equity','events','trades'):
         assert f'data-module="{name}"' in html
     for asset in ('dashboard.css','research.js','workspace.js'):
         assert c.get('/research/assets/'+asset).status_code==200
