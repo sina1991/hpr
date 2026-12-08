@@ -73,3 +73,30 @@ def test_shared_chart_assets(tmp_path):
         assert f'id="{control}"' in html
         assert f'id="rp-{control}"' in html
     assert c.get('/research/assets/chart-core.js').status_code==200
+
+def test_order_lifecycle_and_manual_close(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    r=Replay(path,0,300)
+    for _ in range(4): state=r.step()
+    assert state['open_trades'][0]['sl']==102
+    assert state['open_trades'][0]['tp']==129
+    assert state['pending_orders'][0]['type']=='limit'
+    assert state['pending_orders'][0]['requested_price']==108
+    state=r.manual_close('immediate')
+    assert state['closed_trades'][0]['reason']=='manual'
+    assert state['totals']['immediate']['realized']==0
+    assert not state['open_trades']
+    state=r.cancel('limit')
+    assert state['order_history'][-1]['status']=='cancelled'
+
+def test_limit_execution_only_observed(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    r=Replay(path,0,300)
+    for _ in range(4): r.step()
+    r.observe(181,108)
+    assert r.positions['limit']['entry_price']==108
+    r.observe(182,102)
+    assert r.trades[-1]['reason']=='SL'
+    assert r.trades[-1]['net_profit']==-6

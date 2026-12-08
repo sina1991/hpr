@@ -271,3 +271,24 @@ M1/M5/M15/H1 visual aggregation, SMA20, zoom, pan, crosshair, horizontal
 levels, full-screen view and P-Gap/trade overlays. Reset View resets only
 the chart viewport, not the virtual clock. Replay shows up to 1000 revealed
 bars; no future bars are passed to the renderer.
+
+### Replay order and trade inspection
+
+Immediate and confirmed Pullback retain their existing close-confirmed
+entry/exit model; entry orders execute at the next observation and exits
+are labeled SL/TP based on the triggering close. A separate experimental
+Limit strategy creates a pending buy/sell at the near edge of a qualified
+P-Gap, SL at the far edge, and TP at configured R from the limit price.
+It expires after the configured wait or invalidates beyond SL; it only
+fills when observed executable price (including costs) meets the limit.
+Limit exits use observed prices, not inferred OHLC intrabar ordering.
+All three have independent hypothetical capital, and combined P&L is
+the sum across independent accounts, not one account return.
+
+Replay displays pending orders, waiting setups, order history, open and
+closed trades, SL/TP, trigger time, net/gross P&L and commission, and
+per-strategy realized/unrealized totals. Manual Close and Cancel pause
+replay and execute at the latest known observation, not future data.
+Closed trades can be inspected on the chart; historical window is capped
+at 1000 revealed bars. Order ledger persists alongside trade ledger.
+No actual broker orders are submitted.

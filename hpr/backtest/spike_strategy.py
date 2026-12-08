@@ -24,6 +24,7 @@ class SpikeStrategy:
         self.target = 0
         self.stop = self.goal = None
         self.previous = None
+        self.setup = None
 
     def enter(self, bar, event):
         direction = 1 if event.direction == "bull" else -1
@@ -31,6 +32,7 @@ class SpikeStrategy:
         risk = (bar.close-stop)*direction
         if risk <= 0:
             return 0
+        self.setup = event
         self.target = direction
         self.stop = stop
         self.goal = bar.close + direction*risk*self.config.reward_risk

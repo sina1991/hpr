@@ -24,6 +24,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     const c=canvas.getContext('2d');c.scale(d,d);
     const right=76,top=18,bottom=28,pw=Math.max(1,w-right),ph=h-top-bottom;
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
+    if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
     const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
     const y=v=>top+(high-v)/(high-low)*ph,step=pw/bars.length,x=i=>(i+.5)*step;
     geometry={step,pw,bars,all:all.length,low,high,top,ph};
@@ -57,6 +58,12 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
       }
     }
     if(selected!==null&&index.has(selected)){const i=index.get(selected);c.strokeStyle='#e2e8f0';c.setLineDash([3,3]);c.beginPath();c.moveTo(x(i),top);c.lineTo(x(i),top+ph);c.stroke();c.setLineDash([])}
+    if($('showTrades').checked)for(const t of (snapshot.levels||[])){
+      for(const [label,price,color] of [['ENTRY',t.entry_price??t.requested_price,'#60a5fa'],['SL',t.sl,'#fb7185'],['TP',t.tp,'#4ade80']]){
+        if(price==null||price<low||price>high)continue;
+        c.strokeStyle=color;c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.fillStyle=color;c.fillText(t.strategy+' '+label+' '+fmt(price),8,y(price)-8);
+      }
+    }
     const last=snapshot.candles.at(-1);c.strokeStyle='#60a5fa';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(last.close));c.lineTo(pw,y(last.close));c.stroke();c.setLineDash([]);c.restore();
     if(last.close>=low&&last.close<=high){c.fillStyle='#2563eb';c.fillRect(pw,y(last.close)-10,right,20);c.fillStyle='white';c.fillText(fmt(last.close),pw+5,y(last.close));}
     const interval=Math.max(1,Math.ceil(bars.length/Math.max(2,Math.floor(pw/100))));
@@ -94,6 +101,11 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if(reset){back=0;selected=null;cross=null;levels=[];viewCount=Number($('liveLimit').value)}
     if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';return}
     draw();
-  },draw};
+  },draw,focus(stamp){
+    if(!snapshot?.candles.length)return;
+    const tf=Number($('chartTF').value),all=aggregate(snapshot.candles,tf),t=Math.floor(stamp/(tf*60))*tf*60;
+    const i=all.findIndex(b=>b.time===t);if(i<0)return;
+    back=Math.max(0,all.length-1-i-Math.floor(viewCount/2));selected=t;draw();
+  }};
 };
 

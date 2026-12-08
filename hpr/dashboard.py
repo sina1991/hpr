@@ -72,6 +72,8 @@ def create_app(path=None):
         # Separate research ledger; market database stays read-only.
         with closing(sqlite3.connect(ledger_path, timeout=10)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS replay_ledger (id TEXT PRIMARY KEY, updated_at INTEGER, mode TEXT, trades TEXT, positions TEXT, virtual_time INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS replay_order_ledger (id TEXT PRIMARY KEY, pending TEXT, history TEXT)")
+            db.execute("INSERT OR REPLACE INTO replay_order_ledger VALUES(?,?,?)",(key,json.dumps(state["pending_orders"]),json.dumps(state["order_history"])))
             db.execute("INSERT OR REPLACE INTO replay_ledger VALUES(?,?,?,?,?,?)",
                        (key,int(time.time()),replay.mode,json.dumps(state["closed_trades"]),
                         json.dumps(state["open_trades"]),state["clock"]))
@@ -109,6 +111,36 @@ def create_app(path=None):
             try:
                 state=replay.step()
                 persist(key,replay,state)
+                return state
+            except ValueError as exc: raise HTTPException(400,str(exc))
+            except sqlite3.Error:
+                sessions.pop(key,None)
+                raise HTTPException(503,"Ledger write failed; replay stopped")
+
+    @app.get("/research/replay/{key}/trade/{trade_id}")
+    def replay_trade(key:str, trade_id:int):
+        with guard:
+            if key not in sessions: raise HTTPException(404,"Replay session expired")
+            _,replay=sessions[key]
+            trade=next((t for t in replay.trades if t["id"]==trade_id),None)
+            if trade is None: raise HTTPException(404,"Trade not found")
+            start=trade["entry_time"]-120*60
+            end=trade["exit_time"]+120*60
+            bars=[b for b in replay.bars if start<=b["time"]<=end]
+            if len(bars)>1000: bars=bars[:1000]
+            return dict(candles=bars,events=[e for e in replay.events if start<=e["third_time"]<=end],trade=trade)
+
+    @app.post("/research/replay/{key}/action")
+    def replay_action(key:str, action:str, strategy:str):
+        with guard:
+            if key not in sessions: raise HTTPException(404,"Replay session expired")
+            _,replay=sessions[key]
+            try:
+                if action=="close": state=replay.manual_close(strategy)
+                elif action=="cancel": state=replay.cancel(strategy)
+                else: raise ValueError("invalid action")
+                persist(key,replay,state)
+                sessions[key]=(time.monotonic(),replay)
                 return state
             except ValueError as exc: raise HTTPException(400,str(exc))
             except sqlite3.Error:
