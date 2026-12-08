@@ -82,7 +82,7 @@
       draw();
     }catch(e){$('liveState').textContent=e.message+' — آخرین نمودار حفظ شد'}finally{busy=false}
   }
-  canvas.addEventListener('click',e=>{if(!geometry)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;draw()}});
+  canvas.addEventListener('click',e=>{if(!geometry)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;window.dispatchEvent(new CustomEvent("hpr-candle-selected",{detail:selected}));draw()}});
   $('liveLimit').onchange=()=>{viewCount=Number($('liveLimit').value);back=0;draw()};
   $('chartTF').onchange=()=>{back=0;selected=null;draw()};
   $('drawLevel').onclick=()=>{drawing=!drawing;$('drawLevel').textContent=drawing?'قیمت را روی نمودار انتخاب کنید':'خط افقی'};$('clearLevels').onclick=()=>{levels=[];drawing=false;$('drawLevel').textContent='خط افقی';draw()};

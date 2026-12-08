@@ -4,7 +4,7 @@
   const modules=Array.from(grid.querySelectorAll('[data-module]'));
   const registry=new Map(modules.map(el=>[el.dataset.module,el]));
   const key='hpr.workspace.v1';
-  const defaults=()=>modules.map(el=>({id:el.dataset.module,visible:true,pinned:true,locked:false,minimized:false,width:['live-chart','settings','chart','equity','events','trades'].includes(el.dataset.module)?'full':'half'}));
+  const defaults=()=>modules.map(el=>({id:el.dataset.module,visible:true,pinned:true,locked:false,minimized:false,width:['live-chart','replay','replay-trades','settings','chart','equity','events','trades'].includes(el.dataset.module)?'full':'half'}));
   let slots=defaults(), editing=false, overview=true;
   try {
     const saved=JSON.parse(localStorage.getItem(key)||'null');

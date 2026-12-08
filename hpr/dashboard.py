@@ -1,6 +1,11 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
 import sqlite3
+import threading
+import time
+import uuid
+import json
+from contextlib import closing
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
 from .config import Settings
@@ -21,7 +26,7 @@ def create_app(path=None):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -57,6 +62,73 @@ def create_app(path=None):
             raise HTTPException(400, str(exc))
         except sqlite3.Error:
             raise HTTPException(503, "Market database unavailable")
+
+    from .backtest.replay import Replay
+    sessions = {}
+    guard = threading.Lock()
+    ledger_path = Path(path).with_name("replay-ledger.sqlite3")
+
+    def persist(key, replay, state):
+        # Separate research ledger; market database stays read-only.
+        with closing(sqlite3.connect(ledger_path, timeout=10)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS replay_ledger (id TEXT PRIMARY KEY, updated_at INTEGER, mode TEXT, trades TEXT, positions TEXT, virtual_time INTEGER)")
+            db.execute("INSERT OR REPLACE INTO replay_ledger VALUES(?,?,?,?,?,?)",
+                       (key,int(time.time()),replay.mode,json.dumps(state["closed_trades"]),
+                        json.dumps(state["open_trades"]),state["clock"]))
+
+
+    @app.post("/research/replay")
+    def start_replay(start:int, end:int, mode:str="m1", min_gap:float=0,
+                     body:float=.6, location:float=.75, reward:float=2,
+                     wait:int=10, capital:float=10000, quantity:float=1,
+                     spread:float=0, slippage:float=0, commission:float=0):
+        try:
+            with guard:
+                now=time.monotonic()
+                for key in list(sessions):
+                    if now-sessions[key][0]>3600: del sessions[key]
+                if len(sessions)>=8: raise ValueError("replay session limit reached")
+                replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
+                              SpikeConfig(min_gap,body,location),mode,wait,reward)
+                key=uuid.uuid4().hex
+                state=replay.state()
+                persist(key,replay,state)
+                sessions[key]=(now,replay)
+                return dict(session=key,**state)
+        except ValueError as exc:
+            raise HTTPException(400,str(exc))
+        except sqlite3.Error:
+            raise HTTPException(503,"Sample data unavailable; restart updated collector or choose M1")
+
+    @app.post("/research/replay/{key}/step")
+    def replay_step(key:str):
+        with guard:
+            if key not in sessions: raise HTTPException(404,"Replay session expired")
+            _,replay=sessions[key]
+            sessions[key]=(time.monotonic(),replay)
+            try:
+                state=replay.step()
+                persist(key,replay,state)
+                return state
+            except ValueError as exc: raise HTTPException(400,str(exc))
+            except sqlite3.Error:
+                sessions.pop(key,None)
+                raise HTTPException(503,"Ledger write failed; replay stopped")
+
+    @app.delete("/research/replay/{key}")
+    def replay_delete(key:str):
+        with guard: sessions.pop(key,None)
+        return {"ok":True}
+
+    @app.get("/research/samples")
+    def samples():
+        from contextlib import closing
+        try:
+            with closing(Store(path,read_only=True).connect()) as db:
+                row=db.execute("SELECT min(observed_at),max(observed_at),count(*) FROM price_samples").fetchone()
+                return dict(first=row[0],last=row[1],count=row[2])
+        except sqlite3.Error:
+            return dict(first=None,last=None,count=0)
 
     @app.get("/research/run")
     def research(start:int, end:int|None=None, min_gap:float=0,

@@ -1,0 +1,64 @@
+from hpr.storage import Store
+from hpr.backtest.replay import Replay
+from hpr.dashboard import create_app
+from fastapi.testclient import TestClient
+import sqlite3
+
+def fixture(path):
+    s=Store(path)
+    with s.connect() as db:
+        db.executemany('INSERT INTO candles VALUES(?,?,?,?,?,?,?)',[
+            (0,100,102,99,101,None,0),(60,101,110,100,110,None,0),
+            (120,109,112,108,111,None,0),(180,111,112,107,109,None,0),
+            (240,109,115,109,114,None,0)])
+    return s
+
+def test_replay_causal(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    r=Replay(path,0,300)
+    assert not r.state()['candles']
+    first=r.step()
+    assert first['partial']['high']==100
+    assert not first['candles']
+    for i in range(3): s=r.step()
+    assert s['clock']==180
+    assert s['open_trades'][0]['entry_time']==180
+    assert s['partial']['high']==111
+    assert s['events'][0]['confirmed_at']==180
+
+def test_sample_mode(tmp_path):
+    path=tmp_path/'market.sqlite'
+    s=fixture(path)
+    with s.connect() as db:
+        db.executemany('INSERT INTO price_samples VALUES(?,?,?,?,?)',
+                       [(0,0,100,1,'Biquote'),(10,0,102,1,'Biquote'),(60,60,103,1,'Biquote')])
+    r=Replay(path,0,60,mode='samples')
+    assert r.step()['partial']['high']==100
+    assert r.step()['partial']['high']==102
+    assert r.step()['candles'][-1]['close']==102
+
+def test_replay_api_and_ledger(tmp_path):
+    path=tmp_path/'market.sqlite'
+    fixture(path)
+    c=TestClient(create_app(path))
+    response=c.post('/research/replay?start=0&end=300')
+    assert response.status_code==200,response.text
+    key=response.json()['session']
+    assert c.post('/research/replay/'+key+'/step').json()['price']==100
+    with sqlite3.connect(tmp_path/'replay-ledger.sqlite3') as db:
+        assert db.execute('SELECT count(*) FROM replay_ledger').fetchone()[0]==1
+    assert c.delete('/research/replay/'+key).status_code==200
+    assert c.post('/research/replay/'+key+'/step').status_code==404
+
+def test_collector_observation_filter(tmp_path):
+    from datetime import datetime,timezone
+    s=Store(tmp_path/'market.sqlite')
+    b={'openTime':datetime.fromtimestamp(60,timezone.utc).isoformat(),'open':100,
+       'high':102,'low':99,'close':101,'isOpen':True}
+    s.save_bars([b],observed_at=70)
+    s.save_bars([b],observed_at=80)
+    s.save_bars([b],observed_at=200)
+    s.save_bars([{**b,'isOpen':False}],historical=True,observed_at=90)
+    with s.connect() as db:
+        assert [r[0] for r in db.execute('SELECT observed_at FROM price_samples ORDER BY observed_at')]==[70,80]

@@ -239,3 +239,28 @@ or missing source minutes, and do not change M1 research signal rules.
 Available history is bounded to 1000 M1 rows (so H1 history is limited).
 Horizontal levels are session-only. The Persian research settings help
 explains each field with an illustrative example.
+
+### Market Replay (manual virtual clock)
+
+Update the checkout and restart both hpr-collector and hpr-dashboard.
+The collector creates the additive price_samples table on its next start.
+Each successful latest poll records the observed provisional M1 close and
+source candle timestamp when fresh; history imports/backfill never produce
+samples. With the default 10-second poll interval, spacing is approximately
+10 seconds plus request/backfill latency; no guarantee of exact 10s ticks.
+Existing history is not reconstructed. Check /research/samples for coverage.
+
+In the Replay slot select a UTC start/end (up to seven days), or select a
+start candle on the live chart, choose M1 or recorded samples, and initialize.
+Play/Pause/Step and 1x–120x speed control time. M1 reveals real open at open
+time and real OHLC at close time, without invented intraminute movements.
+Sample mode constructs OHLC only from observed samples, and confirms a bar
+upon observing a subsequent minute. Sample-derived OHLC can differ from
+official closed M1. No futures are returned to the browser. Both spike
+strategies consume closed bars and execute at the next observed price.
+Pre-start candles are chart context only, not strategy warmup.
+The open/closed trades slot is updated each step, with JSON export.
+No forced exit at end. Research ledger is stored separately beside the
+market DB as replay-ledger.sqlite3; restart loses active in-memory sessions
+but preserves their last recorded trades/positions. Maximum eight active
+sessions, expire after one hour idle. No broker connections.
