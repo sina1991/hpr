@@ -227,3 +227,15 @@ clock time. Research entry/exit markers are shown only where their times
 match the displayed candles; they are simulated observations, not orders.
 The historical research chart remains a separate slot. Stale or failed
 updates are labeled; no external market feed or fabricated ticks are used.
+
+### Chart analysis tools and research help
+
+Fixed live chart: candle, line and OHLC views; M1/M5/M15/H1 display aggregation
+from the latest 1000 stored M1 rows; wheel/buttons zoom, mouse drag/buttons
+pan, crosshair with OHLC and price, SMA20 of the selected display interval,
+manual horizontal levels, expanded view (Escape closes), and Live/Reset.
+Higher intervals are visual aggregation only, may contain incomplete buckets
+or missing source minutes, and do not change M1 research signal rules.
+Available history is bounded to 1000 M1 rows (so H1 history is limited).
+Horizontal levels are session-only. The Persian research settings help
+explains each field with an illustrative example.
