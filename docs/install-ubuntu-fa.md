@@ -176,3 +176,31 @@ sudo bash scripts/install-login.sh
 دارد، نسخهٔ اصلاح‌شدهٔ این شاخه را checkout و `sudo bash
 scripts/install-login.sh` را دوباره اجرا کنید. این اجرا تنظیمات Nginx
 را بازسازی می‌کند و پایگاه Keycloak و حساب موجود را حفظ می‌کند.
+
+## اتصال داشبورد کامل HPR و بک‌تست
+
+داشبورد تحقیقاتی از commit
+`128b7be48cc440c03c0060a54b8dff18b728f57a` شاخهٔ `develop/v1.0.1`
+اجرا می‌شود. در یک checkout جدا اجرا کنید تا نسخهٔ جمع‌آورنده تغییر
+نکند. مقدار HPR_DB_PATH باید به فایل تاریخچهٔ موجود اشاره کند.
+
+```bash
+cd "$HOME"
+git clone https://github.com/sina1991/hpr.git hpr-research
+cd hpr-research
+git checkout --detach 128b7be48cc440c03c0060a54b8dff18b728f57a
+export HPR_DB_PATH="$HOME/.local/share/hpr-preview/xauusd.sqlite3"
+test -f "$HPR_DB_PATH" &&
+  "$HOME/hpr-preview/.venv/bin/python" -m hpr dashboard --port 8766
+```
+
+این ترمینال را باز نگه دارید. از checkout نصب‌کننده در ترمینال دیگر:
+
+```bash
+curl -fsS http://127.0.0.1:8766/research/status &&
+  sudo bash scripts/install-login.sh --research
+```
+
+از پنل پروژه‌ها کارت HPR را باز کنید. فعال‌سازی این گزینه برای میزبان
+در تنظیمات نصب نگهداری می‌شود. این راه‌اندازی داشبورد به صورت دستی
+است و کنترل‌های بک‌تست روی تاریخچهٔ انتخاب‌شده کار می‌کنند.
