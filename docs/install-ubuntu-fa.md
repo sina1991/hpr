@@ -169,3 +169,10 @@ sudo bash scripts/install-login.sh
 دامنهٔ پیش‌فرض این فرمان `x.30na.top` است. برای میزبان دیگر دامنه را به
 عنوان تنها آرگومان بدهید. حساب اولیه محلی است و به صندوق ایمیل نیاز
 ندارد. اطلاعات اولیه در `/etc/30na-login/local/initial-account` است.
+
+### رفع خطای 500 پس از ورود
+
+اگر لاگ Keycloak برای `USER_INFO_REQUEST_ERROR` پیام `Missing token`
+دارد، نسخهٔ اصلاح‌شدهٔ این شاخه را checkout و `sudo bash
+scripts/install-login.sh` را دوباره اجرا کنید. این اجرا تنظیمات Nginx
+را بازسازی می‌کند و پایگاه Keycloak و حساب موجود را حفظ می‌کند.

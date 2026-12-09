@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 
 readonly repository=https://github.com/sina1991/login.git
-readonly login_ref=d8f643db2ecd9082c438c85e5038906f9e67326f
+readonly login_ref=636114be5cea82a3e1596160b8a47c8c5cd04597
 
 if [[ ($# != 0 && $# != 1 && $# != 3) || $EUID != 0 ]]; then
     printf 'Usage: sudo bash scripts/install-login.sh [DOMAIN [ACME_EMAIL OPERATOR_EMAIL]]\n' >&2
