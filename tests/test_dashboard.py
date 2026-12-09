@@ -89,3 +89,17 @@ def test_replay_with_legacy_market_data_and_separate_ledger(tmp_path, monkeypatc
     missing = client.post(url + '&mode=samples')
     assert missing.status_code == 400
     assert '10-second samples are unavailable' in missing.json()['detail']
+
+
+def test_dashboard_can_use_an_isolated_url_prefix(tmp_path):
+    path = tmp_path / 'test.sqlite3'
+    Store(path)
+    client = TestClient(create_app(path, root_path='/hprtest'))
+    for route in ('/', '/watch'):
+        html = client.get(route).text
+        assert '<base href="/hprtest/">' in html
+        assert 'href="research/assets/dashboard.css"' in html
+    assert client.get('/research/assets/replay.js').status_code == 200
+    assert "request('research/replay?" in client.get('/research/assets/replay.js').text
+    assert client.get('/research/status').json()['count'] == 0
+    assert '<base href="/">' in TestClient(create_app(path)).get('/').text

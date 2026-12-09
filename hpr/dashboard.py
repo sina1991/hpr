@@ -1,5 +1,6 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
+from html import escape
 import logging
 import os
 import sqlite3
@@ -20,13 +21,18 @@ from dataclasses import asdict
 
 logger = logging.getLogger(__name__)
 
-def create_app(path=None):
+def create_app(path=None, *, root_path=""):
     path = path or Settings.from_env().db_path
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
+    def render_page(name):
+        page = Path(__file__).with_name(name).read_text(encoding="utf-8")
+        base = escape(root_path.rstrip("/") + "/", quote=True)
+        return page.replace('<base href="/">', f'<base href="{base}">', 1)
+
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+        return render_page("dashboard.html")
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
@@ -36,7 +42,7 @@ def create_app(path=None):
 
     @app.get("/watch", response_class=HTMLResponse)
     def watch():
-        return Path(__file__).with_name("watch.html").read_text(encoding="utf-8")
+        return render_page("watch.html")
 
     @app.get("/watch/market")
     def watch_market():
