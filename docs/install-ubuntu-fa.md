@@ -180,7 +180,7 @@ scripts/install-login.sh` را دوباره اجرا کنید. این اجرا �
 ## اتصال داشبورد کامل HPR و بک‌تست
 
 داشبورد تحقیقاتی از commit
-`128b7be48cc440c03c0060a54b8dff18b728f57a` شاخهٔ `develop/v1.0.1`
+`36fb54f020a5c2d2a5d702d5adafe8d0eec71ca3` شاخهٔ `fix/replay-ledger`
 اجرا می‌شود. در یک checkout جدا اجرا کنید تا نسخهٔ جمع‌آورنده تغییر
 نکند. مقدار HPR_DB_PATH باید به فایل تاریخچهٔ موجود اشاره کند.
 
@@ -188,7 +188,7 @@ scripts/install-login.sh` را دوباره اجرا کنید. این اجرا �
 cd "$HOME"
 git clone https://github.com/sina1991/hpr.git hpr-research
 cd hpr-research
-git checkout --detach 128b7be48cc440c03c0060a54b8dff18b728f57a
+git checkout --detach 36fb54f020a5c2d2a5d702d5adafe8d0eec71ca3
 export HPR_DB_PATH="$HOME/.local/share/hpr-preview/xauusd.sqlite3"
 test -f "$HPR_DB_PATH" &&
   "$HOME/hpr-preview/.venv/bin/python" -m hpr dashboard --port 8766
@@ -222,3 +222,9 @@ curl -fsS http://127.0.0.1:8766/research/status
 به نصب‌کننده بدهید. اجرای سرویس فایل SQLite را جایگزین نمی‌کند.
 برای توقف موقت از `sudo systemctl stop hpr-research` استفاده کنید.
 پس از موفقیت آزمون سلامت می‌توانید ترمینال SSH را ببندید.
+
+برای کارکرد Replay با سرویس، ابتدا نسخهٔ داشبورد را طبق کامیت بالا
+به‌روز کنید و سپس نصب‌کنندهٔ سرویس را اجرا کنید. systemd دفتر ثبت Replay
+را در مسیر `/var/lib/hpr-research/replay-ledger.sqlite3` نگه می‌دارد.
+اگر دفتر ثبت قبلی کنار فایل داده وجود دارد، فایل در مسیر قبلی باقی می‌ماند
+و سرویس دفتر ثبت جدیدی در مسیر خودش ایجاد می‌کند.

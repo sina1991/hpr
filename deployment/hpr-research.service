@@ -8,6 +8,9 @@ Type=simple
 User=@USER@
 WorkingDirectory=@CHECKOUT@
 Environment="HPR_DB_PATH=@DATABASE@"
+Environment="HPR_REPLAY_LEDGER_DIR=/var/lib/hpr-research"
+StateDirectory=hpr-research
+StateDirectoryMode=0700
 ExecStart=@PYTHON@ -m hpr dashboard --port 8766
 Restart=on-failure
 UMask=0077
