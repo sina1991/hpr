@@ -1,5 +1,7 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
+import logging
+import os
 import sqlite3
 import threading
 import time
@@ -15,6 +17,8 @@ from .backtest.spike import SpikeConfig, scan
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
+
+logger = logging.getLogger(__name__)
 
 def create_app(path=None):
     path = path or Settings.from_env().db_path
@@ -79,7 +83,8 @@ def create_app(path=None):
     from .backtest.replay import Replay, run_spike, covered_samples
     sessions = {}
     guard = threading.Lock()
-    ledger_path = Path(path).with_name("replay-ledger.sqlite3")
+    ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
+    ledger_path = ledger_dir / "replay-ledger.sqlite3"
 
     activity = {}
 
@@ -139,14 +144,19 @@ def create_app(path=None):
                               tp_price=tp_price,sl_price=sl_price)
                 key=uuid.uuid4().hex
                 state=replay.state()
-                persist(key,replay,state)
+                try:
+                    persist(key,replay,state)
+                except sqlite3.Error as exc:
+                    logger.exception("Could not write replay ledger at %s", ledger_path)
+                    raise HTTPException(503,"Replay ledger write failed") from exc
                 sessions[key]=(now,replay,operator(request))
                 track(key,operator=operator(request),kind="Replay",status="active",mode=mode,clock=state["clock"],open=0,closed=0,pending=0)
                 return dict(session=key,**state)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
-        except sqlite3.Error:
-            raise HTTPException(503,"Sample data unavailable; restart updated collector or choose M1")
+        except sqlite3.Error as exc:
+            logger.exception("Could not read replay market data at %s", path)
+            raise HTTPException(503,"Replay market data unavailable") from exc
 
     @app.post("/research/replay/{key}/step")
     def replay_step(key:str,request:Request):

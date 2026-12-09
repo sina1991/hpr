@@ -255,7 +255,9 @@ strategies consume closed bars and execute at the next observed price.
 Pre-start candles are chart context only, not strategy warmup.
 The open/closed trades slot is updated each step, with JSON export.
 No forced exit at end. Research ledger is stored separately beside the
-market DB as replay-ledger.sqlite3; restart loses active in-memory sessions
+market DB as replay-ledger.sqlite3 by default. Under systemd, the dashboard uses
+the state directory configured via `HPR_REPLAY_LEDGER_DIR`.
+A restart loses active in-memory sessions
 but preserves their last recorded trades/positions. Maximum eight active
 sessions, expire after one hour idle. No broker connections.
 
