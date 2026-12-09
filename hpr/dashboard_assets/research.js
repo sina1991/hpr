@@ -3,7 +3,8 @@ function researchParams(){
   for(const name of ['tp_price','sl_price'])if(!params.get(name))params.delete(name);
   return params;
 }
-function selectedStrategies(){return ["immediate","pullback"].filter((m,i)=>document.getElementById(i?"execPullback":"execImmediate").checked).join(",")}
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25"};
+function selectedStrategies(){return Object.keys(strategyControls).filter(mode=>document.getElementById("exec"+strategyControls[mode]).checked).join(",")}
 
 const $=id=>document.getElementById(id);let report=null,offset=0,timer=null,busy=false,eventLimit=100,tradeLimit=100,liveMode=false;
 const num=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:3});

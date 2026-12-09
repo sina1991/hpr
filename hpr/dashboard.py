@@ -138,7 +138,7 @@ def create_app(path=None, *, root_path=""):
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
-                     tp_price:float|None=None, sl_price:float|None=None):
+                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01):
         try:
             with guard:
                 now=time.monotonic()
@@ -147,7 +147,7 @@ def create_app(path=None, *, root_path=""):
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
                               SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer,
-                              tp_price=tp_price,sl_price=sl_price)
+                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)
                 key=uuid.uuid4().hex
                 state=replay.state()
                 try:
@@ -236,7 +236,7 @@ def create_app(path=None, *, root_path=""):
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
                  live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None):
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -259,7 +259,7 @@ def create_app(path=None, *, root_path=""):
             results = []
             for mode in dict.fromkeys(strategies.split(",")):
                 results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples,
-                    tp_price=tp_price,sl_price=sl_price)))
+                    tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)))
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
