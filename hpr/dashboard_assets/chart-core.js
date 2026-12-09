@@ -1,5 +1,5 @@
 window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, maxBars=1000}={}) {
-  const $=id=>document.getElementById(ids[id]||id),canvas=$('livePrice');
+  const $=id=>document.getElementById(ids[id]||id),canvas=$('livePrice'),shifter=$('chartShifter');
   let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false;
   const fmt=v=>Number(v).toFixed(2);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
@@ -16,7 +16,11 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   function draw(){
     if(!snapshot?.candles.length)return;
     const tf=Number($('chartTF').value),all=aggregate(snapshot.candles,tf);
-    back=Math.max(0,Math.min(back,Math.max(0,all.length-1)));
+    const maxBack=Math.max(0,all.length-viewCount);
+    back=Math.max(0,Math.min(back,maxBack));
+    shifter.max=String(maxBack);
+    shifter.value=String(maxBack-back);
+    shifter.disabled=maxBack===0;
     const end=all.length-back,start=Math.max(0,end-viewCount),bars=all.slice(start,end),w=canvas.clientWidth,h=canvas.clientHeight;
     if(!bars.length)return;
     if(!w||!h)return;
@@ -27,7 +31,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
     const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
     const y=v=>top+(high-v)/(high-low)*ph,step=pw/bars.length,x=i=>(i+.5)*step;
-    geometry={step,pw,bars,all:all.length,low,high,top,ph};
+    geometry={step,pw,bars,all:all.length,start,maxBack,low,high,top,ph};
     c.font='11px system-ui';c.textAlign='left';c.textBaseline='middle';
     for(let i=0;i<=6;i++){let v=low+(high-low)*i/6;c.strokeStyle='#29374e';c.beginPath();c.moveTo(0,y(v));c.lineTo(pw,y(v));c.stroke();c.fillStyle='#a5b5cc';c.fillText(fmt(v),pw+5,y(v))}
     const index=new Map(bars.map((b,i)=>[b.time,i]));
@@ -101,9 +105,18 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   $('chartTF').onchange=()=>{back=0;selected=null;draw()};
   $('drawLevel').onclick=()=>{drawing=!drawing;$('drawLevel').textContent=drawing?'قیمت را روی نمودار انتخاب کنید':'خط افقی'};$('clearLevels').onclick=()=>{levels=[];drawing=false;$('drawLevel').textContent='خط افقی';draw()};
   $('chartType').onchange=draw;$('showSMA').onchange=draw;
-  function zoom(f){viewCount=Math.max(10,Math.min(maxBars,Math.round(viewCount*f)));draw()}
+  function zoom(f, anchor){
+    const count=Math.max(10,Math.min(maxBars,Math.round(viewCount*f)));
+    if(anchor!==undefined&&geometry){
+      const visible=Math.min(count,geometry.all);
+      const left=geometry.start+anchor*geometry.bars.length-anchor*visible;
+      back=geometry.all-visible-Math.round(left);
+    }
+    viewCount=count;
+    draw();
+  }
   $('zoomIn').onclick=()=>zoom(.75);$('zoomOut').onclick=()=>zoom(1.33);
-  function pan(n){back=Math.max(0,Math.min(Math.max(0,(geometry?.all||0)-1),back+n));draw()}
+  function pan(n){back=Math.max(0,Math.min((geometry?.maxBack??0),back+n));draw()}
   $('panLeft').onclick=()=>pan(Math.max(1,Math.floor(viewCount/4)));$('panRight').onclick=()=>pan(-Math.max(1,Math.floor(viewCount/4)));
   for(const id of ['showPriceLine','priceLineColor','priceLineDash','priceLineWidth']){
     document.getElementById(id)?.addEventListener('input',draw);
@@ -111,17 +124,35 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   $('chartLive').onclick=()=>{back=0;viewCount=Number($('liveLimit').value);selected=null;draw();onLive()};
   $('chartExpand').onclick=()=>{const slot=canvas.closest('.slot');slot.classList.toggle('expanded');$('chartExpand').textContent=slot.classList.contains('expanded')?'خروج از تمام صفحه':'تمام صفحه';draw()};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&canvas.closest('.slot').classList.contains('expanded'))$('chartExpand').click()});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:.87)}, {passive:false});
+  shifter.addEventListener('input',()=>{
+    back=Number(shifter.max)-Number(shifter.value);
+    draw();
+  });
+  canvas.addEventListener('wheel',e=>{
+    if(!geometry)return;
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    if(x<0||x>=geometry.pw)return;
+    const horizontal=Math.abs(e.deltaX)>Math.abs(e.deltaY);
+    const delta=horizontal?e.deltaX:e.deltaY;
+    if(!delta)return;
+    e.preventDefault();
+    if(e.shiftKey||horizontal){
+      pan(Math.sign(delta)*Math.max(1,Math.round(viewCount/12)));
+    }else{
+      zoom(delta>0?1.15:.87,x/geometry.pw);
+    }
+  },{passive:false});
   canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,back};canvas.setPointerCapture(e.pointerId)}});
   canvas.addEventListener('pointerup',()=>{drag=null});canvas.addEventListener('pointercancel',()=>{drag=null});
-  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();cross={x:e.clientX-r.left,y:e.clientY-r.top};if(drag&&geometry){back=Math.max(0,Math.min(geometry.all-1,drag.back+Math.round((e.clientX-drag.x)/geometry.step)))}draw()});
+  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();cross={x:e.clientX-r.left,y:e.clientY-r.top};if(drag&&geometry){back=Math.max(0,Math.min(geometry.maxBack,drag.back+Math.round((e.clientX-drag.x)/geometry.step)))}draw()});
   canvas.addEventListener('pointerleave',()=>{cross=null;draw()});
   for(const id of ['showGaps','showAllGaps','showTrades'])$(id).onchange=draw;
   window.addEventListener('resize',draw);
   return {setData(data,{reset=false}={}){
     snapshot=data;
     if(reset){back=0;selected=null;cross=null;levels=[];viewCount=Number($('liveLimit').value)}
-    if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';return}
+    if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;shifter.disabled=true;shifter.max='0';shifter.value='0';$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';return}
     draw();
   },draw,focus(stamp){
     if(!snapshot?.candles.length)return;

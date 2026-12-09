@@ -26,3 +26,5 @@
 .trade-report td.pnl-up{color:#86efac;font-weight:700}
 .trade-report td.pnl-down{color:#fda4af;font-weight:700}
 #tradeReportState:empty{display:none}
+
+.chart-shifter{display:flex;align-items:center;gap:12px;margin:6px 0;font-size:12px}.chart-shifter input{flex:1;min-width:0;margin:0;padding:0;accent-color:#60a5fa}.chart-shifter input:disabled{opacity:.45}
