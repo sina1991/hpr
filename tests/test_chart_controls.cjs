@@ -1,0 +1,104 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const controls = new Map(), canvasEvents = new Map(), documentEvents = new Map();
+const labels = [];
+let lastCandleX = 0, selected = null, live = false;
+const context = new Proxy({
+  fillText(label) { labels.push(label); },
+  measureText(label) { return {width: label.length * 6}; },
+  fillRect(x, y, width) { if (width > 1 && width < 30) lastCandleX = x + width / 2; },
+  clearRect() { lastCandleX = 0; },
+}, {get: (target, key) => target[key] ?? (() => {})});
+
+function control(id) {
+  if (!controls.has(id)) controls.set(id, {
+    value: {liveLimit: '60', chartTF: '1', chartType: 'candles'}[id] ?? '',
+    checked: false,
+    clientWidth: 876,
+    clientHeight: 346,
+    getContext: () => context,
+    getBoundingClientRect: () => ({left: 0, top: 0}),
+    setPointerCapture() {},
+    classList: {toggle() {}},
+    addEventListener(event, callback) {
+      this[event] = callback;
+      if (id === 'livePrice') canvasEvents.set(event, callback);
+    },
+  });
+  return controls.get(id);
+}
+
+const window = {addEventListener() {}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hpr/dashboard_assets/chart-core.js'), 'utf8'), {
+  window,
+  document: {
+    getElementById: control,
+    querySelector: () => ({value: '.1'}),
+    addEventListener: (event, callback) => documentEvents.set(event, callback),
+  },
+});
+const chart = window.HPRChart({onSelect: stamp => selected = stamp, onLive: () => live = true});
+const bars = Array.from({length: 120}, (_, i) => ({time: i * 60, open: 100, high: 101, low: 99, close: 100.5}));
+const data = {candles: bars, events: []};
+const slider = control('chartShifter');
+chart.setData(data, {reset: true});
+assert.equal(slider.max, '60');
+assert(lastCandleX > 790);
+canvasEvents.get('click')({clientX: 790, clientY: 100});
+assert.equal(selected, bars.at(-1).time);
+
+const shift = control('chartShift');
+shift.checked = true;
+shift.change();
+assert(lastCandleX > 390 && lastCandleX < 400);
+chart.setData({...data, candles: [...bars, {...bars.at(-1), time: 7200}]});
+assert(lastCandleX > 390 && lastCandleX < 400);
+
+const wheel = canvasEvents.get('wheel');
+let consumed = false;
+wheel({clientX: 180, deltaX: 0, deltaY: -120, shiftKey: false, preventDefault: () => consumed = true});
+assert(consumed);
+assert(Number(slider.max) > 61);
+assert(lastCandleX > 390 && lastCandleX < 400);
+wheel({clientX: 180, deltaX: 0, deltaY: 120, shiftKey: true, preventDefault() {}});
+assert(Number(slider.value) < Number(slider.max));
+slider.value = '0';
+slider.input();
+assert.equal(slider.value, '0');
+control('chartLive').onclick();
+assert(live);
+assert.equal(slider.value, slider.max);
+
+const crosshair = control('chartCrosshair');
+crosshair.checked = true;
+crosshair.change();
+const move = (event, x, y) => canvasEvents.get(event)({button: 0, clientX: x, clientY: y, pointerId: 1});
+move('pointerdown', 380, 100);
+move('pointermove', 420, 150);
+move('pointerup', 420, 150);
+const readout = control('chartMeasure');
+assert.equal(readout.hidden, false);
+assert.equal(readout.textContent, '6 bars | Δ -0.380 USD | -3.8 pips');
+assert(labels.includes(readout.textContent));
+assert(labels.some(label => label.endsWith(' UTC')));
+
+move('pointerdown', 460, 110);
+move('pointerup', 480, 120);
+assert.match(readout.textContent, /^3 bars /);
+documentEvents.get('keydown')({key: 'Escape'});
+assert.equal(readout.hidden, true);
+
+for (const kind of ['line', 'ohlc', 'candles']) {
+  control('chartType').value = kind;
+  control('chartType').onchange();
+}
+control('chartTF').value = '5';
+control('chartTF').onchange();
+assert(slider.disabled);
+chart.setData({candles: [], events: []}, {reset: true});
+assert(slider.disabled);
+assert.equal(control('liveQuote').textContent, '—');
+console.log('Chart startup, navigation, live shift, crosshair, and empty data passed.');

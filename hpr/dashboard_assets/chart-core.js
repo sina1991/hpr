@@ -113,12 +113,24 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     }
     if(measure){
       const a=measure.start,b=measure.end;
-      const from=bars.findIndex(bar=>bar.time===a.stamp);
-      const to=bars.findIndex(bar=>bar.time===b.stamp);
-      if(from>=0&&to>=0){
+      const position=point=>{
+        const i=bars.findIndex(bar=>bar.time===point.stamp);
+        const future=(point.stamp-bars.at(-1).time)/(tf*60);
+        if(i>=0)return (i+point.offset)*step;
+        if(future>0)return (bars.length-1+future+point.offset)*step;
+        return null;
+      };
+      const from=position(a),to=position(b);
+      if(from!==null&&to!==null){
+        const yEnd=y(b.price);
         c.save();c.beginPath();c.rect(0,top,pw,ph);c.clip();
         c.strokeStyle='#facc15';c.beginPath();
-        c.moveTo(x(from),y(a.price));c.lineTo(x(to),y(b.price));c.stroke();
+        c.moveTo(from,y(a.price));c.lineTo(to,yEnd);c.stroke();
+        const label=measurementLabel(),width=c.measureText(label).width+14;
+        const left=Math.max(0,Math.min(pw-width,to+10));
+        const labelTop=Math.max(top,Math.min(top+ph-22,yEnd-27));
+        c.fillStyle='#101827';c.fillRect(left,labelTop,width,22);
+        c.fillStyle='#facc15';c.fillText(label,left+7,labelTop+11);
         c.restore();
       }
     }
@@ -136,7 +148,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if(point.x<0||point.x>=pw||point.y<top||point.y>top+ph)return null;
     const index=Math.floor(point.x/step);
     const stamp=bars[index]?.time??bars.at(-1).time+(index-bars.length+1)*tf*60;
-    return {index,stamp,price:high-(point.y-top)/ph*(high-low)};
+    return {index,stamp,offset:point.x/step-index,price:high-(point.y-top)/ph*(high-low)};
   }
 
   function clearMeasurement(){
@@ -147,15 +159,19 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     }
   }
 
-  function updateMeasurement(point){
-    if(!point||point.index>=geometry.bars.length)return;
-    measure.end=point;
-    if(!measureOutput)return;
-    const delta=point.price-measure.start.price;
+  function measurementLabel(){
+    const delta=measure.end.price-measure.start.price;
     const configuredPip=Number(document.querySelector('[name=pip_size]')?.value);
     const pip=Number.isFinite(configuredPip)&&configuredPip>0?configuredPip:.01;
-    const count=Math.abs(point.index-measure.start.index);
-    measureOutput.textContent=`${count} bars | Δ ${delta.toFixed(3)} USD | ${(delta/pip).toFixed(1)} pips`;
+    const count=Math.abs(measure.end.index-measure.start.index);
+    return `${count} bars | Δ ${delta.toFixed(3)} USD | ${(delta/pip).toFixed(1)} pips`;
+  }
+
+  function updateMeasurement(point){
+    if(!point)return;
+    measure.end=point;
+    if(!measureOutput)return;
+    measureOutput.textContent=measurementLabel();
     measureOutput.hidden=false;
   }
 
@@ -216,7 +232,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if(e.button!==0||drawing)return;
     if(crossToggle?.checked){
       const point=chartPoint(pointer(e));
-      if(!point||point.index>=geometry.bars.length)return;
+      if(!point)return;
       measure={start:point,end:point,active:true};
       cross=pointer(e);
       canvas.setPointerCapture(e.pointerId);
