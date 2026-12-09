@@ -1,7 +1,7 @@
 window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, maxBars=1000}={}) {
   const $=id=>document.getElementById(ids[id]||id),canvas=$('livePrice'),shifter=$('chartShifter');
-  const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure');
-  let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null;
+  const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure'),autoScale=$('chartAutoScale');
+  let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null;
   const fmt=v=>Number(v).toFixed(2);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
   function aggregate(rows,minutes){
@@ -31,6 +31,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
     const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
+    if(priceRange)({low,high}=priceRange);
     const candleWidth=shiftToggle?.checked&&back===0?pw/2:pw;
     const y=v=>top+(high-v)/(high-low)*ph,step=candleWidth/bars.length,x=i=>(i+.5)*step;
     geometry={step,pw,candleWidth,tf,bars,all:all.length,start,maxBack,low,high,top,ph};
@@ -175,6 +176,30 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     measureOutput.hidden=false;
   }
 
+  function priceAxis(point){
+    return geometry&&point.x>=geometry.pw&&point.x<canvas.clientWidth
+      &&point.y>=geometry.top&&point.y<=geometry.top+geometry.ph;
+  }
+
+  function useAutoScale(){
+    priceRange=null;
+    autoScale?.setAttribute('aria-pressed','true');
+    draw();
+  }
+
+  function scalePrice(factor, fraction, low, high){
+    const range=Math.max(.001,Math.min(1e7,(high-low)*factor));
+    const anchor=high-fraction*(high-low);
+    const nextHigh=anchor+fraction*range;
+    priceRange={low:nextHigh-range,high:nextHigh};
+    autoScale?.setAttribute('aria-pressed','false');
+    draw();
+  }
+
+  autoScale?.addEventListener('click',useAutoScale);
+  canvas.addEventListener('dblclick',e=>{
+    if(priceAxis(pointer(e)))useAutoScale();
+  });
   shiftToggle?.addEventListener('change',draw);
   crossToggle?.addEventListener('change',()=>{
     clearMeasurement();
@@ -215,8 +240,13 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   });
   canvas.addEventListener('wheel',e=>{
     if(!geometry)return;
-    const rect=canvas.getBoundingClientRect();
-    const x=e.clientX-rect.left;
+    const point=pointer(e);
+    const x=point.x;
+    if(priceAxis(point)&&e.deltaY){
+      e.preventDefault();
+      scalePrice(e.deltaY>0?1.15:1/1.15,(point.y-geometry.top)/geometry.ph,geometry.low,geometry.high);
+      return;
+    }
     if(x<0||x>=geometry.pw)return;
     const horizontal=Math.abs(e.deltaX)>Math.abs(e.deltaY);
     const delta=horizontal?e.deltaX:e.deltaY;
@@ -229,7 +259,16 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     }
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0||drawing)return;
+    if(e.button!==0)return;
+    const coordinates=pointer(e);
+    if(priceAxis(coordinates)){
+      const {top,ph,low,high}=geometry;
+      scaleDrag={y:e.clientY,fraction:(coordinates.y-top)/ph,low,high};
+      cross=null;
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+    if(drawing)return;
     if(crossToggle?.checked){
       const point=chartPoint(pointer(e));
       if(!point)return;
@@ -244,6 +283,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     }
   });
   canvas.addEventListener('pointerup',e=>{
+    scaleDrag=null;
     if(measure?.active){
       updateMeasurement(chartPoint(pointer(e)));
       measure.active=false;
@@ -252,23 +292,30 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     drag=null;
   });
   canvas.addEventListener('pointercancel',()=>{
+    scaleDrag=null;
     if(measure?.active){clearMeasurement();draw();}
     drag=null;
   });
   canvas.addEventListener('pointermove',e=>{
     cross=pointer(e);
+    canvas.classList.toggle('price-axis',Boolean(scaleDrag||priceAxis(cross)));
+    if(scaleDrag){
+      const delta=e.clientY-scaleDrag.y;
+      scalePrice(Math.exp(Math.max(-10,Math.min(10,delta/150))),scaleDrag.fraction,scaleDrag.low,scaleDrag.high);
+      return;
+    }
     if(measure?.active)updateMeasurement(chartPoint(cross));
     if(drag&&geometry){
       back=Math.max(0,Math.min(geometry.maxBack,drag.back+Math.round((e.clientX-drag.x)/geometry.step)));
     }
     draw();
   });
-  canvas.addEventListener('pointerleave',()=>{cross=null;draw()});
+  canvas.addEventListener('pointerleave',()=>{cross=null;if(!scaleDrag)canvas.classList.toggle('price-axis',false);draw()});
   for(const id of ['showGaps','showAllGaps','showTrades'])$(id).onchange=draw;
   window.addEventListener('resize',draw);
   return {setData(data,{reset=false}={}){
     snapshot=data;
-    if(reset){back=0;selected=null;cross=null;levels=[];clearMeasurement();viewCount=Number($('liveLimit').value)}
+    if(reset){back=0;selected=null;cross=null;levels=[];clearMeasurement();priceRange=null;scaleDrag=null;autoScale?.setAttribute('aria-pressed','true');viewCount=Number($('liveLimit').value)}
     if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;shifter.disabled=true;shifter.max='0';shifter.value='0';$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';return}
     draw();
   },draw,focus(stamp){

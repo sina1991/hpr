@@ -95,5 +95,5 @@ def test_replay_with_legacy_market_data_and_separate_ledger(tmp_path, monkeypatc
 def test_chart_controls_are_present_in_dashboard(tmp_path):
     client = TestClient(create_app(tmp_path / 'unused.sqlite3'))
     html = client.get('/').text
-    for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure'):
+    for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure', 'chartAutoScale'):
         assert html.count(f'id="{control}"') == 1
