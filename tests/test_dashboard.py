@@ -103,3 +103,11 @@ def test_dashboard_can_use_an_isolated_url_prefix(tmp_path):
     assert "request('research/replay?" in client.get('/research/assets/replay.js').text
     assert client.get('/research/status').json()['count'] == 0
     assert '<base href="/">' in TestClient(create_app(path)).get('/').text
+
+
+
+def test_chart_controls_are_present_in_dashboard(tmp_path):
+    client = TestClient(create_app(tmp_path / 'unused.sqlite3'))
+    html = client.get('/').text
+    for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure'):
+        assert html.count(f'id="{control}"') == 1
