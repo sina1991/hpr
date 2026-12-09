@@ -1,5 +1,11 @@
 # HPR Phase 1 — independent XAUUSD 1-minute data service
 
+> [!IMPORTANT]
+> **Retired branch — `develop/v1.0.2-risk` is no longer in use.**
+> The fixed-dollar-risk experiment is retained here for reference only.
+> Continue HPR development from [`develop/v1.0.1`](https://github.com/sina1991/hpr/tree/develop/v1.0.1) (rollback baseline `128b7be`).
+> This branch is not a deployment or release source.
+
 Scope: **collector, durable SQLite, read-only internal API only**. No dashboard, indicators or trading logic.
 
 ## Install on Linux (Python 3.11+)
