@@ -4,7 +4,12 @@ set -Eeuo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-[[ $# == 0 ]] || fail 'Usage: sudo bash install.sh from the reviewed checkout'
+login_args=()
+if [[ $# != 0 ]]; then
+    [[ $# == 4 && $1 == --shared-login ]] ||
+        fail 'Usage: sudo bash install.sh [--shared-login DOMAIN ACME_EMAIL OPERATOR_EMAIL]'
+    login_args=("$2" "$3" "$4")
+fi
 [[ $EUID == 0 ]] || fail 'Run this installer with sudo.'
 . /etc/os-release
 [[ $ID == ubuntu && -d /run/systemd/system ]] || fail 'Ubuntu with active systemd is required.'
@@ -74,6 +79,9 @@ for attempt in {1..30}; do
        systemctl is-active --quiet hpr-collector.service &&
        curl --fail --silent --max-time 2 http://127.0.0.1:18080/health >/dev/null; then
         printf 'HPR API is ready on http://127.0.0.1:18080\n'
+        if (( ${#login_args[@]} )); then
+            bash "$release/scripts/install-login.sh" "${login_args[@]}"
+        fi
         exit 0
     fi
     sleep 1

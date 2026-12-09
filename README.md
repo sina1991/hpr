@@ -115,3 +115,6 @@ bash scripts/login-catalog.sh /path/to/test-catalog.sqlite3 https://hpr.example.
 ```
 
 [راهنمای فارسی نصب آزمایشی روی Ubuntu](docs/install-ubuntu-fa.md)
+
+برای اجرای ماندگار روی Ubuntu و نصب آزمایشی ورود مشترک، از
+[راهنمای فارسی نصب](docs/install-ubuntu-fa.md) استفاده کنید.
