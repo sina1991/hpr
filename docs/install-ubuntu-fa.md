@@ -93,3 +93,38 @@ python3 "$test_dir/login/registry.py" --db "$test_dir/projects.sqlite3" list
 ```bash
 git checkout --detach v1.0.0
 ```
+
+## نصب ماندگار با systemd
+
+ابتدا API دستی روی پورت 18080 را با Ctrl+C متوقف کنید. نصب ماندگار، نسخهٔ
+checkout فعلی را در `/opt/hpr-data` و پایگاه جداگانه را در
+`/var/lib/hpr-data/xauusd.sqlite3` قرار می‌دهد. پایگاه اجرای دستی
+خودکار منتقل نمی‌شود. برای انتقال تاریخچه از رویهٔ snapshot و import
+در README استفاده کنید.
+
+پس از checkout شاخهٔ پیش‌نمایش، از ریشهٔ مخزن اجرا کنید.
+
+```bash
+sudo bash install.sh
+systemctl is-enabled hpr-collector hpr-api
+systemctl is-active hpr-collector hpr-api
+curl -fsS http://127.0.0.1:18080/health
+```
+
+اگر Biquote به توکن نیاز دارد، با دستورهای زیر
+مقدار `HPR_BIQUOTE_TOKEN` را وارد کنید. سپس دسترسی فایل را محدود کنید و
+جمع‌آورنده را دوباره راه‌اندازی کنید.
+
+```bash
+sudo test -e /etc/hpr-data/collector.env || sudo install -m 0600 /dev/null /etc/hpr-data/collector.env
+sudoedit /etc/hpr-data/collector.env
+sudo chmod 0600 /etc/hpr-data/collector.env
+sudo systemctl restart hpr-collector
+sudo journalctl -u hpr-collector -u hpr-api -n 50 --no-pager
+```
+
+برای توقف و غیرفعال‌کردن شروع خودکار، بدون حذف پایگاه یا تنظیمات:
+
+```bash
+sudo systemctl disable --now hpr-api hpr-collector
+```
