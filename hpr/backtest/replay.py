@@ -57,8 +57,18 @@ class Replay:
                     self.feed.extend(candle_feed(b,samples.get(b.time,())))
             else:
                 # Sample mode builds observed OHLC from sampled prices only.
-                for r in db.execute("SELECT observed_at,source_time,price FROM price_samples WHERE observed_at>=? AND observed_at<=? ORDER BY observed_at",(start,end)):
-                    self.feed.append((r[0],1,"sample",(r[1],r[2])))
+                try:
+                    observations = db.execute(
+                        "SELECT observed_at,source_time,price FROM price_samples "
+                        "WHERE observed_at>=? AND observed_at<=? ORDER BY observed_at", (start,end))
+                except sqlite3.OperationalError as exc:
+                    if "no such table: price_samples" not in str(exc):
+                        raise
+                    raise ValueError("10-second samples are unavailable; choose Hybrid or M1") from exc
+                for stamp, minute, price in observations:
+                    self.feed.append((stamp,1,"sample",(minute,price)))
+                if not self.feed:
+                    raise ValueError("No 10-second samples in the selected range; choose Hybrid or M1")
         self.feed.sort(key=lambda x:(x[0],x[1]))
         if not self.feed: raise ValueError("no observations in the selected range")
 

@@ -56,3 +56,36 @@ def test_live_chart_open_candle_and_confirmed_gap(tmp_path):
     assert client.get('/research/chart?body=2').status_code==400
     assert client.get('/research/assets/live-chart.js').status_code==200
     assert store.count()==4
+
+
+def test_replay_with_legacy_market_data_and_separate_ledger(tmp_path, monkeypatch):
+    market_dir = tmp_path / 'market'
+    market_dir.mkdir()
+    path = market_dir / 'market.sqlite'
+    store = Store(path)
+    with store.connect() as db:
+        db.execute('INSERT INTO candles VALUES(0,100,102,99,101,NULL,0)')
+        db.execute('DROP TABLE price_samples')
+    # A directory at the old ledger path models an unwritable destination.
+    (market_dir / 'replay-ledger.sqlite3').mkdir()
+    monkeypatch.delenv('HPR_REPLAY_LEDGER_DIR', raising=False)
+    url = '/research/replay?start=0&end=60'
+    client = TestClient(create_app(path))
+    failed = client.post(url + '&mode=m1')
+    assert failed.status_code == 503
+    assert failed.json()['detail'] == 'Replay ledger write failed'
+
+    state_dir = tmp_path / 'state'
+    state_dir.mkdir()
+    monkeypatch.setenv('HPR_REPLAY_LEDGER_DIR', str(state_dir))
+    client = TestClient(create_app(path))
+    for mode in ('m1', 'hybrid'):
+        response = client.post(url + '&mode=' + mode)
+        assert response.status_code == 200
+        session = response.json()['session']
+        step = client.post('/research/replay/' + session + '/step')
+        assert step.status_code == 200
+    assert (state_dir / 'replay-ledger.sqlite3').is_file()
+    missing = client.post(url + '&mode=samples')
+    assert missing.status_code == 400
+    assert '10-second samples are unavailable' in missing.json()['detail']
