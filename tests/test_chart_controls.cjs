@@ -22,6 +22,7 @@ function control(id) {
     getContext: () => context,
     getBoundingClientRect: () => ({left: 0, top: 0}),
     setPointerCapture() {},
+    setAttribute(name, value) { this[name] = value; },
     classList: {toggle() {}},
     addEventListener(event, callback) {
       this[event] = callback;
@@ -90,6 +91,26 @@ move('pointerup', 480, 120);
 assert.match(readout.textContent, /^3 bars /);
 documentEvents.get('keydown')({key: 'Escape'});
 assert.equal(readout.hidden, true);
+
+const autoScale = control('chartAutoScale');
+assert.equal(autoScale['aria-pressed'], 'true');
+labels.length = 0;
+chart.draw();
+const autoLabels = labels.slice(0, 7);
+labels.length = 0;
+wheel({clientX: 830, clientY: 165, deltaX: 0, deltaY: 120, preventDefault() {}});
+assert.equal(autoScale['aria-pressed'], 'false');
+assert.notDeepEqual(labels.slice(0, 7), autoLabels);
+labels.length = 0;
+canvasEvents.get('dblclick')({clientX: 830, clientY: 165});
+assert.equal(autoScale['aria-pressed'], 'true');
+assert.deepEqual(labels.slice(0, 7), autoLabels);
+move('pointerdown', 830, 165);
+move('pointermove', 830, 245);
+move('pointerup', 830, 245);
+assert.equal(autoScale['aria-pressed'], 'false');
+autoScale.click();
+assert.equal(autoScale['aria-pressed'], 'true');
 
 for (const kind of ['line', 'ohlc', 'candles']) {
   control('chartType').value = kind;

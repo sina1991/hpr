@@ -109,5 +109,5 @@ def test_dashboard_can_use_an_isolated_url_prefix(tmp_path):
 def test_chart_controls_are_present_in_dashboard(tmp_path):
     client = TestClient(create_app(tmp_path / 'unused.sqlite3'))
     html = client.get('/').text
-    for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure'):
+    for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure', 'chartAutoScale'):
         assert html.count(f'id="{control}"') == 1
