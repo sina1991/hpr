@@ -31,7 +31,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
     const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
-    const candleWidth=shiftToggle.checked&&back===0?pw/2:pw;
+    const candleWidth=shiftToggle?.checked&&back===0?pw/2:pw;
     const y=v=>top+(high-v)/(high-low)*ph,step=candleWidth/bars.length,x=i=>(i+.5)*step;
     geometry={step,pw,candleWidth,tf,bars,all:all.length,start,maxBack,low,high,top,ph};
     c.font='11px system-ui';c.textAlign='left';c.textBaseline='middle';
@@ -102,7 +102,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         c.moveTo(0,cross.y);c.lineTo(pw,cross.y);c.stroke();c.setLineDash([]);
         c.fillStyle='#334155';c.fillRect(pw,cross.y-9,right,18);
         c.fillStyle='white';c.fillText(price.toFixed(3),pw+4,cross.y);
-        if(crossToggle.checked){
+        if(crossToggle?.checked){
           const label=time(stamp)+' UTC',width=c.measureText(label).width+10;
           const left=Math.max(0,Math.min(pw-width,cross.x-width/2));
           c.fillStyle='#334155';c.fillRect(left,h-22,width,19);
@@ -141,13 +141,16 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
 
   function clearMeasurement(){
     measure=null;
-    measureOutput.hidden=true;
-    measureOutput.textContent='';
+    if(measureOutput){
+      measureOutput.hidden=true;
+      measureOutput.textContent='';
+    }
   }
 
   function updateMeasurement(point){
     if(!point||point.index>=geometry.bars.length)return;
     measure.end=point;
+    if(!measureOutput)return;
     const delta=point.price-measure.start.price;
     const configuredPip=Number(document.querySelector('[name=pip_size]')?.value);
     const pip=Number.isFinite(configuredPip)&&configuredPip>0?configuredPip:.01;
@@ -156,20 +159,20 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     measureOutput.hidden=false;
   }
 
-  shiftToggle.onchange=draw;
-  crossToggle.onchange=()=>{
+  shiftToggle?.addEventListener('change',draw);
+  crossToggle?.addEventListener('change',()=>{
     clearMeasurement();
     canvas.classList.toggle('measuring',crossToggle.checked);
     draw();
-  };
-  canvas.addEventListener('click',e=>{if(!geometry)return;if(crossToggle.checked&&!drawing)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;onSelect(selected);draw()}});
+  });
+  canvas.addEventListener('click',e=>{if(!geometry)return;if(crossToggle?.checked&&!drawing)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;onSelect(selected);draw()}});
   $('liveLimit').onchange=()=>{viewCount=Number($('liveLimit').value);back=0;draw()};
   $('chartTF').onchange=()=>{back=0;selected=null;clearMeasurement();draw()};
   $('drawLevel').onclick=()=>{drawing=!drawing;$('drawLevel').textContent=drawing?'قیمت را روی نمودار انتخاب کنید':'خط افقی'};$('clearLevels').onclick=()=>{levels=[];drawing=false;$('drawLevel').textContent='خط افقی';draw()};
   $('chartType').onchange=draw;$('showSMA').onchange=draw;
   function zoom(f, anchor){
     const count=Math.max(10,Math.min(maxBars,Math.round(viewCount*f)));
-    if(anchor!==undefined&&geometry&&!(shiftToggle.checked&&back===0)){
+    if(anchor!==undefined&&geometry&&!(shiftToggle?.checked&&back===0)){
       const visible=Math.min(count,geometry.all);
       const left=geometry.start+anchor*geometry.bars.length-anchor*visible;
       back=geometry.all-visible-Math.round(left);
@@ -211,7 +214,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0||drawing)return;
-    if(crossToggle.checked){
+    if(crossToggle?.checked){
       const point=chartPoint(pointer(e));
       if(!point||point.index>=geometry.bars.length)return;
       measure={start:point,end:point,active:true};
