@@ -76,6 +76,13 @@ class Store:
                     low REAL NOT NULL, close REAL NOT NULL, tick_volume INTEGER,
                     is_open INTEGER NOT NULL CHECK(is_open IN (0,1))
                 );
+                CREATE TABLE IF NOT EXISTS price_samples (
+                    observed_at INTEGER PRIMARY KEY,
+                    source_time INTEGER NOT NULL,
+                    price REAL NOT NULL,
+                    is_open INTEGER NOT NULL CHECK(is_open IN (0,1)),
+                    source TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS collector_status (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
@@ -96,7 +103,7 @@ class Store:
         with closing(self.connect()) as db, db:
             return dict(db.execute('SELECT key,value FROM collector_status').fetchall())
 
-    def save_bars(self, bars, historical=False):
+    def save_bars(self, bars, historical=False, observed_at=None):
         parsed = parse_batch(bars)
         if historical:
             parsed = [b for b in parsed if not b['is_open']]
@@ -118,6 +125,12 @@ class Store:
                         OR candles.tick_volume IS NOT excluded.tick_volume
                         OR candles.is_open IS NOT excluded.is_open)
                 ''', b).rowcount
+            if not historical and observed_at is not None and parsed:
+                latest = max(parsed, key=lambda b: (b['time'], b['is_open']))
+                # Record real observations only; no fabricated samples during stale/closed periods.
+                if latest['is_open'] and 0 <= observed_at-latest['time'] < 120:
+                    db.execute("INSERT OR IGNORE INTO price_samples VALUES(?,?,?,?,?)",
+                               (observed_at,latest['time'],latest['close'],1,SOURCE))
             if not historical:
                 db.execute("INSERT INTO collector_status(key,value) VALUES('last_success',?) "
                            "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(time.time()),))
