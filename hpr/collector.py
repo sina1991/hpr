@@ -65,7 +65,7 @@ class Collector:
             self.store.set_status('catchup_target', target)
             self.store.set_status('catchup_cursor', min(closed))
             self.store.set_status('catchup_state', 'pending')
-        self.store.save_bars(bars)
+        self.store.save_bars(bars, observed_at=int(time.time()))
         return len(bars)
 
     def catch_up(self, max_pages=1):

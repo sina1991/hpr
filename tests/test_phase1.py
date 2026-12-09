@@ -204,3 +204,23 @@ def test_api_missing_database_does_not_create_file(tmp_path, settings):
     api = TestClient(create_app(db_path=path, settings=settings))
     assert api.get('/health').status_code == 503
     assert not path.exists()
+
+
+def test_collector_records_only_fresh_live_observations(store, settings, monkeypatch):
+    stamp = 1794000000
+    candle = bar(0, opened=True)
+    with httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={'bars': [candle]})
+    )) as client:
+        collector = Collector(store, BiquoteClient(settings.upstream_url, client=client), settings)
+        for offset in (0, 10, 120):
+            monkeypatch.setattr('hpr.collector.time.time', lambda: stamp + offset)
+            collector.ingest_latest()
+    assert store.bounds()[2] == 0
+    with store.connect() as db:
+        samples = db.execute(
+            "SELECT observed_at, source_time, price FROM price_samples ORDER BY observed_at"
+        ).fetchall()
+    assert [tuple(row) for row in samples] == [
+        (stamp, stamp, 2601.0), (stamp + 10, stamp, 2601.0),
+    ]

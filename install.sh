@@ -4,10 +4,16 @@ set -Eeuo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
+upgrade_from=
+if [[ ${1:-} == --upgrade-from ]]; then
+    [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || fail 'Pass the full currently installed SHA after --upgrade-from.'
+    upgrade_from=$2
+    shift 2
+fi
 login_args=()
 if [[ $# != 0 ]]; then
     [[ $# == 4 && $1 == --shared-login ]] ||
-        fail 'Usage: sudo bash install.sh [--shared-login DOMAIN ACME_EMAIL OPERATOR_EMAIL]'
+        fail 'Usage: sudo bash install.sh [--upgrade-from SHA] [--shared-login DOMAIN ACME_EMAIL OPERATOR_EMAIL]'
     login_args=("$2" "$3" "$4")
 fi
 [[ $EUID == 0 ]] || fail 'Run this installer with sudo.'
@@ -26,9 +32,12 @@ release="$root/releases/$sha"
 config=/etc/hpr-data
 state=/var/lib/hpr-data
 if [[ -L $root/current ]]; then
-    [[ $(readlink "$root/current") == "$release" ]] || fail 'A different HPR release is installed. Preserve its state and review the upgrade first.'
+    installed=$(readlink "$root/current")
+    [[ $installed == "$release" || ( -n $upgrade_from && $installed == "$root/releases/$upgrade_from" ) ]] || fail 'A different HPR release is installed. Preserve its state and review the upgrade first.'
 elif [[ -e $root/current ]]; then
     fail 'Unexpected HPR current path.'
+elif [[ -n $upgrade_from ]]; then
+    fail 'No installed HPR release found for upgrade.'
 fi
 
 if ! systemctl is-active --quiet hpr-api.service; then
@@ -74,6 +83,9 @@ for unit in hpr-api.service hpr-collector.service; do
 done
 systemctl daemon-reload
 systemctl enable --now hpr-collector.service hpr-api.service
+if [[ -n $upgrade_from ]]; then
+    systemctl restart hpr-collector.service hpr-api.service
+fi
 for attempt in {1..30}; do
     if systemctl is-active --quiet hpr-api.service &&
        systemctl is-active --quiet hpr-collector.service &&
