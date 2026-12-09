@@ -53,10 +53,10 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         for(const [stamp,price,kind] of [[trade.entry_evidence==='m1_range'?trade.entry_time-1:trade.entry_time,trade.entry_price,'E'],[trade.exit_evidence==='m1_range'?trade.exit_time-1:trade.exit_time,trade.exit_price,'X']]){
           if(stamp==null||price==null)continue;
           const bucket=Math.floor(stamp/(tf*60))*tf*60;
-          const i=index.get(bucket)??(kind==='X' && stamp===bucket ? index.get(bucket-tf*60) : undefined);
+          const i=index.get(bucket)??(stamp===bucket ? index.get(bucket-tf*60) : undefined);
           if(i===undefined)continue;
-          c.fillStyle=result.strategy==='immediate'?'#60a5fa':'#fb923c';const py=Math.max(top+12,Math.min(top+ph-10,y(price)));
-          c.beginPath();c.arc(x(i),py,3,0,Math.PI*2);c.fill();
+          c.fillStyle=strategyColors[result.strategy]||'#e2e8f0';const py=Math.max(top+12,Math.min(top+ph-10,y(price)));
+          c.beginPath();c.arc(x(i),py,4,0,Math.PI*2);c.fill();c.strokeStyle='#101827';c.stroke();
           c.fillText(trade.trade_ref?kind+' '+trade.trade_ref:kind,x(i)+5,Math.max(top+10,py-9));
         }
       }
@@ -126,8 +126,10 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   },draw,focus(stamp){
     if(!snapshot?.candles.length)return;
     const tf=Number($('chartTF').value),all=aggregate(snapshot.candles,tf),t=Math.floor(stamp/(tf*60))*tf*60;
-    const i=all.findIndex(b=>b.time===t);if(i<0)return;
-    back=Math.max(0,all.length-1-i-Math.floor(viewCount/2));selected=t;draw();
+    let i=all.findIndex(b=>b.time===t);
+    if(i<0&&stamp===t)i=all.findIndex(b=>b.time===t-tf*60);
+    if(i<0)return;
+    back=Math.max(0,all.length-1-i-Math.floor(viewCount/2));selected=all[i].time;draw();
   }};
 };
 
