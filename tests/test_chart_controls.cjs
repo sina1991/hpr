@@ -112,6 +112,28 @@ assert.equal(autoScale['aria-pressed'], 'false');
 autoScale.click();
 assert.equal(autoScale['aria-pressed'], 'true');
 
+const panPointer = (type, x, y, shiftKey=false) =>
+  canvasEvents.get(type)({pointerType:'mouse',button:0,clientX:x,clientY:y,pointerId:1,shiftKey});
+labels.length=0;
+chart.draw();
+const ticks = labels.slice(0,7).map(Number);
+labels.length=0;
+panPointer('pointerdown',180,145,true);
+panPointer('pointermove',180,195,true);
+panPointer('pointerup',180,195,true);
+const shiftedTicks = labels.slice(0,7).map(Number);
+assert(shiftedTicks[0]>ticks[0]);
+assert(Math.abs((shiftedTicks[6]-shiftedTicks[0])-(ticks[6]-ticks[0]))<.02);
+assert.equal(autoScale['aria-pressed'],'false');
+autoScale.click();
+crosshair.checked=false;
+crosshair.change();
+const latest=Number(slider.value);
+panPointer('pointerdown',180,145);
+panPointer('pointermove',240,150);
+panPointer('pointerup',240,150);
+assert(Number(slider.value)<latest);
+
 for (const kind of ['line', 'ohlc', 'candles']) {
   control('chartType').value = kind;
   control('chartType').onchange();

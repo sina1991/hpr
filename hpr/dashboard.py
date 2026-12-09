@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 def create_app(path=None, *, root_path=""):
     path = path or Settings.from_env().db_path
+    live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
@@ -47,7 +48,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/watch/market")
     def watch_market():
         try:
-            bars = Store(path,read_only=True).candles(limit=120,include_open=True)
+            bars = Store(live_path,read_only=True).candles(limit=120,include_open=True)
             return {"candles": [{key: row[key] for key in
                                 ("time","open","high","low","close")} for row in bars]}
         except sqlite3.Error as exc:
@@ -69,7 +70,7 @@ def create_app(path=None, *, root_path=""):
                 raise ValueError("limit must be 30..1000")
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
-            store = Store(path, read_only=True)
+            store = Store(live_path, read_only=True)
             rows = store.candles(limit=limit + 2, include_open=True)
             detector = SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []

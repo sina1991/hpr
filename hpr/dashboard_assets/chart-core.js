@@ -1,7 +1,7 @@
 window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, maxBars=1000}={}) {
   const $=id=>document.getElementById(ids[id]||id),canvas=$('livePrice'),shifter=$('chartShifter');
   const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure'),autoScale=$('chartAutoScale');
-  let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null;
+  let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null,suppressClick=false;
   const fmt=v=>Number(v).toFixed(2);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
   function aggregate(rows,minutes){
@@ -206,7 +206,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     canvas.classList.toggle('measuring',crossToggle.checked);
     draw();
   });
-  canvas.addEventListener('click',e=>{if(!geometry)return;if(crossToggle?.checked&&!drawing)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;onSelect(selected);draw()}});
+  canvas.addEventListener('click',e=>{if(suppressClick){suppressClick=false;return}if(!geometry)return;if(crossToggle?.checked&&!drawing)return;if(drawing){let py=e.clientY-canvas.getBoundingClientRect().top;if(py>=geometry.top&&py<=geometry.top+geometry.ph){levels.push(geometry.high-(py-geometry.top)/geometry.ph*(geometry.high-geometry.low));drawing=false;$('drawLevel').textContent='خط افقی';draw()}return}const i=Math.floor((e.clientX-canvas.getBoundingClientRect().left)/geometry.step);if(i>=0&&i<geometry.bars.length){selected=geometry.bars[i].time;onSelect(selected);draw()}});
   $('liveLimit').onchange=()=>{viewCount=Number($('liveLimit').value);back=0;draw()};
   $('chartTF').onchange=()=>{back=0;selected=null;clearMeasurement();draw()};
   $('drawLevel').onclick=()=>{drawing=!drawing;$('drawLevel').textContent=drawing?'قیمت را روی نمودار انتخاب کنید':'خط افقی'};$('clearLevels').onclick=()=>{levels=[];drawing=false;$('drawLevel').textContent='خط افقی';draw()};
@@ -260,6 +260,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
+    suppressClick=false;
     const coordinates=pointer(e);
     if(priceAxis(coordinates)){
       const {top,ph,low,high}=geometry;
@@ -269,16 +270,17 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
       return;
     }
     if(drawing)return;
-    if(crossToggle?.checked){
-      const point=chartPoint(pointer(e));
+    if(crossToggle?.checked&&!e.shiftKey){
+      const point=chartPoint(coordinates);
       if(!point)return;
       measure={start:point,end:point,active:true};
       cross=pointer(e);
       canvas.setPointerCapture(e.pointerId);
       updateMeasurement(point);
       draw();
-    }else if(e.pointerType==='mouse'){
-      drag={x:e.clientX,back};
+    }else if(geometry&&e.pointerType==='mouse'&&chartPoint(coordinates)){
+      const {low,high,ph}=geometry;
+      drag={x:e.clientX,y:e.clientY,back,low,high,ph,axis:e.shiftKey?'vertical':null};
       canvas.setPointerCapture(e.pointerId);
     }
   });
@@ -306,7 +308,18 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     }
     if(measure?.active)updateMeasurement(chartPoint(cross));
     if(drag&&geometry){
-      back=Math.max(0,Math.min(geometry.maxBack,drag.back+Math.round((e.clientX-drag.x)/geometry.step)));
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(Math.max(Math.abs(dx),Math.abs(dy))>=4){
+        suppressClick=true;
+        drag.axis??=Math.abs(dy)>Math.abs(dx)?'vertical':'horizontal';
+        if(drag.axis==='vertical'){
+          const delta=dy/drag.ph*(drag.high-drag.low);
+          priceRange={low:drag.low+delta,high:drag.high+delta};
+          autoScale?.setAttribute('aria-pressed','false');
+        }else{
+          back=Math.max(0,Math.min(geometry.maxBack,drag.back+Math.round(dx/geometry.step)));
+        }
+      }
     }
     draw();
   });

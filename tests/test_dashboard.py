@@ -111,3 +111,18 @@ def test_chart_controls_are_present_in_dashboard(tmp_path):
     html = client.get('/').text
     for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure', 'chartAutoScale'):
         assert html.count(f'id="{control}"') == 1
+
+
+
+def test_live_chart_uses_collector_while_research_uses_snapshot(tmp_path, monkeypatch):
+    snapshot = tmp_path / 'snapshot.sqlite3'
+    live = tmp_path / 'live.sqlite3'
+    for path, stamp, price in ((snapshot, 0, 100), (live, 60, 200)):
+        with Store(path).connect() as db:
+            db.execute('INSERT INTO candles VALUES(?,?,?,?,?,NULL,0)', (stamp, price, price, price, price))
+    monkeypatch.setenv('HPR_LIVE_DB_PATH', str(live))
+    client = TestClient(create_app(snapshot))
+    assert client.get('/research/chart?limit=30').json()['candles'][-1]['close'] == 200
+    assert client.get('/watch/market').json()['candles'][-1]['time'] == 60
+    assert client.get('/research/status').json()['last'] == 0
+    assert client.post('/research/replay?start=0&end=60').status_code == 200

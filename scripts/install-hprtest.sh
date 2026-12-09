@@ -50,7 +50,8 @@ systemctl daemon-reload
 systemctl enable hprtest.service
 systemctl restart hprtest.service
 for attempt in {1..20}; do
-    if curl -fsS --max-time 2 http://127.0.0.1:8767/research/status 2>/dev/null; then
+    if curl -fsS --max-time 2 http://127.0.0.1:8767/research/chart?limit=30 >/dev/null 2>&1 &&
+       curl -fsS --max-time 2 http://127.0.0.1:8767/research/status 2>/dev/null; then
         printf '\nHPR test is ready on loopback.\n'
         exit 0
     fi
