@@ -113,3 +113,5 @@ See `REFERENCE_BASELINES.md` for the pinned reference repositories and SHA value
 ```bash
 bash scripts/login-catalog.sh /path/to/test-catalog.sqlite3 https://hpr.example.com
 ```
+
+[راهنمای فارسی نصب آزمایشی روی Ubuntu](docs/install-ubuntu-fa.md)
