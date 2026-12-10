@@ -11,16 +11,16 @@
 <details class="settings-panel replay-config"><summary>بازه و منبع داده</summary>
 <div class="replay-fields"><label>شروع (UTC)<input form="form" id="start" type="datetime-local" required></label><label>پایان (UTC)<input form="form" id="end" type="datetime-local"></label>
 <label>منبع<select id="replayMode"><option value="hybrid">ترکیبی · 10s + M1</option><option value="m1">M1 · OHLC</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
-<small class="replay-source-note">منبع «نمونه‌های 10s» فقط برای Replay است. Backtest از M1 یا حالت ترکیبی استفاده می‌کند.</small>
+<small class="replay-source-note">منبع «نمونه‌های 10s» فقط برای Replay است. Range Breakout و Backtest از M1 یا حالت ترکیبی استفاده می‌کنند.</small>
 <small id="sampleStatus" role="status"></small></details>
 <details class="settings-panel"><summary>تنظیمات چارت و خطوط</summary>
 <div class="settings-form">
 <fieldset><legend>نمایش روی چارت</legend>
-<label>فیلتر P-Gap روی چارت زنده<select id="liveGapStrategy">
+<label>استراتژی سیگنال روی چارت زنده<select id="liveGapStrategy">
 <option value="immediate">Immediate</option><option value="pullback">Pullback (Limit)</option>
-<option value="immediate_25pip">Immediate · Pip SL</option></select></label>
-<div class="settings-toggles"><label><input type="checkbox" id="showGaps" checked> P-Gap</label><label><input type="checkbox" id="showAllGaps"> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" checked> معاملات</label><label><input type="checkbox" id="showSMA"> SMA 20</label><label><input id="chartShift" type="checkbox">Chart Shift</label><label><input id="chartCrosshair" type="checkbox">Crosshair</label><label><input id="showPriceLine" type="checkbox" checked> نمایش</label></div></fieldset>
-<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" checked>Immediate</label><label><input type="checkbox" id="displayPullback" checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" checked>Immediate · Pip SL</label></div></fieldset>
+<option value="immediate_25pip">Immediate · Pip SL</option><option value="range_breakout">Range Breakout</option></select></label>
+<div class="settings-toggles"><label><input type="checkbox" id="showGaps" checked> سیگنال‌ها</label><label><input type="checkbox" id="showAllGaps"> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" checked> معاملات</label><label><input type="checkbox" id="showSMA"> SMA 20</label><label><input id="chartShift" type="checkbox">Chart Shift</label><label><input id="chartCrosshair" type="checkbox">Crosshair</label><label><input id="showPriceLine" type="checkbox" checked> نمایش</label></div></fieldset>
+<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" checked>Immediate</label><label><input type="checkbox" id="displayPullback" checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" checked>Immediate · Pip SL</label><label><input type="checkbox" id="displayRangeBreakout" checked>Range Breakout</label></div></fieldset>
 <div class="line-settings"><fieldset class="line-setting" data-line-style="colorENTRY">
 <legend>ورود (Entry)</legend><span class="line-preview" aria-hidden="true"></span>
 <label>رنگ<input id="colorENTRY" type="color" value="#60a5fa"></label>
@@ -45,7 +45,7 @@
 <label>نوع خط<select id="priceLineDash"><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
 <label>ضخامت (px)<input id="priceLineWidth" type="number" min="1" max="5" value="1"></label>
 </fieldset></div></div></details>
-<span id="replayStatus" role="status"></span><strong id="replayQuote" dir="ltr" hidden></strong></div><canvas id="livePrice" aria-label="نمودار کندل‌های طلا"></canvas><label class="chart-shifter">جابه‌جایی چارت <input id="chartShifter" type="range" min="0" max="0" value="0" dir="ltr" disabled></label><output id="chartMeasure" class="chart-measure" aria-live="polite" dir="ltr" hidden></output><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ Shift + چرخ: حرکت تاریخچه. کشیدن عمودی داخل چارت: جابه‌جایی قیمت؛ با Crosshair روشن، Shift را نگه دارید. محور قیمت: کشیدن یا چرخ ماوس برای تنظیم مقیاس، دوبار کلیک برای حالت خودکار. در حالت Crosshair برای اندازه‌گیری کلیک کنید و بکشید.</div><small>UTC · آبی Immediate · نارنجی Pullback · بنفش Immediate Pip SL · E ورود · X خروج</small><details class="trade-report"><summary>فعالیت همکاران</summary>
+<span id="replayStatus" role="status"></span><strong id="replayQuote" dir="ltr" hidden></strong></div><canvas id="livePrice" aria-label="نمودار کندل‌های طلا"></canvas><label class="chart-shifter">جابه‌جایی چارت <input id="chartShifter" type="range" min="0" max="0" value="0" dir="ltr" disabled></label><output id="chartMeasure" class="chart-measure" aria-live="polite" dir="ltr" hidden></output><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ Shift + چرخ: حرکت تاریخچه. کشیدن عمودی داخل چارت: جابه‌جایی قیمت؛ با Crosshair روشن، Shift را نگه دارید. محور قیمت: کشیدن یا چرخ ماوس برای تنظیم مقیاس، دوبار کلیک برای حالت خودکار. در حالت Crosshair برای اندازه‌گیری کلیک کنید و بکشید.</div><small>UTC · آبی Immediate · نارنجی Pullback · بنفش Immediate Pip SL · زرد Range Breakout · E ورود · X خروج</small><details class="trade-report"><summary>فعالیت همکاران</summary>
 <p id="teamActivityState" role="status"></p>
 <div class="scroll"><table id="teamActivity"><thead><tr><th>همکار</th><th>فرایند</th><th>وضعیت</th><th>ساعت شبیه‌سازی</th><th>باز</th><th>بسته</th><th>در صف</th><th>آخرین تغییر</th></tr></thead><tbody></tbody></table></div>
 </details></section>
@@ -53,12 +53,18 @@
 
 
 <section class="panel" aria-label="فضای کار استراتژی‌ها">
-<nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
+<nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-range_breakout" aria-controls="panel-range_breakout" aria-selected="false" tabindex="-1" data-strategy="range_breakout">Range Breakout</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-range_breakout" class="strategy-panel" role="tabpanel" aria-labelledby="tab-range_breakout" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
 <div id="strategyWorkspace" hidden>
 <details id="strategySettingsPanel" class="settings-panel">
 <summary>تنظیمات و فایل JSON</summary>
 <form id="strategyEditor" class="settings-form">
 <div id="strategyEditorFields" class="strategy-editor-fields"></div>
+<details id="rangeBreakoutGuide" class="range-breakout-guide" hidden>
+<summary>مشاهدهٔ راهنمای تصویری شکست محدوده</summary>
+<figure><img src="research/assets/range-breakout.png" loading="lazy"
+ alt="مثال کندلی خرید و فروش Range Breakout در تایم‌فریم M1 با شش کندل محدوده، کندل تأیید، ورود در بازشدن کندل بعدی، SL و TP">
+<figcaption>محدوده از کندل‌های بستهٔ قبل از سیگنال ساخته می‌شود. SL روی مرز مقابل است و TP از فاصلهٔ ورود تا SL محاسبه می‌شود.</figcaption></figure>
+</details>
 <div class="actions">
 <button id="saveStrategy" type="submit" disabled>ذخیرهٔ تنظیمات</button>
 <a id="exportStrategy" class="settings-download" download>دانلود JSON ذخیره‌شده</a>
@@ -72,7 +78,7 @@
 <div class="settings-toggles">
 <label><input type="checkbox" id="execImmediate" checked>Immediate</label>
 <label><input type="checkbox" id="execPullback" checked>Pullback</label>
-<label><input type="checkbox" id="execImmediate25">Immediate · Pip SL</label>
+<label><input type="checkbox" id="execImmediate25">Immediate · Pip SL</label><label><input type="checkbox" id="execRangeBreakout">Range Breakout</label>
 </div></fieldset>
 <div class="actions">
 <button id="run">اجرای Backtest</button>
@@ -87,7 +93,7 @@
 <div class="scroll"><table id="comparison" aria-label="خلاصهٔ Backtest"></table></div>
 <details><summary>معاملات</summary><div class="scroll"><table id="trades"></table></div><button id="moreTrades" type="button" class="secondary">نمایش موارد بیشتر</button></details>
 <details id="equityPanel"><summary>نمودار سرمایه</summary><canvas id="equity" aria-label="نمودار سرمایه"></canvas></details>
-<details><summary>P-Gapهای معتبر</summary><div class="scroll"><table id="events"></table></div><button id="moreEvents" type="button" class="secondary">نمایش موارد بیشتر</button></details>
+<details><summary>سیگنال‌های معتبر</summary><div class="scroll"><table id="events"></table></div><button id="moreEvents" type="button" class="secondary">نمایش موارد بیشتر</button></details>
 <button id="download" type="button" class="secondary" disabled>خروجی Backtest</button>
 </div>
 <p id="backtestEmpty" class="muted">برای این تب هنوز Backtest اجرا نشده است.</p>

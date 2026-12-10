@@ -15,12 +15,12 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
-from .backtest.spike import SpikeConfig, combine_strategy_events, scan
+from .backtest.spike import SpikeConfig, combine_strategy_events, scan, scan_with_detector
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
-from .strategy_settings import STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+from .strategy_settings import RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "range-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -74,9 +74,10 @@ def create_app(path=None, *, root_path=""):
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
-            rows = store.candles(limit=limit + 2, include_open=True)
-            config = read_preset(strategy).detector_config() if strategy else SpikeConfig(min_gap, body, location)
-            detector = SpikeDetector(config)
+            preset = read_preset(strategy) if strategy else None
+            lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
+            rows = store.candles(limit=limit + lookback, include_open=True)
+            detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
             for row in rows:
                 if not row["is_open"]:
@@ -323,17 +324,21 @@ def create_app(path=None, *, root_path=""):
             scans = {}
             legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                   tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
-            for strategy in dict.fromkeys(strategies.split(",")):
+            enabled = dict.fromkeys(strategies.split(","))
+            split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
+            for strategy in enabled:
                 preset = read_preset(strategy) if use_saved else None
-                if preset is not None:
-                    scans[strategy] = scan(bars,preset.detector_config())
                 result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
                                    strategy_settings={strategy:preset} if preset is not None else None,
                                    **legacy_options)
-                if preset is not None:
+                if split_report:
+                    effective = StrategySettings.model_validate(result["strategy_settings"])
+                    config = ({"range_bars":effective.range_bars} if strategy == RANGE_BREAKOUT_STRATEGY
+                              else asdict(effective.detector_config()))
+                    scans[strategy] = scan_with_detector(bars,effective.signal_detector(strategy),config)
                     result["qualified_spikes"] = scans[strategy]["qualified_spikes"]
                 results.append(dict(strategy=strategy, **result))
-            if use_saved:
+            if split_report:
                 events = combine_strategy_events({name:item["events"] for name,item in scans.items()})
                 report = dict(next(iter(scans.values())), config=None, scope="any_strategy",
                               events=events, gaps=len(events),

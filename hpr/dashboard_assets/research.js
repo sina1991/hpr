@@ -1,7 +1,7 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -61,16 +61,17 @@ function renderBacktest(){
 function drawBacktest(){
   const s=report.scan;
   $('stats').replaceChildren();
-  for(const [label,value] of [['کندل',s.candles],['P-Gap معتبر',s.qualified_spikes],['وقفهٔ داده',s.discontinuities]]){
+  for(const [label,value] of [['کندل',s.candles],['سیگنال معتبر',s.qualified_spikes],['وقفهٔ داده',s.discontinuities]]){
     const item=document.createElement('div'),count=document.createElement('b');
     item.className='stat';item.textContent=label;count.textContent=num(value);item.append(count);$('stats').append(item);
   }
-  table('comparison',['روش','P-Gap معتبر','معاملات','سود خالص ($)','درصد برد','Profit Factor','Drawdown ($)','موقعیت باز'],
+  table('comparison',['روش','سیگنال معتبر','معاملات','سود خالص ($)','درصد برد','Profit Factor','Drawdown ($)','موقعیت باز'],
     report.results.map(r=>[strategyLabel(r.strategy),num(r.qualified_spikes),r.metrics.trades,num(r.metrics.net_profit),
       num(r.metrics.win_rate),num(r.metrics.profit_factor),num(r.metrics.max_drawdown),r.open_position?.side||'—']));
   const events=s.events.filter(event=>event.qualified).slice(0,eventLimit);
-  table('events',['زمان UTC','جهت','کف','سقف','اندازه','استراتژی‌های دارای سیگنال','نمودار'],
-    events.map(e=>[dt(e.confirmed_at),e.direction,num(e.gap_low),num(e.gap_high),num(e.gap_size),
+  table('events',['زمان UTC','نوع','جهت','کف','سقف','اندازه','استراتژی‌های دارای سیگنال','نمودار'],
+    events.map(e=>[dt(e.confirmed_at),e.kind==="range_breakout"?"Range Breakout":"P-Gap",e.direction,
+      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high-e.range_low)),
       e.qualified_strategies?.map(strategyLabel).join('، ')||'—','']));
   Array.from($('events').tBodies[0].rows).forEach((row,index)=>{
     const button=document.createElement('button');
@@ -139,12 +140,13 @@ const strategyFieldLabels={
   quantity:['حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
-  stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001],
+  stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
 };
 const strategyFieldOrder={
   immediate:['sl_buffer','sl_price','reward','tp_price'],
   pullback:['wait','sl_buffer','sl_price','reward','tp_price'],
   immediate_25pip:['stop_pips','pip_size','reward','tp_price'],
+  range_breakout:['range_bars','reward'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
@@ -155,8 +157,8 @@ let editorLoad=0;
 
 function showStrategyFields(mode, values){
   const sections=[
-    ['تشخیص P-Gap',['min_gap','body','location']],
-    ['ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
+    ...(mode==='range_breakout'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
+    [mode==='range_breakout'?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
     ['حجم و هزینه‌های این استراتژی',['capital','quantity','spread','slippage','commission']],
   ];
   editorFields.replaceChildren(...sections.map(([title,names])=>{
@@ -173,7 +175,8 @@ function showStrategyFields(mode, values){
       input.name=name;
       input.type='number';
       input.min=min;
-      input.step=name==='wait'?'1':'any';
+      input.step=name==='wait'||name==='range_bars'?'1':'any';
+      if(name==='range_bars')input.max='120';
       if(name==='body'||name==='location')input.max='1';
       input.required=!optional;
       input.placeholder=optional?'خودکار':'';
@@ -269,6 +272,7 @@ function selectStrategyTab(tab){
   $(tab.getAttribute('aria-controls')).append(workspace);
   workspace.hidden=false;
   $('strategySettingsPanel').hidden=activeStrategy==='compare';
+  $('rangeBreakoutGuide').hidden=activeStrategy!=='range_breakout';
   $('compareChoices').hidden=activeStrategy!=='compare';
   loadStrategyEditor(activeStrategy);
   eventLimit=tradeLimit=100;

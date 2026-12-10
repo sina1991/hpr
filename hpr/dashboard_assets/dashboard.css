@@ -77,3 +77,8 @@
 .settings-upload input{max-width:210px}
 #backtestEmpty,#tradeReportState{padding-inline:12px}
 #equity{height:320px}
+.range-breakout-guide{border:1px solid #40516d;border-radius:8px;padding:8px 12px}
+.range-breakout-guide summary{cursor:pointer}
+.range-breakout-guide figure{margin:12px 0 0}
+.range-breakout-guide img{display:block;width:100%;max-width:680px;height:auto;margin-inline:auto;border-radius:6px}
+.range-breakout-guide figcaption{margin-block:8px;color:#a5b5cc}

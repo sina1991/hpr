@@ -5,12 +5,12 @@ from collections import defaultdict
 import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
-from .spike import SpikeConfig, SpikeDetector, combine_strategy_events
+from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from ..strategy_settings import FIXED_STOP_STRATEGY, STRATEGY_FIELDS, StrategySettings
-STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market"}
+from ..strategy_settings import FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings
+STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", RANGE_BREAKOUT_STRATEGY: "market"}
 
 def covered_samples(db, start, end):
     """Require a real observation in each 10s bucket of the source minute."""
@@ -79,6 +79,8 @@ class Replay:
             raise ValueError("invalid replay mode")
         if not enabled or set(enabled)-STRATEGIES.keys():
             raise ValueError("invalid strategies")
+        if RANGE_BREAKOUT_STRATEGY in enabled and mode=="samples":
+            raise ValueError("Range Breakout requires M1 or Hybrid to use the actual candle open")
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
                                    pip_size=pip_size, stop_pips=stop_pips,
@@ -91,7 +93,7 @@ class Replay:
         self.exit_overrides={"tp_price":tp_price,"sl_price":sl_price}
         self.mode=mode
         self.configs = {name: settings.execution_config() for name, settings in self.strategy_settings.items()}
-        self.detectors = {name: SpikeDetector(settings.detector_config())
+        self.detectors = {name: settings.signal_detector(name)
                           for name, settings in self.strategy_settings.items()}
         self.positions={m:None for m in dict.fromkeys(enabled)}
         self.orders={}
@@ -133,7 +135,11 @@ class Replay:
             return
         if mode == FIXED_STOP_STRATEGY:
             order["sl"], order["tp"] = self.fixed_bracket(self.strategy_settings[mode], d, entry)
-        if (self.strategy_settings[mode].has_manual_exit or mode == FIXED_STOP_STRATEGY) and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
+        if mode == RANGE_BREAKOUT_STRATEGY:
+            order["tp"] = entry + self.strategy_settings[mode].reward * (entry-order["sl"])
+        validate = self.strategy_settings[mode].has_manual_exit or mode in (
+            FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY)
+        if validate and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
@@ -163,7 +169,7 @@ class Replay:
         self.finish_order(mode,"cancelled")
         return self.state()
 
-    def observe(self, stamp, price, *, evidence="observed"):
+    def observe(self, stamp, price, *, evidence="observed", at_open=False):
         self.price=price
         for mode in self.positions:
             order=self.orders.get(mode)
@@ -171,6 +177,8 @@ class Replay:
                 d=order["direction"]
                 if order["expires_at"] is not None and stamp>order["expires_at"]:
                     self.finish_order(mode,"expired")
+                elif mode == RANGE_BREAKOUT_STRATEGY and not at_open:
+                    continue
                 elif mode != FIXED_STOP_STRATEGY and (price-order["sl"])*d<=0:
                     self.finish_order(mode,"invalidated")
                 elif order["type"]=="market" or (self.fill(mode,price,d)-order["requested_price"])*d<=0:
@@ -215,7 +223,7 @@ class Replay:
 
     @staticmethod
     def valid_bracket(direction,entry,sl,tp):
-        return sl>0 and tp>0 and (entry-sl)*direction>0 and (tp-entry)*direction>0
+        return sl>0 and math.isfinite(tp) and tp>0 and (entry-sl)*direction>0 and (tp-entry)*direction>0
 
     def fixed_bracket(self, settings, direction, entry):
         distance = settings.fixed_distance
@@ -238,6 +246,11 @@ class Replay:
             d = 1 if event.direction == "bull" else -1
             settings = self.strategy_settings[mode]
             kind=STRATEGIES[mode]
+            if mode == RANGE_BREAKOUT_STRATEGY:
+                sl = event.range_low if d == 1 else event.range_high
+                self.orders[mode] = self.new_order(
+                    mode, d, kind, bar.close, sl, None, event.confirmed_at, event.confirmed_at)
+                continue
             entry=(event.gap_high if d==1 else event.gap_low) if kind=="limit" else bar.close
             if mode == FIXED_STOP_STRATEGY:
                 sl, tp = self.fixed_bracket(self.strategy_settings[mode], d, entry)
@@ -287,7 +300,7 @@ class Replay:
             self.coverage["m1_minutes" if kind=="close" else "sample_minutes"]+=1
             self.close_bar(value)
         elif kind=="price":
-            self.observe(stamp,value)
+            self.observe(stamp,value,at_open=True)
             self.partial=dict(time=stamp,open=value,high=value,low=value,close=value)
         elif kind=="hybrid_price":
             self.observe(stamp,value,evidence="sample_10s")
