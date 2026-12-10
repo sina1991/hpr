@@ -72,7 +72,8 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showTrades').checked)for(const t of (snapshot.levels||[])){
       for(const [label,price,color] of [['ENTRY',t.entry_price??t.requested_price,'#60a5fa'],['SL',t.sl,'#fb7185'],['TP',t.tp,'#4ade80']]){
         if(price==null||price<low||price>high)continue;
-        const style=snapshot.lineStyles?.[label]||{};c.strokeStyle=style.color||color;c.lineWidth=style.width||1;c.setLineDash(style.dash==='solid'?[]:style.dash==='dot'?[1,3]:[4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.lineWidth=1;c.fillStyle=style.color||color;c.fillText((t.trade_ref??t.strategy)+' '+label+' '+fmt(price),8,y(price)-8);
+        const lineColor=$('color'+label)?.value||color,dash=$('dash'+label)?.value;
+        c.strokeStyle=lineColor;c.lineWidth=Math.max(1,Math.min(5,Number($('width'+label)?.value)||1));c.setLineDash(dash==='solid'?[]:dash==='dot'?[1,3]:[4,4]);c.beginPath();c.moveTo(0,y(price));c.lineTo(pw,y(price));c.stroke();c.setLineDash([]);c.lineWidth=1;c.fillStyle=lineColor;c.fillText((t.trade_ref??t.strategy)+' '+label+' '+fmt(price),8,y(price)-8);
       }
     }
     const last=snapshot.candles.at(-1);
@@ -224,7 +225,8 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   $('zoomIn').onclick=()=>zoom(.75);$('zoomOut').onclick=()=>zoom(1.33);
   function pan(n){back=Math.max(0,Math.min((geometry?.maxBack??0),back+n));draw()}
   $('panLeft').onclick=()=>pan(Math.max(1,Math.floor(viewCount/4)));$('panRight').onclick=()=>pan(-Math.max(1,Math.floor(viewCount/4)));
-  for(const id of ['showPriceLine','priceLineColor','priceLineDash','priceLineWidth']){
+  for(const id of ['showPriceLine','priceLineColor','priceLineDash','priceLineWidth',
+    ...['ENTRY','SL','TP'].flatMap(label=>['color'+label,'dash'+label,'width'+label])]){
     document.getElementById(id)?.addEventListener('input',draw);
   }
   $('chartLive').onclick=()=>{back=0;viewCount=Number($('liveLimit').value);selected=null;draw();onLive()};

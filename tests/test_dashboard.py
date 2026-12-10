@@ -126,3 +126,16 @@ def test_live_chart_uses_collector_while_research_uses_snapshot(tmp_path, monkey
     assert client.get('/watch/market').json()['candles'][-1]['time'] == 60
     assert client.get('/research/status').json()['last'] == 0
     assert client.post('/research/replay?start=0&end=60').status_code == 200
+
+
+def test_settings_form_keeps_strategy_inputs_and_chart_controls(tmp_path):
+    html = TestClient(create_app(tmp_path / 'unused.sqlite3')).get('/').text
+    for control in ('execImmediate', 'execPullback', 'execImmediate25'):
+        assert html.count(f'id="{control}"') == 1
+    for name in ('wait', 'pip_size', 'sl_buffer', 'tp_price', 'sl_price', 'reward',
+                 'quantity', 'capital', 'spread', 'slippage', 'commission'):
+        assert html.count(f'name="{name}"') == 1
+    for color in ('colorENTRY', 'colorSL', 'colorTP', 'priceLineColor'):
+        assert html.count(f'data-line-style="{color}"') == 1
+    for input_id in ('start', 'end'):
+        assert f'form="form" id="{input_id}"' in html

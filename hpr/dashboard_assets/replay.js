@@ -4,6 +4,18 @@
  let showing=false, applied="";
  const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["mode",$('replayMode').value]]).toString();
  $('form').addEventListener("invalid",e=>{for(let el=e.target;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true},true);
+ const lineTypes={dash:'dashed',solid:'solid',dot:'dotted'};
+ for(const group of document.querySelectorAll('[data-line-style]')){
+   const color=$(group.dataset.lineStyle),dash=group.querySelector('select');
+   const width=group.querySelector('input[type="number"]'),preview=group.querySelector('.line-preview');
+   const update=()=>{
+     preview.style.setProperty('--line-color',color.value);
+     preview.style.setProperty('--line-type',lineTypes[dash.value]);
+     preview.style.setProperty('--line-width',Math.max(1,Math.min(5,Number(width.value)||1))+'px');
+   };
+   group.addEventListener('input',update);
+   update();
+ }
  function frame(snapshot,reset=false,focus=null){
    showing=true;
    window.dispatchEvent(new CustomEvent("hpr-replay-frame",{detail:{snapshot,reset,focus}}));
@@ -13,8 +25,7 @@
  const parse=id=>Math.floor(Date.parse($(id).value+'Z')/1000);
  function pause(){running=false;clearTimeout(timer);timer=null;$('replayPlay').textContent='▶ پخش'}
  const visible=m=>$("display"+strategyControls[m]).checked;
- const styles=()=>Object.fromEntries(["ENTRY","SL","TP"].map(k=>[k,{color:$("color"+k).value,dash:$("dash"+k).value,width:Math.max(1,Math.min(5,Number($("width"+k).value)||1))}]));
- for(const id of [...Object.values(strategyControls).map(name=>"display"+name),...["ENTRY","SL","TP"].flatMap(k=>["color"+k,"dash"+k,"width"+k])])$(id).addEventListener("input",draw);
+ for(const name of Object.values(strategyControls))$("display"+name).addEventListener("input",draw);
  const tabs=[...document.querySelectorAll('[data-trade-tab]')];
  for(const tab of tabs)tab.onclick=()=>{
    for(const item of tabs){
@@ -41,7 +52,7 @@
    $('replayQuote').textContent=stamp(state.clock)+' UTC | '+fmt(state.price)+' USD';
    const candles=[...state.candles.map(b=>({...b,is_open:false})),...(state.partial?[{...state.partial,is_open:true}]:[])];
    const results=Object.keys(strategyControls).filter(visible).map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
-   if(showing)frame({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])].filter(t=>visible(t.strategy)),lineStyles:styles()});
+   if(showing)frame({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])].filter(t=>visible(t.strategy))});
    const count=state.open_trades.length+state.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';
    $('replayExport').disabled=false;
@@ -64,7 +75,7 @@
  async function inspectTrade(t){
    if(busy||!session)return;pause();busy=true;
    try{const detail=await request('research/replay/'+session+'/trade/'+t.id,'GET');
-     focused=t;$('showTrades').checked=true;frame({candles:detail.candles,events:detail.events,results:[{strategy:t.strategy,trades:[t]}],levels:[t],lineStyles:styles()},true,t.entry_time);
+     focused=t;$('showTrades').checked=true;frame({candles:detail.candles,events:detail.events,results:[{strategy:t.strategy,trades:[t]}],levels:[t]},true,t.entry_time);
      $('livePrice').scrollIntoView({block:'center'});$('replayStatus').textContent='نمای معامله بسته‌شده؛ برای ادامه Replay دکمه Play را بزنید';
    }catch(e){$('replayStatus').textContent=e.message}finally{busy=false}
  }

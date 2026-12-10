@@ -32,3 +32,26 @@
 .fixed-chart canvas.measuring{touch-action:none}.chart-measure{color:#e2e8f0;font-variant-numeric:tabular-nums}
 
 .fixed-chart canvas.price-axis{cursor:ns-resize}.chart-tools #chartAutoScale[aria-pressed=true]{border-color:#60a5fa}
+
+/* Replay inputs and chart appearance share the same form layout. */
+.settings-panel{border:1px solid #40516d;border-radius:8px;margin:8px 0}
+.settings-panel>summary{padding:10px 12px;cursor:pointer;font-weight:600}
+.settings-panel>.replay-fields,.settings-panel>#sampleStatus{margin:0 12px 10px}
+.settings-panel>#sampleStatus{display:block;color:#a5b5cc}
+.settings-form{padding:0 12px 12px;display:grid;gap:12px}
+.settings-form fieldset{margin:0;padding:10px 12px 12px;min-inline-size:0;border:1px solid #40516d;border-radius:8px}
+.settings-form legend{padding:0 5px;color:#c9dcf9;font-weight:600}
+.settings-form .research-help{margin:0}
+.settings-grid,.strategy-grid,.line-settings{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.strategy-card,.line-setting{background:#152238}
+.strategy-card{display:grid;align-content:start;gap:8px;border:1px solid #40516d;border-radius:8px;padding:10px}
+.settings-grid label,.line-setting label,.strategy-card label:has(input[type=number]){display:grid;gap:4px}
+.settings-toggles{display:flex;flex-wrap:wrap;gap:8px 18px}
+.settings-toggles label,.strategy-card label:has(input[type=checkbox]){display:flex;align-items:center;gap:6px}
+.settings-form input[type=checkbox]{width:auto;margin:0}
+.settings-form input[type=number],.settings-form select{min-width:0;width:100%;box-sizing:border-box}
+.settings-form input[type=number]{direction:ltr}
+.line-setting{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.line-setting label:last-child{grid-column:1/-1}
+.line-setting input[type=color]{height:32px;width:42px;padding:2px;box-sizing:border-box}
+.line-preview{grid-column:1/-1;align-self:center;display:block;margin:4px 0;border-top:var(--line-width,1px) var(--line-type,dashed) var(--line-color,#60a5fa)}
