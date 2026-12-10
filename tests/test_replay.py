@@ -81,8 +81,8 @@ def test_order_lifecycle_and_manual_close(tmp_path):
     fixture(path)
     r=Replay(path,0,300)
     for _ in range(4): state=r.step()
-    assert state['open_trades'][0]['sl']==98.99
-    assert state['open_trades'][0]['tp']==135.02
+    assert state['open_trades'][0]['sl']==98.9999
+    assert state['open_trades'][0]['tp']==135.0002
     assert state['pending_orders'][0]['type']=='limit'
     assert state['pending_orders'][0]['requested_price']==108
     state=r.manual_close('immediate')
@@ -211,7 +211,7 @@ def test_direct_tp_and_sl_are_independent_in_replay_and_backtest(tmp_path):
         db.execute('UPDATE candles SET high=122 WHERE time=240')
     client=TestClient(create_app(path))
     for query,sl,tp in [
-        ("tp_price=112",98.99,112),
+        ("tp_price=112",98.9999,112),
         ("sl_price=106",106,121),
         ("tp_price=112&sl_price=106",106,112),
     ]:

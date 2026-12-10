@@ -81,7 +81,7 @@ def scan(bars, config=SpikeConfig()):
             events.append(asdict(event))
     if not count:
         raise ValueError("no closed candles in selected range")
-    return dict(symbol="XAUUSD",interval="1m",config=asdict(config),
+    return dict(symbol="EURUSD",interval="1m",config=asdict(config),
                 candles=count,discontinuities=detector.discontinuities,
                 gaps=len(events),qualified_spikes=sum(e["qualified"] for e in events),
                 events=events)

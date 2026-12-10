@@ -1,4 +1,4 @@
-"""One-time read-only migration from a legacy Biquote XAUUSD SQLite snapshot."""
+"""One-time read-only migration from a legacy Biquote EURUSD SQLite snapshot."""
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path

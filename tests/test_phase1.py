@@ -75,7 +75,7 @@ def test_api_reads_sqlite_only(store, settings):
     api = TestClient(create_app(settings=settings))
     assert api.get('/health').json()['market']['state'] == 'unknown'
     p = api.get('/api/v1/price').json()
-    assert p == {'symbol':'XAUUSD','interval':'1m','price':2601.0,
+    assert p == {'symbol':'EURUSD','interval':'1m','price':2601.0,
                  'time':1794000060,'source':'Biquote','is_open':True}
     candles = api.get('/api/v1/candles?limit=10&include_open=false').json()
     assert candles['returned'] == 1 and candles['count'] == 2
@@ -94,7 +94,7 @@ def test_biquote_request_cap_and_shape():
         requested.append(req)
         return httpx.Response(200, json={'bars':[bar(0)]})
     with httpx.Client(transport=httpx.MockTransport(handler)) as mock:
-        client = BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock)
+        client = BiquoteClient('https://biquote.io/api/EURUSD/ohlc', client=mock)
         assert len(client.fetch(300)) == 1
         assert requested[0].url.params['limit'] == '300'
         assert requested[0].url.params['interval'] == '1m'
@@ -115,7 +115,7 @@ def test_mock_collector_backfill_and_no_invented_gaps(store, settings):
             batch = [bar(i) for i in range(0, 700) if 1794000000 + i * 60 <= end][-300:]
         return httpx.Response(200, json={'bars':batch})
     with httpx.Client(transport=httpx.MockTransport(handler)) as mock:
-        collector = Collector(store, BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock), settings)
+        collector = Collector(store, BiquoteClient('https://biquote.io/api/EURUSD/ohlc', client=mock), settings)
         collector.ingest_latest()
         assert store.count() == 300
         assert collector.backfill(max_pages=3) == 2
@@ -164,7 +164,7 @@ def test_biquote_extra_open_candle(store, limit):
     batch = [bar(i) for i in range(limit)] + [bar(limit, opened=True)]
     with httpx.Client(transport=httpx.MockTransport(
             lambda req: httpx.Response(200, json={'bars': batch}))) as mock:
-        client = BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock)
+        client = BiquoteClient('https://biquote.io/api/EURUSD/ohlc', client=mock)
         assert len(client.fetch(limit)) == limit + 1
         assert store.save_bars(client.fetch(limit)) == limit + 1
         assert store.count() == limit + 1
@@ -180,7 +180,7 @@ def test_reject_unexpected_extra_candles(batch):
     with httpx.Client(transport=httpx.MockTransport(
             lambda req: httpx.Response(200, json={'bars': batch}))) as mock:
         with pytest.raises(ValueError):
-            BiquoteClient('https://biquote.io/api/XAUUSD/ohlc', client=mock).fetch(3)
+            BiquoteClient('https://biquote.io/api/EURUSD/ohlc', client=mock).fetch(3)
 
 
 def test_storage_rejects_301_closed(store):

@@ -1,0 +1,25 @@
+[Unit]
+Description=HPR EUR/USD %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=hpr-eurousd
+Group=hpr-eurousd
+WorkingDirectory=/opt/hpr-eurousd
+StateDirectory=hpr-eurousd
+StateDirectoryMode=0700
+Environment=HPR_DB_PATH=/var/lib/hpr-eurousd/eurusd.sqlite3
+Environment=HPR_REPLAY_LEDGER_DIR=/var/lib/hpr-eurousd
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/hpr-eurousd/.venv/bin/python -m hpr %i
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

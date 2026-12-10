@@ -8,7 +8,7 @@ from .storage import Store, SOURCE, SYMBOL, INTERVAL
 def create_app(db_path=None, settings=None):
     cfg = settings or Settings.from_env()
     store = Store(db_path or cfg.db_path, read_only=True)
-    app = FastAPI(title='HPR XAUUSD Data API', version='1.0.0')
+    app = FastAPI(title='HPR EURUSD Data API', version='1.0.0')
 
     @app.get('/health')
     def health():
@@ -16,7 +16,7 @@ def create_app(db_path=None, settings=None):
             state = store.status()
         except sqlite3.Error:
             raise HTTPException(503, 'Database unavailable') from None
-        return {'status': 'ok', 'service': 'hpr-gold-data',
+        return {'status': 'ok', 'service': 'hpr-eurousd-data',
                 'market': market_status(time.time(), cfg.schedule_tz,
                                         cfg.market_open, cfg.market_close),
                 'collector_error': state.get('error') or None,

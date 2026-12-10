@@ -14,7 +14,7 @@
     if(busy||replaying)return;busy=true;
     try{
       const q=new URLSearchParams({limit:1000,min_gap:document.querySelector('[name=min_gap]').value,body:document.querySelector('[name=body]').value,location:document.querySelector('[name=location]').value});
-      const response=await fetch('/research/chart?'+q,{cache:'no-store'});
+      const response=await fetch('research/chart?'+q,{cache:'no-store'});
       if(!response.ok)throw Error('دریافت نمودار ناموفق بود');
       snapshot=await response.json();
       if(replaying)return;

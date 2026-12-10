@@ -22,13 +22,13 @@
       ctx.fillRect(x-gap*.3,y(Math.max(bar.open,bar.close)),gap*.6,Math.max(1,Math.abs(y(bar.open)-y(bar.close))));
     });
     const last=bars.at(-1);
-    status.textContent=last.close.toFixed(2)+' USD · '+utc(last.time);
+    status.textContent=last.close.toFixed(6)+' USD · '+utc(last.time);
   }
   async function refresh() {
     if (busy) return;
     busy=true;
     try {
-      const response=await fetch(table?'/research/activity':'/watch/market',{cache:'no-store'});
+      const response=await fetch(table?'research/activity':'watch/market',{cache:'no-store'});
       if (!response.ok) throw Error('دریافت اطلاعات ناموفق بود');
       const data=await response.json();
       if (chart) return renderBars(data.candles);

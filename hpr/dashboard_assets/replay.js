@@ -1,5 +1,5 @@
 (() => {
- const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(2);
+ const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(6);
  let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null;
  let showing=false, applied="";
  const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["mode",$('replayMode').value]]).toString();
@@ -63,25 +63,25 @@
  async function request(url,method){const r=await fetch(url,{method});const j=await r.json();if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'درخواست نامعتبر');return j}
  async function inspectTrade(t){
    if(busy||!session)return;pause();busy=true;
-   try{const detail=await request('/research/replay/'+session+'/trade/'+t.id,'GET');
+   try{const detail=await request('research/replay/'+session+'/trade/'+t.id,'GET');
      focused=t;$('showTrades').checked=true;frame({candles:detail.candles,events:detail.events,results:[{strategy:t.strategy,trades:[t]}],levels:[t],lineStyles:styles()},true,t.entry_time);
      $('livePrice').scrollIntoView({block:'center'});$('replayStatus').textContent='نمای معامله بسته‌شده؛ برای ادامه Replay دکمه Play را بزنید';
    }catch(e){$('replayStatus').textContent=e.message}finally{busy=false}
  }
- async function manual(action,strategy){if(busy||!session)return;pause();busy=true;try{state=await request('/research/replay/'+session+'/action?'+new URLSearchParams({action,strategy}),'POST');draw()}catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
+ async function manual(action,strategy){if(busy||!session)return;pause();busy=true;try{state=await request('research/replay/'+session+'/action?'+new URLSearchParams({action,strategy}),'POST');draw()}catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
  async function init(play=false){if(busy||!$('form').reportValidity())return;pause();busy=true;try{
 
    let q=researchParams();q.set("strategies",selectedStrategies());const start=parse('start'),end=parse('end');
    if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('مبدأ و پایان را انتخاب کنید');
    q.set('start',start);q.set('end',end+60);q.set('mode',$('replayMode').value);
-   if(session)await request('/research/replay/'+session,'DELETE');
+   if(session)await request('research/replay/'+session,'DELETE');
    session=null;state=null;focused=null;
    const submitted=settings();
-   state=await request('/research/replay?'+q,'POST');session=state.session;applied=submitted;showing=true;draw();$('replayStatus').textContent='آماده';
+   state=await request('research/replay?'+q,'POST');session=state.session;applied=submitted;showing=true;draw();$('replayStatus').textContent='آماده';
    if(play)playSession();
  }catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
  function schedule(){if(!running||!state||state.finished)return;timer=setTimeout(step,Math.max(30,state.next_delay*1000/Number($('replaySpeed').value)))}
- async function step(){if(busy||!session||state?.finished)return;busy=true;try{state=await request('/research/replay/'+session+'/step','POST');draw()}catch(e){pause();$('replayStatus').textContent=e.message}finally{busy=false;if(running)schedule()}}
+ async function step(){if(busy||!session||state?.finished)return;busy=true;try{state=await request('research/replay/'+session+'/step','POST');draw()}catch(e){pause();$('replayStatus').textContent=e.message}finally{busy=false;if(running)schedule()}}
  function playSession(){focused=null;showing=true;draw();running=true;$('replayPlay').textContent='Ⅱ مکث';$('replayStatus').textContent='در حال بازپخش';schedule()}
  $('replayInit').onclick=()=>init();
  $('replayPlay').onclick=()=>{if(busy)return;if(running){pause();$('replayStatus').textContent='مکث';return}if(!session||state.finished||settings()!==applied){init(true);return}playSession()};
@@ -92,5 +92,5 @@
  window.addEventListener('hpr-candle-selected',e=>{if(picking){$('start').value=field(e.detail);picking=false;$('replayStatus').textContent='مبدأ انتخاب شد؛ بازه را آماده‌سازی کنید'}});
  $('replayExport').onclick=()=>{if(!state)return;let u=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hpr-replay.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
- fetch('/research/samples').then(r=>r.json()).then(s=>{$('sampleStatus').textContent='مشاهدات ثبت‌شده: '+s.count+(s.first!=null?' | از '+stamp(s.first)+' UTC':'')}).catch(()=>{});
+ fetch('research/samples').then(r=>r.json()).then(s=>{$('sampleStatus').textContent='مشاهدات ثبت‌شده: '+s.count+(s.first!=null?' | از '+stamp(s.first)+' UTC':'')}).catch(()=>{});
 })();

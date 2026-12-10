@@ -52,11 +52,11 @@ def test_entry_modes():
     assert immediate["trades"][0]["entry_time"]==180
     assert pullback["trades"][0]["entry_time"]==240
     assert pullback["trades"][0]["type"]=="limit"
-    assert pullback["trades"][0]["sl"]==98.99
+    assert pullback["trades"][0]["sl"]==98.9999
 
 def test_bear_stop():
     from hpr.backtest.replay import run_spike
     from hpr.backtest.engine import Config
     r=run_spike(bear(),Config(),SpikeConfig(),"pullback",liquidate=False)
-    assert r["pending_orders"][0]["sl"]==121.01
+    assert r["pending_orders"][0]["sl"]==121.0001
     assert r["pending_orders"][0]["type"]=="limit"

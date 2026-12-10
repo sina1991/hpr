@@ -10,11 +10,11 @@ from .import_history import import_history
 from .backtest.cli import register, execute, register_spike, execute_spike, paper_replay
 
 def main():
-    parser = argparse.ArgumentParser(description='HPR gold data and historical research')
+    parser = argparse.ArgumentParser(description='HPR EURUSD data and historical research')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('api')
     web = sub.add_parser('dashboard')
-    web.add_argument('--port',type=int,default=8765)
+    web.add_argument('--port',type=int,default=8768)
     collect = sub.add_parser('collect')
     collect.add_argument('--once', action='store_true')
     migration = sub.add_parser('import-history', help='import a legacy SQLite snapshot once')

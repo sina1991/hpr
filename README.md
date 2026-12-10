@@ -1,28 +1,46 @@
-# HPR Phase 1 — independent XAUUSD 1-minute data service
+# HPR EUR/USD
 
-Scope: **collector, durable SQLite, read-only internal API only**. No dashboard, indicators or trading logic.
+HPR v1.0.1 adapted for EURUSD. The chart, backtest and Replay use the EURUSD
+one-minute feed from Biquote. The Collector stores fresh intraminute
+observations with the polling interval set to 10 seconds by default.
+
+## Install alongside HPR and HPR-Test
+
+On the target Ubuntu server, run as root.
+
+```bash
+git clone --branch hpr-eurousd https://github.com/sina1991/hpr.git /opt/hpr-eurousd
+bash /opt/hpr-eurousd/scripts/install-eurousd.sh
+curl -fsS http://127.0.0.1:18081/api/v1/price
+```
+
+The market database and Replay ledger live under `/var/lib/hpr-eurousd`.
+The dashboard listens on loopback port 8768. Register it with the existing
+shared login by running `bash install.sh x.30na.top --hpr-eurousd` from
+the [login project branch](https://github.com/sina1991/login/tree/feat/hpr-eurousd-project).
+The project card opens `/hpr-eurousd/`.
 
 ## Install on Linux (Python 3.11+)
 
 ```bash
-git clone --branch feat/phase1-gold-data https://github.com/sina1991/hpr.git
+git clone --branch hpr-eurousd https://github.com/sina1991/hpr.git
 cd hpr
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
-By default, the SQLite file is stored outside the repository at `$HOME/.local/share/hpr/xauusd.sqlite3`, or under `$XDG_DATA_HOME/hpr` if set. Override via `HPR_DB_PATH`; set the directory ownership for your service account. No real database, tokens, or secrets are committed. Set `HPR_BIQUOTE_TOKEN` to an environment secret if Biquote requires a Bearer token. Other options are documented in `.env.example`.
+By default, the SQLite file is stored outside the repository at `$HOME/.local/share/hpr-eurousd/eurusd.sqlite3`, or under `$XDG_DATA_HOME/hpr-eurousd` if set. Override via `HPR_DB_PATH`; set the directory ownership for your service account. No real database, tokens, or secrets are committed. Set `HPR_BIQUOTE_TOKEN` to an environment secret if Biquote requires a Bearer token. Other options are documented in `.env.example`.
 
 ## Optional: seed historical data from the previous VPS database
 
-Use only a verified XAUUSD 1-minute Biquote source. Stop the new HPR Collector
+Use only a verified EURUSD 1-minute Biquote source. Stop the new HPR Collector
 until the one-time import completes. Leave the existing producer untouched.
 A SQLite online backup produces a consistent snapshot even if its writer is active;
 do not simply copy a live WAL-mode database.
 
 ```bash
-export LEGACY_DB=/absolute/path/to/old/xauusd.db
+export LEGACY_DB=/absolute/path/to/old/eurusd.db
 export SNAPSHOT="$HOME/hpr-history-snapshot.sqlite3"
 python3 - <<'PYBACKUP'
 import os, sqlite3
@@ -43,7 +61,7 @@ the snapshot or a real database to Git.
 
 ```bash
 # Run from the new HPR checkout after activating its virtual environment.
-export HPR_DB_PATH="$HOME/.local/share/hpr/xauusd.sqlite3"
+export HPR_DB_PATH="$HOME/.local/share/hpr-eurousd/eurusd.sqlite3"
 python -m hpr import-history --source "$SNAPSHOT" --dry-run
 python -m hpr import-history --source "$SNAPSHOT"
 ```
@@ -74,19 +92,19 @@ python -m hpr collect
 # Local read-only API (second shell)
 python -m hpr api
 
-curl -s http://127.0.0.1:8000/health
-curl -s http://127.0.0.1:8000/api/v1/price
-curl -s 'http://127.0.0.1:8000/api/v1/candles?limit=500&include_open=false'
-curl -s 'http://127.0.0.1:8000/api/v1/candles?start_time=1794000000&end_time=1794010000&limit=1000'
+curl -s http://127.0.0.1:18081/health
+curl -s http://127.0.0.1:18081/api/v1/price
+curl -s 'http://127.0.0.1:18081/api/v1/candles?limit=500&include_open=false'
+curl -s 'http://127.0.0.1:18081/api/v1/candles?start_time=1794000000&end_time=1794010000&limit=1000'
 ```
 
-The HTTP service defaults to `127.0.0.1:8000`, not a public interface. The API opens SQLite in read-only mode, never creates a database, and never contacts Biquote. Start the collector or import history first. `/api/v1/price` returns the **latest observed** close, timestamp, Biquote source and whether the candle is still open; it returns HTTP 404 if empty. `/api/v1/candles` selects the most recent matching candles, returns them oldest-to-newest, and supports `limit` (1..10000), `start_time`, `end_time`, `include_open`. The API history cap is unrelated to the 300-per-request upstream cap.
+The HTTP service defaults to `127.0.0.1:18081`, not a public interface. The API opens SQLite in read-only mode, never creates a database, and never contacts Biquote. Start the collector or import history first. `/api/v1/price` returns the **latest observed** close, timestamp, Biquote source and whether the candle is still open; it returns HTTP 404 if empty. `/api/v1/candles` selects the most recent matching candles, returns them oldest-to-newest, and supports `limit` (1..10000), `start_time`, `end_time`, `include_open`. The API history cap is unrelated to the 300-per-request upstream cap.
 
-Each collector fetch sends `interval=1m` and a request `limit<=300` to `https://biquote.io/api/XAUUSD/ohlc`. Biquote can return one additional open candle beyond the requested limit; the client accepts that only if the extra-sized response contains exactly one open candle. Outgoing requests remain capped at 300. New batches overlap stored history without duplicates. Backfill requests older UTC data using the upstream `to` parameter, stops if no older closed bars are returned, and stores its progress in SQLite. `HPR_BACKFILL_PAGES` (default 20) controls one-shot backfill work; periodic runs advance by one page per poll. SQLite can hold any number of rows subject to disk capacity. Empty gaps are never filled with fabricated candles. Open bars may update and close, closed bars cannot reopen. Closed bars may be corrected by later closed upstream values. The collector uses a Linux advisory lock to prevent duplicate workers.
+Each collector fetch sends `interval=1m` and a request `limit<=300` to `https://biquote.io/api/EURUSD/ohlc`. Biquote can return one additional open candle beyond the requested limit; the client accepts that only if the extra-sized response contains exactly one open candle. Outgoing requests remain capped at 300. New batches overlap stored history without duplicates. Backfill requests older UTC data using the upstream `to` parameter, stops if no older closed bars are returned, and stores its progress in SQLite. `HPR_BACKFILL_PAGES` (default 20) controls one-shot backfill work; periodic runs advance by one page per poll. SQLite can hold any number of rows subject to disk capacity. Empty gaps are never filled with fabricated candles. Open bars may update and close, closed bars cannot reopen. Closed bars may be corrected by later closed upstream values. The collector uses a Linux advisory lock to prevent duplicate workers.
 
 ## Market hours
 
-The [Biquote API reference](https://api.biquote.io/docs/) distinguishes market closure from API errors but does not establish the exact XAUUSD session timetable. The exact Biquote XAUUSD opening/closing times, holiday calendar and account-specific retention policy were **not independently verified**. Therefore the default market state in `/health` is `unknown`, not a made-up schedule. Unknown state permits ordinary polling. Once the source's actual trading schedule is confirmed, explicitly set `HPR_MARKET_TIMEZONE` (IANA zone), `HPR_MARKET_OPEN=HH:MM` (Sunday reopening), and `HPR_MARKET_CLOSE=HH:MM` (Friday close), e.g. through environment variables. The service treats Saturday and the closed parts of Friday/Sunday as normal weekly closure; no API error is inferred from missing candles. The configured window automatically accounts for DST but reports `schedule_verified=false`, as external holidays are not confirmed.
+The [Biquote API reference](https://api.biquote.io/docs/) distinguishes market closure from API errors but does not establish the exact EURUSD session timetable. The exact Biquote EURUSD opening/closing times, holiday calendar and account-specific retention policy were **not independently verified**. Therefore the default market state in `/health` is `unknown`, not a made-up schedule. Unknown state permits ordinary polling. Once the source's actual trading schedule is confirmed, explicitly set `HPR_MARKET_TIMEZONE` (IANA zone), `HPR_MARKET_OPEN=HH:MM` (Sunday reopening), and `HPR_MARKET_CLOSE=HH:MM` (Friday close), e.g. through environment variables. The service treats Saturday and the closed parts of Friday/Sunday as normal weekly closure; no API error is inferred from missing candles. The configured window automatically accounts for DST but reports `schedule_verified=false`, as external holidays are not confirmed.
 
 ## Tests
 

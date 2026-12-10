@@ -40,7 +40,7 @@ def candle_feed(bar, points=()):
 
 class Replay:
     def __init__(self, path, start, end, config=Config(), detector=SpikeConfig(),
-                 mode="m1", wait=10, reward=2, enabled=("immediate","pullback"), sl_buffer=.01,
+                 mode="m1", wait=10, reward=2, enabled=("immediate","pullback"), sl_buffer=.0001,
                  *, tp_price=None, sl_price=None):
         if start < 0 or end < start or end-start > 7*86400:
             raise ValueError("replay range must be at most seven days")
@@ -291,7 +291,7 @@ class Replay:
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
 
 
-def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None):
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.0001, liquidate=True, *, samples=None, tp_price=None, sl_price=None):
     """Batch and replay share observed-price order execution."""
     import hashlib, struct
     if not bars: raise ValueError("no closed candles in selected range")

@@ -82,7 +82,7 @@ move('pointermove', 420, 150);
 move('pointerup', 420, 150);
 const readout = control('chartMeasure');
 assert.equal(readout.hidden, false);
-assert.equal(readout.textContent, '6 bars | Δ -0.380 USD | -3.8 pips');
+assert.equal(readout.textContent, '6 bars | Δ -0.380000 USD | -3.8 pips');
 assert(labels.includes(readout.textContent));
 assert(labels.some(label => label.endsWith(' UTC')));
 

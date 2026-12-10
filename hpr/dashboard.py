@@ -131,7 +131,7 @@ def create_app(path=None):
     def start_replay(request:Request,start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
-                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
+                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.0001,
                      tp_price:float|None=None, sl_price:float|None=None):
         try:
             with guard:
@@ -229,7 +229,7 @@ def create_app(path=None):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.0001, mode:str="hybrid",
                  tp_price:float|None=None, sl_price:float|None=None):
         key=uuid.uuid4().hex
         with guard:

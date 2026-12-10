@@ -3,7 +3,7 @@ from .reader import read_bars
 from .strategies import MovingAverage, Breakout
 
 def register(sub, live=False):
-    p = sub.add_parser("paper-replay" if live else "backtest", help="simulate strategies on closed XAUUSD history")
+    p = sub.add_parser("paper-replay" if live else "backtest", help="simulate strategies on closed EURUSD history")
     p.add_argument("--strategy", choices=["sma","breakout","spike-immediate","spike-pullback"], action="append", required=True)
     p.add_argument("--start",type=int)
     p.add_argument("--end",type=int)
@@ -11,7 +11,7 @@ def register(sub, live=False):
     p.add_argument("--slow",type=int,default=30)
     p.add_argument("--lookback",type=int,default=20)
     p.add_argument("--pullback-bars",type=int,default=10)
-    p.add_argument("--sl-buffer",type=float,default=.01)
+    p.add_argument("--sl-buffer",type=float,default=.0001)
     p.add_argument("--reward-risk",type=float,default=2)
     p.add_argument("--min-gap",type=float,default=0)
     p.add_argument("--min-body-ratio",type=float,default=0.6)
@@ -41,7 +41,7 @@ def execute(args,path, *, liquidate=True):
             parameters = dict(fast=args.fast,slow=args.slow) if name=="sma" else dict(lookback=args.lookback)
             strategy = (MovingAverage if name=="sma" else Breakout)(**parameters)
         results.append(dict(strategy=name,parameters=parameters,**run(bars,strategy,config,liquidate=liquidate)))
-    return dict(symbol="XAUUSD",interval="1m",results=results)
+    return dict(symbol="EURUSD",interval="1m",results=results)
 
 def register_spike(sub):
     p = sub.add_parser("scan-spike", help="detect three-bar P-Gaps without trades")
