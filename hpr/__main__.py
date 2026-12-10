@@ -7,21 +7,44 @@ from .config import Settings
 from .storage import Store
 from .collector import BiquoteClient, Collector
 from .import_history import import_history
+from .backtest.cli import register, execute, register_spike, execute_spike, paper_replay
 
 def main():
-    parser = argparse.ArgumentParser(description='HPR phase-1 gold data')
+    parser = argparse.ArgumentParser(description='HPR gold data and historical research')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('api')
+    web = sub.add_parser('dashboard')
+    web.add_argument('--port',type=int,default=8765)
+    web.add_argument('--root-path', default='')
     collect = sub.add_parser('collect')
     collect.add_argument('--once', action='store_true')
     migration = sub.add_parser('import-history', help='import a legacy SQLite snapshot once')
     migration.add_argument('--source', required=True)
     migration.add_argument('--assume-closed', action='store_true')
     migration.add_argument('--dry-run', action='store_true')
+    register(sub)
+    register(sub, live=True)
+    register_spike(sub)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     cfg = Settings.from_env()
-    if args.command == 'import-history':
+    if args.command == 'dashboard':
+        from .dashboard import create_app
+        uvicorn.run(create_app(cfg.db_path, root_path=args.root_path),host='127.0.0.1',port=args.port)
+    elif args.command == 'paper-replay':
+        try:
+            paper_replay(args, cfg.db_path)
+        except KeyboardInterrupt:
+            return
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            parser.exit(1, f'Paper replay failed: {exc}\n')
+    elif args.command in ('backtest', 'scan-spike'):
+        try:
+            action = execute if args.command == "backtest" else execute_spike
+            print(json.dumps(action(args, cfg.db_path), allow_nan=False))
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            parser.exit(1, f'Backtest failed: {exc}\n')
+    elif args.command == 'import-history':
         try:
             report = import_history(args.source, cfg.db_path,
                                     assume_closed=args.assume_closed, dry_run=args.dry_run)
