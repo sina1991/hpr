@@ -85,16 +85,26 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showGaps').checked)for(const e of snapshot.events){
       if(!e.qualified&&!$('showAllGaps').checked)continue;
       const i=index.get(Math.floor(e.third_time/(tf*60))*tf*60);if(i===undefined)continue;
-      if(e.kind==='range_breakout'){
+      if(e.kind==='range_breakout'||e.kind==='breakout_retest'){
         const rangeStart=Math.floor(e.range_start/(tf*60))*tf*60;
         const first=bars.findIndex(bar=>bar.time>=rangeStart);
         if(first<0)continue;
         c.fillStyle='#f6c76826';
-        const left=x(first)-step/2, width=(i-first)*step;
+        const breakoutTime=Math.floor((e.breakout_time??e.third_time)/(tf*60))*tf*60;
+        const breakoutIndex=index.get(breakoutTime);
+        const left=x(first)-step/2, width=((breakoutIndex??first)-first)*step;
         const top=y(e.range_high), height=Math.max(2,y(e.range_low)-top);
         if(width>0)c.fillRect(left,top,width,height);
-        c.strokeStyle='#f6c768';
-        c.beginPath();c.arc(x(i),y(e.direction==='bull'?e.range_high:e.range_low),4,0,Math.PI*2);c.stroke();
+        const level=y(e.direction==='bull'?e.range_high:e.range_low);
+        c.strokeStyle=e.kind==='breakout_retest'?'#2dd4bf':'#f6c768';
+        if(e.kind==='breakout_retest'){
+          c.beginPath();c.moveTo(breakoutIndex===undefined?0:x(breakoutIndex),level);
+          c.lineTo(x(i),level);c.stroke();
+          if(breakoutIndex!==undefined){
+            c.beginPath();c.arc(x(breakoutIndex),level,4,0,Math.PI*2);c.stroke();
+          }
+        }
+        c.beginPath();c.arc(x(i),y(e.retest_price??(e.direction==='bull'?e.range_high:e.range_low)),4,0,Math.PI*2);c.stroke();
         continue;
       }
       c.fillStyle=e.qualified?(e.direction==='bull'?'#16a34a44':'#dc262644'):'#94a3b844';

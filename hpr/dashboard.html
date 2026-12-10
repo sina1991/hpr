@@ -26,9 +26,9 @@
 <fieldset><legend>نمایش روی چارت</legend>
 <label>استراتژی سیگنال روی چارت زنده<select id="liveGapStrategy" data-chart-preference>
 <option value="immediate">Immediate</option><option value="pullback">Pullback (Limit)</option>
-<option value="immediate_25pip">Immediate · Pip SL</option><option value="range_breakout">Range Breakout</option></select></label>
+<option value="immediate_25pip">Immediate · Pip SL</option><option value="range_breakout">Range Breakout</option><option value="breakout_retest">Breakout Retest</option></select></label>
 <div class="settings-toggles"><label><input type="checkbox" id="showGaps" data-chart-preference checked> سیگنال‌ها</label><label><input type="checkbox" id="showAllGaps" data-chart-preference> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" data-chart-preference checked> معاملات</label><label><input type="checkbox" id="showSMA" data-chart-preference> SMA 20</label><label><input id="chartShift" data-chart-preference type="checkbox">Chart Shift</label><label><input id="chartCrosshair" data-chart-preference type="checkbox">Crosshair</label><label><input id="showPriceLine" data-chart-preference type="checkbox" checked> نمایش</label></div></fieldset>
-<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" data-chart-preference checked>Immediate</label><label><input type="checkbox" id="displayPullback" data-chart-preference checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" data-chart-preference checked>Immediate · Pip SL</label><label><input type="checkbox" id="displayRangeBreakout" data-chart-preference checked>Range Breakout</label></div></fieldset>
+<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" data-chart-preference checked>Immediate</label><label><input type="checkbox" id="displayPullback" data-chart-preference checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" data-chart-preference checked>Immediate · Pip SL</label><label><input type="checkbox" id="displayRangeBreakout" data-chart-preference checked>Range Breakout</label><label><input type="checkbox" id="displayBreakoutRetest" data-chart-preference checked>Breakout Retest</label></div></fieldset>
 <div class="line-settings"><fieldset class="line-setting" data-line-style="colorENTRY">
 <legend>ورود (Entry)</legend><span class="line-preview" aria-hidden="true"></span>
 <label>رنگ<input id="colorENTRY" data-chart-preference type="color" value="#60a5fa"></label>
@@ -67,7 +67,7 @@
 
 
 <section class="panel" aria-label="فضای کار استراتژی‌ها">
-<input id="preferredStrategy" type="hidden" data-chart-preference value="immediate"><nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-range_breakout" aria-controls="panel-range_breakout" aria-selected="false" tabindex="-1" data-strategy="range_breakout">Range Breakout</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-range_breakout" class="strategy-panel" role="tabpanel" aria-labelledby="tab-range_breakout" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
+<input id="preferredStrategy" type="hidden" data-chart-preference value="immediate"><nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-range_breakout" aria-controls="panel-range_breakout" aria-selected="false" tabindex="-1" data-strategy="range_breakout">Range Breakout</button><button type="button" role="tab" id="tab-breakout_retest" aria-controls="panel-breakout_retest" aria-selected="false" tabindex="-1" data-strategy="breakout_retest">Breakout Retest</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-range_breakout" class="strategy-panel" role="tabpanel" aria-labelledby="tab-range_breakout" hidden></div><div id="panel-breakout_retest" class="strategy-panel" role="tabpanel" aria-labelledby="tab-breakout_retest" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
 <div id="strategyWorkspace" hidden>
 <details id="strategySettingsPanel" class="settings-panel">
 <summary>تنظیمات و فایل JSON</summary>
@@ -97,6 +97,12 @@
  alt="مثال کندلی خرید و فروش Range Breakout در تایم‌فریم M1 با شش کندل محدوده، کندل تأیید، ورود در بازشدن کندل بعدی، SL و TP"></a>
 <figcaption>محدوده از کندل‌های بستهٔ قبل از سیگنال ساخته می‌شود. SL روی مرز مقابل است و TP از فاصلهٔ ورود تا SL محاسبه می‌شود.</figcaption></figure>
 </details>
+<details id="breakoutRetestGuide" class="strategy-guide" data-strategy-guide="breakout_retest" hidden>
+<summary>مشاهدهٔ راهنمای تصویری بازآزمایی شکست</summary>
+<figure><a href="research/assets/breakout-retest.png" target="_blank" rel="noopener" aria-label="باز کردن تصویر راهنما در اندازهٔ کامل">
+<img src="research/assets/breakout-retest.png" loading="lazy" alt="کندل ۴ شکست، کندل ۵ بازآزمایی و کندل ۶ ورود را نشان می‌دهد."></a>
+<figcaption>این نمونهٔ فرضی EUR/USD با محدودهٔ ۳ کندلی و Tick برابر ۰٫۰۰۰۰۱ است. سطح شکست ثابت می‌ماند. کندل بازآزمایی باید سطح را لمس کند و در سمت شکست بسته شود. ورود روی Open کندل بعدی است. SL یک Tick پشت سایهٔ بازآزمایی و TP بر اساس فاصلهٔ قیمت اجرا تا SL است. بسته‌شدن در سمت مقابل یا پایان مهلت، انتظار برای این شکست را خاتمه می‌دهد.</figcaption></figure>
+</details>
 <div class="actions">
 <button id="saveStrategy" type="submit" disabled>ذخیرهٔ تنظیمات</button>
 <a id="exportStrategy" class="settings-download" download>دانلود JSON ذخیره‌شده</a>
@@ -110,7 +116,7 @@
 <div class="settings-toggles">
 <label><input type="checkbox" id="execImmediate" data-chart-preference checked>Immediate</label>
 <label><input type="checkbox" id="execPullback" data-chart-preference checked>Pullback</label>
-<label><input type="checkbox" id="execImmediate25" data-chart-preference>Immediate · Pip SL</label><label><input type="checkbox" id="execRangeBreakout" data-chart-preference>Range Breakout</label>
+<label><input type="checkbox" id="execImmediate25" data-chart-preference>Immediate · Pip SL</label><label><input type="checkbox" id="execRangeBreakout" data-chart-preference>Range Breakout</label><label><input type="checkbox" id="execBreakoutRetest" data-chart-preference>Breakout Retest</label>
 </div></fieldset>
 <div class="actions">
 <button id="run">اجرای Backtest</button>

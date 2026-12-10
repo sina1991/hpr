@@ -9,8 +9,8 @@ from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from ..strategy_settings import FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings
-STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", RANGE_BREAKOUT_STRATEGY: "market"}
+from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FIXED_STOP_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings
+STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", **dict.fromkeys(sorted(RANGE_STRATEGIES), "market")}
 
 def covered_samples(db, start, end):
     """Require a real observation in each 10s bucket of the source minute."""
@@ -79,8 +79,8 @@ class Replay:
             raise ValueError("invalid replay mode")
         if not enabled or set(enabled)-STRATEGIES.keys():
             raise ValueError("invalid strategies")
-        if RANGE_BREAKOUT_STRATEGY in enabled and mode=="samples":
-            raise ValueError("Range Breakout requires M1 or Hybrid to use the actual candle open")
+        if RANGE_STRATEGIES.intersection(enabled) and mode=="samples":
+            raise ValueError("Range Breakout and Breakout Retest require M1 or Hybrid to use the actual candle open")
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
                                    pip_size=pip_size, stop_pips=stop_pips,
@@ -135,10 +135,9 @@ class Replay:
             return
         if mode == FIXED_STOP_STRATEGY:
             order["sl"], order["tp"] = self.fixed_bracket(self.strategy_settings[mode], d, entry)
-        if mode == RANGE_BREAKOUT_STRATEGY:
+        if mode in RANGE_STRATEGIES:
             order["tp"] = entry + self.strategy_settings[mode].reward * (entry-order["sl"])
-        validate = self.strategy_settings[mode].has_manual_exit or mode in (
-            FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY)
+        validate = self.strategy_settings[mode].has_manual_exit or mode == FIXED_STOP_STRATEGY or mode in RANGE_STRATEGIES
         if validate and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
@@ -177,7 +176,7 @@ class Replay:
                 d=order["direction"]
                 if order["expires_at"] is not None and stamp>order["expires_at"]:
                     self.finish_order(mode,"expired")
-                elif mode == RANGE_BREAKOUT_STRATEGY and not at_open:
+                elif mode in RANGE_STRATEGIES and not at_open:
                     continue
                 elif mode != FIXED_STOP_STRATEGY and (price-order["sl"])*d<=0:
                     self.finish_order(mode,"invalidated")
@@ -246,8 +245,10 @@ class Replay:
             d = 1 if event.direction == "bull" else -1
             settings = self.strategy_settings[mode]
             kind=STRATEGIES[mode]
-            if mode == RANGE_BREAKOUT_STRATEGY:
+            if mode in RANGE_STRATEGIES:
                 sl = event.range_low if d == 1 else event.range_high
+                if mode == BREAKOUT_RETEST_STRATEGY:
+                    sl = event.retest_price - d * settings.tick_size
                 self.orders[mode] = self.new_order(
                     mode, d, kind, bar.close, sl, None, event.confirmed_at, event.confirmed_at)
                 continue

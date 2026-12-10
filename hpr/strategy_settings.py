@@ -10,8 +10,12 @@ from .backtest.engine import Config
 from .backtest.spike import SpikeConfig, SpikeDetector
 from .backtest.range_breakout import RangeBreakoutDetector
 
+from .backtest.breakout_retest import BreakoutRetestDetector
+
 FIXED_STOP_STRATEGY = "immediate_25pip"
 RANGE_BREAKOUT_STRATEGY = "range_breakout"
+BREAKOUT_RETEST_STRATEGY = "breakout_retest"
+RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY})
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
@@ -20,6 +24,7 @@ STRATEGY_FIELDS = {
     "pullback": COMMON_FIELDS | {"sl_price", "sl_buffer", "wait"},
     FIXED_STOP_STRATEGY: COMMON_FIELDS | {"pip_size", "stop_pips"},
     RANGE_BREAKOUT_STRATEGY: EXECUTION_FIELDS | {"range_bars", "reward"},
+    BREAKOUT_RETEST_STRATEGY: EXECUTION_FIELDS | {"range_bars", "retest_bars", "tick_size", "reward"},
 }
 
 
@@ -27,6 +32,8 @@ class StrategySettings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
     range_bars: int = Field(6, ge=2, le=120)
+    retest_bars: int = Field(5, ge=1, le=120)
+    tick_size: float = Field(.01, gt=0)
     min_gap: float = Field(0, ge=0)
     body: float = Field(.6, ge=0, le=1)
     location: float = Field(.75, ge=0, le=1)
@@ -47,6 +54,8 @@ class StrategySettings(BaseModel):
         return SpikeConfig(self.min_gap, self.body, self.location)
 
     def signal_detector(self, strategy):
+        if strategy == BREAKOUT_RETEST_STRATEGY:
+            return BreakoutRetestDetector(self.range_bars, self.retest_bars)
         if strategy == RANGE_BREAKOUT_STRATEGY:
             return RangeBreakoutDetector(self.range_bars)
         return SpikeDetector(self.detector_config())
