@@ -26,15 +26,19 @@ from .strategy_settings import RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, Strateg
 
 logger = logging.getLogger(__name__)
 
-def create_app(path=None, *, root_path=""):
-    path = path or Settings.from_env().db_path
+def create_app(path=None, *, root_path="", settings=None):
+    cfg = settings or Settings.from_env()
+    path = path or cfg.db_path
+    market_label = "EUR/USD" if cfg.symbol == "EURUSD" else "Gold/USD"
+    defaults = StrategySettings(pip_size=cfg.pip_size, sl_buffer=cfg.pip_size)
     live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
         page = Path(__file__).with_name(name).read_text(encoding="utf-8")
         base = escape(root_path.rstrip("/") + "/", quote=True)
-        return page.replace('<base href="/">', f'<base href="{base}">', 1)
+        return (page.replace('<base href="/">', f'<base href="{base}">', 1)
+                .replace('@HPR_SYMBOL@', cfg.symbol).replace('@HPR_MARKET@', market_label))
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -151,7 +155,7 @@ def create_app(path=None, *, root_path=""):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
         try:
-            return load_settings(preset_directory(request), strategy)
+            return load_settings(preset_directory(request), strategy, defaults=defaults)
         except (OSError, ValueError) as exc:
             logger.exception("Could not read settings for %s", strategy)
             raise HTTPException(503, "Saved strategy settings unavailable") from exc
@@ -249,8 +253,8 @@ def create_app(path=None, *, root_path=""):
     def start_replay(request:Request,start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
-                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
-                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
+                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size,
+                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
         try:
             with guard:
                 now=time.monotonic()
@@ -351,8 +355,8 @@ def create_app(path=None, *, root_path=""):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size, mode:str="hybrid",
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -366,7 +370,7 @@ def create_app(path=None, *, root_path=""):
                 raise ValueError("Select at most 31 days per dashboard run")
             bars = read_bars(path,start,upper)
             detector = SpikeConfig(min_gap,body,location)
-            cfg = Config(capital,quantity,spread,slippage,commission)
+            execution = Config(capital,quantity,spread,slippage,commission)
             if mode not in ("hybrid","m1"):
                 raise ValueError("Backtest source must be hybrid or M1")
             if not bars:
@@ -381,7 +385,7 @@ def create_app(path=None, *, root_path=""):
             split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
             for strategy in enabled:
                 preset = read_preset(request, strategy) if use_saved else None
-                result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
+                result = run_spike(bars,execution,detector,strategy,liquidate=not live,samples=samples,
                                    strategy_settings={strategy:preset} if preset is not None else None,
                                    **legacy_options)
                 if split_report:
@@ -401,6 +405,7 @@ def create_app(path=None, *, root_path=""):
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
+            report["symbol"] = cfg.symbol
             return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))

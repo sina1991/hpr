@@ -298,3 +298,32 @@ def test_account_strategy_settings_are_isolated_across_dashboard_and_replay(tmp_
         replay = restarted.post('/research/replay?start=0&end=60' + query, headers=account).json()
         assert backtest['results'][0]['strategy_settings']['stop_pips'] == pips
         assert replay['strategy_settings']['immediate_25pip']['stop_pips'] == pips
+
+
+def test_shared_eurusd_dashboard_preserves_market_and_price_defaults(tmp_path, monkeypatch):
+    from hpr.api import create_app as create_data_api
+    from hpr.config import Settings
+
+    monkeypatch.setenv('HPR_SYMBOL', 'EURUSD')
+    monkeypatch.setenv('HPR_DB_PATH', str(tmp_path / 'eurusd.sqlite3'))
+    config = Settings.from_env()
+    assert config.api_port == 18081
+    assert config.upstream_url.endswith('/EURUSD/ohlc')
+    with Store(config.db_path).connect() as db:
+        db.execute('INSERT INTO candles VALUES(0,1.08321,1.08324,1.08320,1.08323,NULL,0)')
+    ui = TestClient(create_app(root_path='/hpr-eurousd', settings=config))
+    api = TestClient(create_data_api(settings=config))
+    assert api.get('/health').json()['service'] == 'hpr-eurousd-data'
+    assert api.get('/api/v1/price').json()['symbol'] == 'EURUSD'
+    for route in ('/', '/watch'):
+        html = ui.get(route).text
+        assert '<base href="/hpr-eurousd/">' in html
+        assert 'data-symbol="EURUSD"' in html
+        assert '@HPR_' not in html
+    assert ui.get('/research/strategy-settings/immediate_25pip').json()['pip_size'] == .0001
+    assert ui.get('/research/strategy-settings/immediate').json()['sl_buffer'] == .0001
+    query = '&use_saved=true&strategies=immediate_25pip'
+    result = ui.get('/research/run?start=0' + query).json()
+    assert result['scan']['symbol'] == 'EURUSD'
+    replay = ui.post('/research/replay?start=0&end=60' + query).json()
+    assert replay['strategy_settings']['immediate_25pip']['pip_size'] == .0001

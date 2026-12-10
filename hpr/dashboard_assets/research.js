@@ -13,7 +13,7 @@ function researchParams(strategies=selectedStrategies()){
   if(!strategies)throw Error('حداقل یک استراتژی برای اجرا انتخاب کنید.');
   return new URLSearchParams({strategies,use_saved:'true'});
 }
-const num=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:3});
+const num=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:document.body.dataset.symbol==='EURUSD'?6:3});
 const dt=x=>new Date(x*1000).toISOString().slice(0,16).replace('T',' ');
 const iso=x=>new Date(x*1000).toISOString().slice(0,16);
 function updateSelectedRange(){

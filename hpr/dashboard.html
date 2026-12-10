@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><base href="/"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HPR Research</title>
-<link rel="stylesheet" href="research/assets/dashboard.css"></head><body><main class="workspace-shell">
-<header><div><h1>HPR / Gold Research</h1><small>XAUUSD · M1 · چارت زنده از Collector؛ دادهٔ پژوهش از کپی آزمایشی</small></div><strong id="accountName" hidden>حساب <bdi></bdi></strong><span id="status" role="status">در حال اتصال به دیتابیس...</span></header><section class="panel slot fixed-chart" data-module="live-chart"><div class="live-header">
-<h2 dir="ltr">XAUUSD · <span id="liveTimeframe">M1</span></h2>
+<link rel="stylesheet" href="research/assets/dashboard.css"></head><body data-symbol="@HPR_SYMBOL@"><main class="workspace-shell">
+<header><div><h1>HPR / @HPR_MARKET@ Research</h1><small>@HPR_SYMBOL@ · M1 · چارت زنده و دادهٔ پژوهش</small></div><strong id="accountName" hidden>حساب <bdi></bdi></strong><span id="status" role="status">در حال اتصال به دیتابیس...</span></header><section class="panel slot fixed-chart" data-module="live-chart"><div class="live-header">
+<h2 dir="ltr">@HPR_SYMBOL@ · <span id="liveTimeframe">M1</span></h2>
 <strong id="liveQuote" dir="ltr">—</strong>
 <span id="liveState" role="status"><time id="liveCandleTime" dir="ltr" hidden></time><span id="liveStateLabel">در حال دریافت داده</span></span>
 </div>
@@ -59,7 +59,7 @@
 <span>از <time id="chartRangeStart" dir="ltr"></time></span>
 <span>تا <time id="chartRangeEnd" dir="ltr"></time></span>
 </div>
-<canvas id="livePrice" aria-label="نمودار کندل‌های طلا" aria-describedby="chartRange"></canvas><label class="chart-shifter">جابه‌جایی چارت <input id="chartShifter" type="range" min="0" max="0" value="0" dir="ltr" disabled></label><output id="chartMeasure" class="chart-measure" aria-live="polite" dir="ltr" hidden></output><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ Shift + چرخ: حرکت تاریخچه. کشیدن عمودی داخل چارت: جابه‌جایی قیمت؛ با Crosshair روشن، Shift را نگه دارید. محور قیمت: کشیدن یا چرخ ماوس برای تنظیم مقیاس، دوبار کلیک برای حالت خودکار. در حالت Crosshair برای اندازه‌گیری کلیک کنید و بکشید.</div><small>UTC · آبی Immediate · نارنجی Pullback · بنفش Immediate Pip SL · زرد Range Breakout · E ورود · X خروج</small><details class="trade-report"><summary>فعالیت همکاران</summary>
+<canvas id="livePrice" aria-label="نمودار کندل‌های @HPR_MARKET@" aria-describedby="chartRange"></canvas><label class="chart-shifter">جابه‌جایی چارت <input id="chartShifter" type="range" min="0" max="0" value="0" dir="ltr" disabled></label><output id="chartMeasure" class="chart-measure" aria-live="polite" dir="ltr" hidden></output><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ Shift + چرخ: حرکت تاریخچه. کشیدن عمودی داخل چارت: جابه‌جایی قیمت؛ با Crosshair روشن، Shift را نگه دارید. محور قیمت: کشیدن یا چرخ ماوس برای تنظیم مقیاس، دوبار کلیک برای حالت خودکار. در حالت Crosshair برای اندازه‌گیری کلیک کنید و بکشید.</div><small>UTC · آبی Immediate · نارنجی Pullback · بنفش Immediate Pip SL · زرد Range Breakout · E ورود · X خروج</small><details class="trade-report"><summary>فعالیت همکاران</summary>
 <p id="teamActivityState" role="status"></p>
 <div class="scroll"><table id="teamActivity"><thead><tr><th>همکار</th><th>فرایند</th><th>وضعیت</th><th>ساعت شبیه‌سازی</th><th>باز</th><th>بسته</th><th>در صف</th><th>آخرین تغییر</th></tr></thead><tbody></tbody></table></div>
 </details></section>

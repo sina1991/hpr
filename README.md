@@ -1,11 +1,11 @@
-# HPR Phase 1 — independent XAUUSD 1-minute data service
+# HPR — Gold/USD and EUR/USD research
 
-Scope: **collector, durable SQLite, read-only internal API only**. No dashboard, indicators or trading logic.
+HPR provides a market-data collector, read-only API, and a research dashboard with Replay and Backtest.
 
 برای کار روی داشبورد و استراتژی‌ها در شاخهٔ `hprtest`، از
 [راهنمای ایجنت](AGENTS.md)، [راهنمای توسعهٔ استراتژی](docs/strategy-development-fa.md)
 و [راهنمای استقرار HPR Test](docs/hprtest-fa.md) شروع کنید.
-بخش‌های انگلیسی این README سابقهٔ نصب Collector و پژوهش در نسخه‌های اولیه را پوشش می‌دهند.
+[راهنمای نصب داشبورد Gold و EUR/USD](docs/install-markets-fa.md) مسیر استقرار هر دو بازار را پوشش می‌دهد. بخش‌های انگلیسی زیر سابقهٔ نسخه‌های اولیه‌اند.
 
 ## Install on Linux (Python 3.11+)
 

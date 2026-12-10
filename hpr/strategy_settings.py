@@ -71,12 +71,12 @@ class StrategySettingsFile(BaseModel):
     settings: StrategySettings
 
 
-def load_settings(directory: Path, strategy: str) -> StrategySettings:
+def load_settings(directory: Path, strategy: str, *, defaults=None) -> StrategySettings:
     path = directory / f"{strategy}.json"
     try:
         values = StrategySettings.model_validate_json(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return StrategySettings()
+        return defaults if defaults is not None else StrategySettings()
     if values.model_fields_set - STRATEGY_FIELDS[strategy]:
         raise ValueError("Saved settings do not apply to this strategy")
     return values

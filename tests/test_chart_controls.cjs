@@ -33,9 +33,11 @@ function control(id) {
 }
 
 const window = {addEventListener() {}};
+const market = {symbol: 'XAUUSD'};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hpr/dashboard_assets/chart-core.js'), 'utf8'), {
   window,
   document: {
+    body: {dataset: market},
     getElementById: control,
     querySelector: () => ({value: '.1'}),
     addEventListener: (event, callback) => documentEvents.set(event, callback),
@@ -158,4 +160,8 @@ chart.setData({candles: [], events: []}, {reset: true});
 assert(slider.disabled);
 assert(control('chartRange').hidden);
 assert.equal(control('liveQuote').textContent, '—');
+market.symbol = 'EURUSD';
+const eurChart = window.HPRChart();
+eurChart.setData({candles: [{time: midnight, open: 1.08321, high: 1.08324, low: 1.08320, close: 1.08323}], events: []}, {reset: true});
+assert.equal(control('liveQuote').textContent, '1.083230 USD');
 console.log('Chart startup, navigation, live shift, crosshair, and empty data passed.');

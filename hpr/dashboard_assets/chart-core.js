@@ -3,7 +3,9 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure'),autoScale=$('chartAutoScale');
   const rangeOutput=$('chartRange'),rangeStart=$('chartRangeStart'),rangeEnd=$('chartRangeEnd');
   let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null,suppressClick=false;
-  const fmt=v=>Number(v).toFixed(2);
+  const euro=document.body?.dataset.symbol==='EURUSD';
+  const precision=euro?6:2, detailPrecision=euro?6:3;
+  const fmt=v=>Number(v).toFixed(precision);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
   function showVisibleRange(bars){
     if(!rangeOutput)return;
@@ -73,7 +75,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     const right=76,top=18,bottom=43,pw=Math.max(1,w-right),ph=h-top-bottom;
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
-    const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
+    const pad=Math.max((high-low)*.07,euro?.00005:.05);low-=pad;high+=pad;
     if(priceRange)({low,high}=priceRange);
     const candleWidth=shiftToggle?.checked&&back===0?pw/2:pw;
     const y=v=>top+(high-v)/(high-low)*ph,step=candleWidth/bars.length,x=i=>(i+.5)*step;
@@ -158,7 +160,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         c.moveTo(cross.x,top);c.lineTo(cross.x,top+ph);
         c.moveTo(0,cross.y);c.lineTo(pw,cross.y);c.stroke();c.setLineDash([]);
         c.fillStyle='#334155';c.fillRect(pw,cross.y-9,right,18);
-        c.fillStyle='white';c.fillText(price.toFixed(3),pw+4,cross.y);
+        c.fillStyle='white';c.fillText(price.toFixed(detailPrecision),pw+4,cross.y);
         if(crossToggle?.checked){
           const label=time(stamp)+' UTC',width=c.measureText(label).width+10;
           const left=Math.max(0,Math.min(pw-width,cross.x-width/2));
@@ -218,10 +220,10 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
 
   function measurementLabel(){
     const delta=measure.end.price-measure.start.price;
-    const configuredPip=Number(document.querySelector('#form [name=pip_size]')?.value);
-    const pip=Number.isFinite(configuredPip)&&configuredPip>0?configuredPip:.01;
+    const configuredPip=Number(document.querySelector('#strategyEditor [name=pip_size], #form [name=pip_size]')?.value);
+    const pip=Number.isFinite(configuredPip)&&configuredPip>0?configuredPip:(euro?.0001:.01);
     const count=Math.abs(measure.end.index-measure.start.index);
-    return `${count} bars | Δ ${delta.toFixed(3)} USD | ${(delta/pip).toFixed(1)} pips`;
+    return `${count} bars | Δ ${delta.toFixed(detailPrecision)} USD | ${(delta/pip).toFixed(1)} pips`;
   }
 
   function updateMeasurement(point){
@@ -244,7 +246,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   }
 
   function scalePrice(factor, fraction, low, high){
-    const range=Math.max(.001,Math.min(1e7,(high-low)*factor));
+    const range=Math.max(euro?.00001:.001,Math.min(1e7,(high-low)*factor));
     const anchor=high-fraction*(high-low);
     const nextHigh=anchor+fraction*range;
     priceRange={low:nextHigh-range,high:nextHigh};
