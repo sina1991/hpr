@@ -1,33 +1,66 @@
-# اجرای HPR Test کنار HPR اصلی
+# نصب، به‌روزرسانی و عیب‌یابی HPR Test
 
-شاخهٔ `hprtest` داشبورد آزمایشی را روی `127.0.0.1:8767` اجرا می‌کند.
-نصب اولیه از فایل SQLite زنده snapshot می‌گیرد. سرویس آزمایشی فایل
-داده و دفتر ثبت Replay را در `/var/lib/hprtest` نگه می‌دارد.
-اجرای دوبارهٔ نصب‌کننده دادهٔ آزمایشی موجود را حفظ می‌کند.
-چارت زنده با `HPR_LIVE_DB_PATH` فایل Collector را فقط برای خواندن باز
-می‌کند. Replay و Backtest از کپی آزمایشی استفاده می‌کنند. سرویس
-باید مجوز عبور از پوشهٔ Collector و خواندن فایل SQLite را داشته باشد.
+HPR Test روی `127.0.0.1:8767` اجرا می‌شود و درگاه ورود مشترک آن را در مسیر `/hprtest/` ارائه می‌کند. چارت زنده از پایگاه Collector فقط خواندن انجام می‌دهد. نصب اول از SQLite Collector در `/var/lib/hpr-data/xauusd.sqlite3` یک کپی مستقل برای Replay و Backtest می‌سازد. نصب مجدد کپی موجود را حفظ می‌کند.
 
-روی سرور HPR، با حساب root اجرا کنید.
+## نصب اولیه
+
+روی Ubuntu 24.04 دارای systemd، با حساب root اجرا کنید. Collector باید دادهٔ اولیه را ساخته باشد.
 
 ```bash
-git clone --depth 1 --branch hprtest https://github.com/sina1991/hpr.git /root/hprtest
+git clone --branch hprtest --single-branch https://github.com/sina1991/hpr.git /root/hprtest &&
 bash /root/hprtest/scripts/install-hprtest.sh
 ```
 
-برای افزودن کارت و مسیر آزمایشی به درگاه ورود مشترک موجود، نسخهٔ
-درگاه را از شاخهٔ زیر نصب کنید.
+## به‌روزرسانی سرویس نصب‌شده
 
 ```bash
-hprtest_login_dir=$(mktemp -d)
-git clone --depth 1 --branch feat/hprtest-project \
-  https://github.com/sina1991/login.git "$hprtest_login_dir" &&
-git -C "$hprtest_login_dir" switch --detach d99da588e0c05599d5938e59cdc1ffbd2d350171 &&
-bash "$hprtest_login_dir/install.sh" x.30na.top --hprtest
+git -C /root/hprtest switch hprtest &&
+git -C /root/hprtest pull --ff-only origin hprtest &&
+bash /root/hprtest/scripts/install-hprtest.sh &&
+systemctl is-active hprtest.service
 ```
 
-از پنل پروژه‌ها کارت HPR-Test را باز کنید. داشبورد آزمایشی در
-`https://x.30na.top/hprtest/` و داشبورد اصلی در
-`https://x.30na.top/hpr/` در دسترس است. نصب‌کنندهٔ درگاه، درخواست بدون
-نشست را برای صفحه و API آزمایشی بررسی می‌کند. در به‌روزرسانی‌های بعدی
-درگاه از نسخه‌ای استفاده کنید که مسیر HPR Test را از فهرست پروژه‌ها می‌سازد.
+نصب‌کننده واحد systemd را نیز به‌روزرسانی می‌کند. واحد جدید برای تنظیمات استراتژی هویت حساب را لازم می‌داند.
+
+## به‌روزرسانی درگاه ورود مشترک
+
+HPR Test و HPR Research باید پیش از اجرای نصب‌کنندهٔ درگاه در دسترس باشند. این نمونه برای درگاه موجود روی `x.30na.top` است و ایمیل اپراتور همان نصب را استفاده می‌کند.
+
+```bash
+hprtest_login_dir=$(mktemp -d) &&
+hprtest_login_operator=$(sed -n 's/^operator=//p' /etc/30na-login/local/installation) &&
+test -n "$hprtest_login_operator" &&
+git clone --branch feat/hpr-eurousd-project --single-branch \
+  https://github.com/sina1991/login.git "$hprtest_login_dir" &&
+git -C "$hprtest_login_dir" switch --detach 9e85b159d20527c82df6f926e4f5815b399eadc4 &&
+bash "$hprtest_login_dir/install.sh" x.30na.top "" "$hprtest_login_operator" --hprtest
+```
+
+## داده و تنظیمات
+
+| مسیر | محتوا |
+| --- | --- |
+| `/var/lib/hpr-data/xauusd.sqlite3` | دیتابیس زندهٔ Collector |
+| `/var/lib/hprtest/xauusd.sqlite3` | دادهٔ عملیاتی Replay و Backtest در HPR Test |
+| `/var/lib/hprtest/replay-ledger.sqlite3` | دفتر ثبت Replay |
+| `/var/lib/hprtest/chart-preferences.sqlite3` | تنظیمات ظاهر، تب و انتخاب‌ها، بازه، منبع و سرعت Replay به تفکیک حساب |
+| `/var/lib/hprtest/strategy-settings/<account-hash>/<strategy>.json` | تنظیمات ذخیره‌شدهٔ هر استراتژی برای هر حساب |
+
+اگر از نسخهٔ مشترک قدیمی ارتقا می‌دهید، JSONهای قدیمی در پوشه باقی می‌مانند. حساب‌های واردشده با پیش‌فرض استراتژی شروع می‌کنند و می‌توانند فایل متعلق به خود را در تب استراتژی بارگذاری، پیش‌نمایش و ذخیره کنند. خروجی JSON قبل از تغییرات مهم، راه بازیابی تنظیمات هر استراتژی است.
+
+## بررسی پس از نصب
+
+```bash
+git -C /root/hprtest log -1 --oneline
+systemctl is-active hprtest.service
+curl -fsS http://127.0.0.1:8767/research/status
+```
+
+در [داشبورد آزمایشی](https://x.30na.top/hprtest/) با دو حساب وارد شوید. نام حساب را در سربرگ ببینید و مقدار متفاوتی را برای سرعت Replay و یک پارامتر استراتژی ذخیره کنید. پس از بارگذاری مجدد، همان مقادیر را برای هر حساب بررسی کنید. اگر هویت یا تنظیمات در دسترس نیستند، نسخهٔ درگاه را بررسی کنید. اگر داده نمی‌رسد یا Replay شروع نمی‌شود، وضعیت SQLite و گزارش سرویس را بررسی کنید.
+
+```bash
+journalctl -u hprtest.service -b -n 60 --no-pager
+nginx -t
+```
+
+انتشار نسخهٔ ۳ از [PR شمارهٔ ۵](https://github.com/sina1991/hpr/pull/5) پیگیری می‌شود. نصب روی HPR Test برای تأیید رفتار پیش از ادغام و انتشار است.

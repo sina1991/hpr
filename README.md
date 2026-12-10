@@ -2,6 +2,11 @@
 
 Scope: **collector, durable SQLite, read-only internal API only**. No dashboard, indicators or trading logic.
 
+برای کار روی داشبورد و استراتژی‌ها در شاخهٔ `hprtest`، از
+[راهنمای ایجنت](AGENTS.md)، [راهنمای توسعهٔ استراتژی](docs/strategy-development-fa.md)
+و [راهنمای استقرار HPR Test](docs/hprtest-fa.md) شروع کنید.
+بخش‌های انگلیسی این README سابقهٔ نصب Collector و پژوهش در نسخه‌های اولیه را پوشش می‌دهند.
+
 ## Install on Linux (Python 3.11+)
 
 ```bash
