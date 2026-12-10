@@ -132,9 +132,12 @@ def test_settings_form_keeps_strategy_inputs_and_chart_controls(tmp_path):
     html = TestClient(create_app(tmp_path / 'unused.sqlite3')).get('/').text
     for control in ('execImmediate', 'execPullback', 'execImmediate25'):
         assert html.count(f'id="{control}"') == 1
-    for name in ('quantity', 'capital', 'spread', 'slippage', 'commission'):
-        assert html.count(f'name="{name}"') == 1
+    run_form = html.split('<form id="form"', 1)[1].split('</form>', 1)[0]
+    for name in ('min_gap', 'body', 'location', 'quantity', 'capital', 'spread',
+                 'slippage', 'commission', 'stop_pips', 'reward'):
+        assert f'name="{name}"' not in run_form
     assert 'id="strategyEditor"' in html
+    assert 'id="liveGapStrategy"' in html
     assert 'id="strategyEditorMode"' in html
     for color in ('colorENTRY', 'colorSL', 'colorTP', 'priceLineColor'):
         assert html.count(f'data-line-style="{color}"') == 1

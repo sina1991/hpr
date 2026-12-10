@@ -55,3 +55,5 @@
 .line-setting label:last-child{grid-column:1/-1}
 .line-setting input[type=color]{height:32px;width:42px;padding:2px;box-sizing:border-box}
 .line-preview{grid-column:1/-1;align-self:center;display:block;margin:4px 0;border-top:var(--line-width,1px) var(--line-type,dashed) var(--line-color,#60a5fa)}
+.strategy-editor-fields{display:grid;gap:12px}
+.settings-panel>.replay-source-note{display:block;margin:0 12px 8px;color:#a5b5cc}

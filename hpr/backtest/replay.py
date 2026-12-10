@@ -5,11 +5,11 @@ from collections import defaultdict
 import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
-from .spike import SpikeConfig, SpikeDetector
+from .spike import SpikeConfig, SpikeDetector, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from ..strategy_settings import FIXED_STOP_STRATEGY, StrategySettings
+from ..strategy_settings import FIXED_STOP_STRATEGY, STRATEGY_FIELDS, StrategySettings
 STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market"}
 
 def covered_samples(db, start, end):
@@ -81,14 +81,18 @@ class Replay:
             raise ValueError("invalid strategies")
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
-                                   pip_size=pip_size, stop_pips=stop_pips)
+                                   pip_size=pip_size, stop_pips=stop_pips,
+                                   min_gap=detector.min_gap, body=detector.min_body_ratio,
+                                   location=detector.min_close_location, **asdict(config))
         self.strategy_settings = {name: (strategy_settings or {}).get(name, default) for name in enabled}
-        if not math.isfinite(self.strategy_settings.get(FIXED_STOP_STRATEGY, default).fixed_distance):
-            raise ValueError("stop distance must be finite")
+        distance = self.strategy_settings.get(FIXED_STOP_STRATEGY, default).fixed_distance
+        if not math.isfinite(distance) or distance <= 0:
+            raise ValueError("stop distance must be positive and finite")
         self.exit_overrides={"tp_price":tp_price,"sl_price":sl_price}
         self.mode=mode
-        self.config=config
-        self.detector=SpikeDetector(detector)
+        self.configs = {name: settings.execution_config() for name, settings in self.strategy_settings.items()}
+        self.detectors = {name: SpikeDetector(settings.detector_config())
+                          for name, settings in self.strategy_settings.items()}
         self.positions={m:None for m in dict.fromkeys(enabled)}
         self.orders={}
         self.order_history=[]
@@ -102,8 +106,9 @@ class Replay:
         self.cursor=0
         self.feed=[]
         self.coverage={"sample_minutes":0,"m1_minutes":0}
-    def fill(self, price, side):
-        result=price+side*(self.config.spread/2+self.config.slippage)
+    def fill(self, mode, price, side):
+        config = self.configs[mode]
+        result=price+side*(config.spread/2+config.slippage)
         if result<=0: raise ValueError("execution cost exceeds price")
         return result
 
@@ -123,7 +128,7 @@ class Replay:
 
     def open_trade(self, mode, order, stamp, price, *, evidence="observed"):
         d=order["direction"]
-        entry=self.fill(price,d)
+        entry=self.fill(mode,price,d)
         if order["type"]=="limit" and (entry-order["requested_price"])*d>1e-9:
             return
         if mode == FIXED_STOP_STRATEGY:
@@ -132,17 +137,17 @@ class Replay:
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
-                                  quantity=self.config.quantity,side="long" if d==1 else "short")
+                                  quantity=self.configs[mode].quantity,side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
     def close_trade(self, mode, stamp, price, reason, *, evidence="observed", ambiguous=False):
         p=self.positions[mode]
         if not p: return
-        exit_price=self.fill(price,-p["direction"])
-        gross=(exit_price-p["entry_price"])*p["direction"]*self.config.quantity
+        exit_price=self.fill(mode,price,-p["direction"])
+        gross=(exit_price-p["entry_price"])*p["direction"]*self.configs[mode].quantity
         self.trades.append(dict(p,status="closed",exit_time=stamp,exit_price=exit_price,
-                                duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.config.commission,
-                                net_profit=gross-2*self.config.commission,reason=reason,
+                                duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.configs[mode].commission,
+                                net_profit=gross-2*self.configs[mode].commission,reason=reason,
                                 exit_evidence=evidence,exit_ambiguous=ambiguous))
         self.positions[mode]=None
 
@@ -168,7 +173,7 @@ class Replay:
                     self.finish_order(mode,"expired")
                 elif mode != FIXED_STOP_STRATEGY and (price-order["sl"])*d<=0:
                     self.finish_order(mode,"invalidated")
-                elif order["type"]=="market" or (self.fill(price,d)-order["requested_price"])*d<=0:
+                elif order["type"]=="market" or (self.fill(mode,price,d)-order["requested_price"])*d<=0:
                     self.open_trade(mode,order,stamp,price,evidence=evidence)
             p=self.positions[mode]
             if p:
@@ -197,10 +202,10 @@ class Replay:
             d=order["direction"]
             extreme=bar.low if d==1 else bar.high
             limit=order["requested_price"]
-            if (self.fill(extreme,d)-limit)*d>0:
+            if (self.fill(mode,extreme,d)-limit)*d>0:
                 continue
             # Infer only a touch at the limit, not a better price at the wick.
-            cost=self.config.spread/2+self.config.slippage
+            cost=self.configs[mode].spread/2+self.configs[mode].slippage
             self.open_trade(mode,order,stamp,limit-d*cost,evidence="m1_range")
             if self.positions[mode] and (extreme-order["sl"])*d<=0:
                 self.close_trade(mode,stamp,order["sl"],"SL",evidence="m1_range",
@@ -222,12 +227,15 @@ class Replay:
 
     def close_bar(self, bar):
         self.bars.append(asdict(bar))
-        event=self.detector.on_bar(bar)
-        if event: self.events.append(asdict(event))
-        if not event or not event.qualified: return
-        d=1 if event.direction=="bull" else -1
-        for mode in self.positions:
-            if self.positions[mode] or mode in self.orders: continue
+        events = {}
+        for mode, detector in self.detectors.items():
+            event = detector.on_bar(bar)
+            if event is None:
+                continue
+            events[mode] = [asdict(event)]
+            if not event.qualified or self.positions[mode] or mode in self.orders:
+                continue
+            d = 1 if event.direction == "bull" else -1
             settings = self.strategy_settings[mode]
             kind=STRATEGIES[mode]
             entry=(event.gap_high if d==1 else event.gap_low) if kind=="limit" else bar.close
@@ -242,6 +250,8 @@ class Replay:
             self.orders[mode]=self.new_order(mode,d,kind,entry,sl,tp,event.confirmed_at,self.clock+settings.wait*60 if kind=="limit" else None)
             if mode != FIXED_STOP_STRATEGY and settings.has_manual_exit and not self.valid_bracket(d,entry,sl,tp):
                 self.finish_order(mode,"rejected",rejection="levels_at_signal")
+
+        self.events.extend(combine_strategy_events(events))
 
     def step(self):
         if self.cursor>=len(self.feed): return self.state()
@@ -286,11 +296,13 @@ class Replay:
 
     def state(self):
         opened=[]
-        for p in self.positions.values():
+        for mode,p in self.positions.items():
             if p:
-                pnl=(self.fill(self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.config.quantity-2*self.config.commission
+                pnl=(self.fill(mode,self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.configs[mode].quantity-2*self.configs[mode].commission
                 opened.append(dict(p,unrealized=pnl))
         return dict(clock=self.clock,price=self.price,mode=self.mode,coverage=dict(self.coverage),exit_overrides=self.exit_overrides,
+                    strategy_settings={name: settings.model_dump(include=STRATEGY_FIELDS[name])
+                                       for name, settings in self.strategy_settings.items()},
                     candles=self.bars[-1000:],partial=self.partial,events=self.events[-240:],
                     open_trades=opened,closed_trades=self.trades,pending_orders=list(self.orders.values()),
                     order_history=self.order_history,waiting_setups=[],
@@ -310,6 +322,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     r.initialize(bars[0].time,config,detector,"m1",wait,reward,(mode,),sl_buffer,
                  tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,
                  stop_pips=stop_pips,strategy_settings=strategy_settings)
+    config=r.configs[mode]
     samples=samples or {}
     covered=0
     equity=[]; digest=hashlib.sha256(); gaps=missing=0; previous=None
@@ -328,7 +341,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
         p=r.positions[mode]
         realized+=sum(t["net_profit"] for t in r.trades[counted:]); counted=len(r.trades)
         value=config.capital+realized
-        if p: value+=(r.fill(b.close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
+        if p: value+=(r.fill(mode,b.close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
         peak=max(peak,value); dd=max(dd,peak-value); dd_pct=max(dd_pct,(peak-value)/peak*100)
         equity.append(dict(time=r.clock,equity=value))
     if liquidate:
@@ -336,6 +349,8 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     wins=[t["net_profit"] for t in r.trades if t["net_profit"]>0]
     losses=[t["net_profit"] for t in r.trades if t["net_profit"]<0]
     final=equity[-1]["equity"]; count=len(r.trades)
-    return dict(config=asdict(config),exit_overrides=r.exit_overrides,data=dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered, first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
+    settings = r.strategy_settings[mode]
+    return dict(config=asdict(config),exit_overrides=settings.model_dump(include={"sl_price", "tp_price"}),
+        strategy_settings=settings.model_dump(include=STRATEGY_FIELDS[mode]),data=dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered, first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
         metrics=dict(signals=r.sequence,trades=count,net_profit=final-config.capital,final_equity=final,win_rate=100*len(wins)/count if count else 0,profit_factor=sum(wins)/-sum(losses) if losses else None,max_drawdown=dd,max_drawdown_pct=dd_pct,average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None),
         trades=r.trades,equity_curve=equity,open_position=r.positions[mode],pending_orders=list(r.orders.values()),order_history=r.order_history)

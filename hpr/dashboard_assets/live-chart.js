@@ -19,7 +19,7 @@
   async function refresh(){
     if(busy||replaying)return;busy=true;
     try{
-      const q=new URLSearchParams({limit:1000,min_gap:document.querySelector('[name=min_gap]').value,body:document.querySelector('[name=body]').value,location:document.querySelector('[name=location]').value});
+      const q=new URLSearchParams({limit:1000,strategy:$('liveGapStrategy')?.value??'immediate'});
       const response=await fetch('research/chart?'+q,{cache:'no-store'});
       if(!response.ok)throw Error('دریافت نمودار ناموفق بود');
       snapshot=await response.json();
@@ -31,5 +31,7 @@
     }catch(e){if(!replaying)$('liveState').textContent=e.message+' — آخرین نمودار حفظ شد'}finally{busy=false}
   }
   window.addEventListener('hpr-report',draw);
+  $('liveGapStrategy')?.addEventListener('change',refresh);
+  window.addEventListener('hpr-strategy-settings-saved',refresh);
   refresh();setInterval(refresh,5000);
 })();

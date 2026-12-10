@@ -330,3 +330,52 @@ def test_saved_settings_survive_restart_and_apply_independently(tmp_path):
     trade = fixed_result['trades'][0]
     assert trade['entry_price'] - trade['sl'] == pytest.approx(.75)
     assert trade['tp'] - trade['entry_price'] == pytest.approx(2.25)
+
+
+def test_each_strategy_owns_detection_and_execution_settings(tmp_path):
+    import pytest
+
+    path = tmp_path / 'market.sqlite'
+    fixture(path)
+    client = TestClient(create_app(path))
+    prefix = '/research/strategy-settings/'
+    assert client.put(prefix + 'immediate', json={
+        'min_gap': 8, 'body': .65, 'location': .8,
+        'quantity': 7, 'capital': 2500,
+    }).status_code == 200
+    assert client.put(prefix + 'immediate_25pip', json={
+        'min_gap': 5, 'body': .5, 'location': .7, 'stop_pips': 25,
+        'quantity': 3, 'spread': .1, 'slippage': .01, 'commission': .03, 'capital': 5000,
+    }).status_code == 200
+    assert client.put(prefix + 'pullback', json={'body': 1.1}).status_code == 422
+    assert client.get(prefix + 'pullback').json()['min_gap'] == 0
+
+    args = 'start=0&end=300&use_saved=true&mode=m1&strategies=immediate,immediate_25pip'
+    response = client.post('/research/replay?' + args)
+    assert response.status_code == 200
+    session = response.json()['session']
+    for _ in range(4):
+        state = client.post(f'/research/replay/{session}/step').json()
+    assert state['events'][0]['qualified_strategies'] == ['immediate_25pip']
+    trade, = state['open_trades']
+    assert trade['strategy'] == 'immediate_25pip'
+    assert trade['entry_price'] == pytest.approx(111.06)
+    assert trade['quantity'] == 3
+    closed = client.post(f'/research/replay/{session}/action?action=close&strategy=immediate_25pip').json()
+    assert closed['closed_trades'][0]['commission'] == pytest.approx(.06)
+
+    response = client.get('/research/run?' + args)
+    assert response.status_code == 200
+    report = response.json()
+    immediate, fixed = report['results']
+    assert immediate['qualified_spikes'] == immediate['metrics']['trades'] == 0
+    assert fixed['qualified_spikes'] >= 1
+    assert fixed['config']['capital'] == 5000
+    assert fixed['trades'][0]['quantity'] == 3
+    assert fixed['trades'][0]['commission'] == pytest.approx(.06)
+    assert report['scan']['events'][0]['qualified_strategies'] == ['immediate_25pip']
+
+    for strategy, qualifies in [('immediate', False), ('immediate_25pip', True)]:
+        chart = client.get('/research/chart?strategy=' + strategy).json()
+        assert chart['strategy'] == strategy
+        assert chart['events'][0]['qualified'] is qualifies

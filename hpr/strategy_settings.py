@@ -5,8 +5,13 @@ from tempfile import NamedTemporaryFile
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .backtest.engine import Config
+from .backtest.spike import SpikeConfig
+
 FIXED_STOP_STRATEGY = "immediate_25pip"
-COMMON_FIELDS = frozenset({"reward", "tp_price"})
+DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
+EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
+COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 STRATEGY_FIELDS = {
     "immediate": COMMON_FIELDS | {"sl_price", "sl_buffer"},
     "pullback": COMMON_FIELDS | {"sl_price", "sl_buffer", "wait"},
@@ -17,6 +22,14 @@ STRATEGY_FIELDS = {
 class StrategySettings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
+    min_gap: float = Field(0, ge=0)
+    body: float = Field(.6, ge=0, le=1)
+    location: float = Field(.75, ge=0, le=1)
+    capital: float = Field(10000, gt=0)
+    quantity: float = Field(1, gt=0)
+    spread: float = Field(0, ge=0)
+    slippage: float = Field(0, ge=0)
+    commission: float = Field(0, ge=0)
     reward: float = Field(2, gt=0)
     tp_price: float | None = Field(None, gt=0)
     sl_price: float | None = Field(None, gt=0)
@@ -24,6 +37,12 @@ class StrategySettings(BaseModel):
     wait: int = Field(10, ge=1)
     pip_size: float = Field(.01, gt=0)
     stop_pips: float = Field(25, gt=0)
+
+    def detector_config(self) -> SpikeConfig:
+        return SpikeConfig(self.min_gap, self.body, self.location)
+
+    def execution_config(self) -> Config:
+        return Config(**self.model_dump(include=EXECUTION_FIELDS))
 
     @property
     def fixed_distance(self):
@@ -37,9 +56,12 @@ class StrategySettings(BaseModel):
 def load_settings(directory: Path, strategy: str) -> StrategySettings:
     path = directory / f"{strategy}.json"
     try:
-        return StrategySettings.model_validate_json(path.read_text(encoding="utf-8"))
+        values = StrategySettings.model_validate_json(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return StrategySettings()
+    if values.model_fields_set - STRATEGY_FIELDS[strategy]:
+        raise ValueError("Saved settings do not apply to this strategy")
+    return values
 
 
 def save_settings(directory: Path, strategy: str, values: StrategySettings):

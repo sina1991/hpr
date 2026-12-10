@@ -7,9 +7,27 @@
 <details class="settings-panel replay-config"><summary>بازه و منبع داده</summary>
 <div class="replay-fields"><label>شروع (UTC)<input form="form" id="start" type="datetime-local" required></label><label>پایان (UTC)<input form="form" id="end" type="datetime-local"></label>
 <label>منبع<select id="replayMode"><option value="hybrid">ترکیبی · 10s + M1</option><option value="m1">M1 · OHLC</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
+<small class="replay-source-note">منبع «نمونه‌های 10s» فقط برای Replay است. Backtest از M1 یا حالت ترکیبی استفاده می‌کند.</small>
 <small id="sampleStatus" role="status"></small></details>
-<details class="settings-panel"><summary>استراتژی و اجرای Backtest</summary><form id="form" class="settings-form"><details class="research-help"><summary>راهنمای تنظیمات پژوهش و مثال‌ها</summary><dl>
-<dt>شروع و پایان (UTC)</dt><dd>بازه زمانی تحلیل. مثال: 2026-12-07 09:00 تا 12:00 UTC؛ پایان خالی یعنی آخرین داده. حداکثر ۳۱ روز.</dd>
+<details class="settings-panel"><summary>اجرای Backtest و شبیه‌سازی</summary><form id="form" class="settings-form"><fieldset><legend>استراتژی‌های فعال</legend>
+<div class="strategy-grid">
+<div class="strategy-card"><label><input type="checkbox" id="execImmediate" checked>Immediate</label></div>
+<div class="strategy-card"><label><input type="checkbox" id="execPullback" checked>Pullback (Limit)</label></div>
+<div class="strategy-card"><label><input type="checkbox" id="execImmediate25">Immediate · Pip SL</label></div>
+</div></fieldset>
+<div class="actions"><button id="run">Backtest</button><button type="button" id="live" class="secondary">شروع شبیه‌سازی زنده</button><button type="button" id="stop" class="secondary" disabled>توقف</button><button type="button" id="download" class="secondary" disabled>دانلود JSON</button></div></form><small id="message" role="status"></small></details>
+<details class="settings-panel"><summary>ویرایش و ذخیرهٔ تنظیمات استراتژی</summary>
+<form id="strategyEditor" class="settings-form">
+<label>استراتژی برای ویرایش
+<select id="strategyEditorMode">
+<option value="immediate">Immediate</option>
+<option value="pullback">Pullback (Limit)</option>
+<option value="immediate_25pip">Immediate · Pip SL</option>
+</select></label>
+<small>هر استراتژی از تنظیمات ذخیره‌شدهٔ خودش استفاده می‌کند.</small>
+<div id="strategyEditorFields" class="strategy-editor-fields"></div>
+<details class="research-help"><summary>راهنمای تنظیمات پژوهش و مثال‌ها</summary><dl>
+
 <dt>حداقل Gap ($/oz)</dt><dd>فاصله میان سایه‌های C1 و C3. مثال: High C1=2650 و Low C3=2650.30 یعنی Gap=0.30؛ حداقل 0.20 قبول، 0.50 رد.</dd>
 <dt>نسبت بدنه (Body Ratio)</dt><dd>قدر مطلق Close−Open تقسیم بر High−Low کندل دوم. مثال: بدنه 1.2 و دامنه 2 یعنی 0.60.</dd>
 <dt>موقعیت Close</dt><dd>محل بسته‌شدن در جهت اسپایک. مثال صعودی: Low=2650، High=2652، Close=2651.5 یعنی 0.75؛ نزولی از سقف محاسبه می‌شود.</dd>
@@ -21,36 +39,18 @@
 <dt>Spread</dt><dd>اختلاف کامل Bid/Ask به دلار بر اونس؛ 0.30 یعنی 0.15 هزینه در هر سمت اجرا.</dd>
 <dt>Slippage</dt><dd>لغزش نامطلوب هر اجرا به دلار بر اونس؛ 0.05 یعنی 0.05 در ورود و 0.05 در خروج.</dd>
 <dt>Commission</dt><dd>کارمزد ثابت هر اجرا به دلار؛ 0.10 یعنی 0.20 برای ورود و خروج کامل، مستقل از حجم.</dd>
-</dl><p>تمام اعداد نمونه فرضی‌اند، نه هزینه واقعی بروکر یا توصیه معاملاتی. تنظیمات Gap و Body و Close روی تشخیص زنده نیز اثر دارند؛ سایر فیلدها مختص شبیه‌سازی هستند.</p></details><fieldset><legend>استراتژی‌های فعال</legend>
-<div class="strategy-grid">
-<div class="strategy-card"><label><input type="checkbox" id="execImmediate" checked>Immediate</label></div>
-<div class="strategy-card"><label><input type="checkbox" id="execPullback" checked>Pullback (Limit)</label></div>
-<div class="strategy-card"><label><input type="checkbox" id="execImmediate25">Immediate · Pip SL</label></div>
-</div></fieldset>
-<fieldset><legend>تشخیص P-Gap</legend><div class="settings-grid"><label>حداقل Gap ($/oz)<input name="min_gap" type="number" min="0" step="any" value="0" required></label>
-<label>نسبت بدنه<input name="body" type="number" min="0" max="1" step=".05" value=".6" required></label>
-<label>موقعیت Close<input name="location" type="number" min="0" max="1" step=".05" value=".75" required></label></div></fieldset>
-<fieldset><legend>حجم و هزینه‌های شبیه‌سازی</legend><div class="settings-grid"><label>سرمایه ($)<input name="capital" type="number" min=".01" step="any" value="10000" required></label>
-<label>حجم (oz)<input name="quantity" type="number" min=".001" step="any" value="1" required></label>
-<label>Spread<input name="spread" type="number" min="0" step="any" value="0" required></label>
-<label>Slippage<input name="slippage" type="number" min="0" step="any" value="0" required></label>
-<label>Commission<input name="commission" type="number" min="0" step="any" value="0" required></label></div></fieldset><div class="actions"><button id="run">Backtest</button><button type="button" id="live" class="secondary">شروع شبیه‌سازی زنده</button><button type="button" id="stop" class="secondary" disabled>توقف</button><button type="button" id="download" class="secondary" disabled>دانلود JSON</button></div></form><small id="message" role="status"></small></details>
-<details class="settings-panel"><summary>ویرایش و ذخیرهٔ تنظیمات استراتژی</summary>
-<form id="strategyEditor" class="settings-form">
-<label>استراتژی برای ویرایش
-<select id="strategyEditorMode">
-<option value="immediate">Immediate</option>
-<option value="pullback">Pullback (Limit)</option>
-<option value="immediate_25pip">Immediate · Pip SL</option>
-</select></label>
-<div id="strategyEditorFields" class="settings-grid"></div>
+</dl><p>تمام اعداد نمونه فرضی‌اند، نه هزینه واقعی بروکر یا توصیه معاملاتی. فیلترهای P-Gap برای همان استراتژی ذخیره و اجرا می‌شوند.</p></details>
 <div class="actions"><button id="saveStrategy" type="submit" disabled>ذخیرهٔ تنظیمات</button></div>
 <small id="strategyEditorStatus" role="status"></small>
 </form></details>
 
 <details class="settings-panel"><summary>تنظیمات چارت و خطوط</summary>
 <div class="settings-form">
-<fieldset><legend>نمایش روی چارت</legend><div class="settings-toggles"><label><input type="checkbox" id="showGaps" checked> P-Gap</label><label><input type="checkbox" id="showAllGaps"> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" checked> معاملات</label><label><input type="checkbox" id="showSMA"> SMA 20</label><label><input id="chartShift" type="checkbox">Chart Shift</label><label><input id="chartCrosshair" type="checkbox">Crosshair</label><label><input id="showPriceLine" type="checkbox" checked> نمایش</label></div></fieldset>
+<fieldset><legend>نمایش روی چارت</legend>
+<label>فیلتر P-Gap روی چارت زنده<select id="liveGapStrategy">
+<option value="immediate">Immediate</option><option value="pullback">Pullback (Limit)</option>
+<option value="immediate_25pip">Immediate · Pip SL</option></select></label>
+<div class="settings-toggles"><label><input type="checkbox" id="showGaps" checked> P-Gap</label><label><input type="checkbox" id="showAllGaps"> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" checked> معاملات</label><label><input type="checkbox" id="showSMA"> SMA 20</label><label><input id="chartShift" type="checkbox">Chart Shift</label><label><input id="chartCrosshair" type="checkbox">Crosshair</label><label><input id="showPriceLine" type="checkbox" checked> نمایش</label></div></fieldset>
 <fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" checked>Immediate</label><label><input type="checkbox" id="displayPullback" checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" checked>Immediate · Pip SL</label></div></fieldset>
 <div class="line-settings"><fieldset class="line-setting" data-line-style="colorENTRY">
 <legend>ورود (Entry)</legend><span class="line-preview" aria-hidden="true"></span>

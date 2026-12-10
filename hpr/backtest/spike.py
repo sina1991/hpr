@@ -85,3 +85,17 @@ def scan(bars, config=SpikeConfig()):
                 candles=count,discontinuities=detector.discontinuities,
                 gaps=len(events),qualified_spikes=sum(e["qualified"] for e in events),
                 events=events)
+
+
+
+def combine_strategy_events(events_by_strategy):
+    """Show each gap once and retain the strategies that qualified it."""
+    combined = {}
+    for strategy, events in events_by_strategy.items():
+        for event in events:
+            row = combined.setdefault(event["third_time"], dict(
+                event, qualified=False, qualified_strategies=[]))
+            if event["qualified"]:
+                row["qualified"] = True
+                row["qualified_strategies"].append(strategy)
+    return [combined[stamp] for stamp in sorted(combined)]

@@ -82,7 +82,7 @@
  async function manual(action,strategy){if(busy||!session)return;pause();busy=true;try{state=await request('research/replay/'+session+'/action?'+new URLSearchParams({action,strategy}),'POST');draw()}catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
  async function init(play=false){if(busy||!$('form').reportValidity())return;pause();busy=true;try{
 
-   let q=researchParams();q.set("strategies",selectedStrategies());const start=parse('start'),end=parse('end');
+   let q=researchParams();const start=parse('start'),end=parse('end');
    if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('مبدأ و پایان را انتخاب کنید');
    q.set('start',start);q.set('end',end+60);q.set('mode',$('replayMode').value);
    if(session)await request('research/replay/'+session,'DELETE');

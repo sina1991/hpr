@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
-from .backtest.spike import SpikeConfig, scan
+from .backtest.spike import SpikeConfig, combine_strategy_events, scan
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
@@ -67,7 +67,7 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/chart")
     def live_chart(limit: int = 240, min_gap: float = 0, body: float = .6,
-                   location: float = .75):
+                   location: float = .75, strategy: str | None = None):
         try:
             if not 30 <= limit <= 1000:
                 raise ValueError("limit must be 30..1000")
@@ -75,7 +75,8 @@ def create_app(path=None, *, root_path=""):
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
             rows = store.candles(limit=limit + 2, include_open=True)
-            detector = SpikeDetector(SpikeConfig(min_gap, body, location))
+            config = read_preset(strategy).detector_config() if strategy else SpikeConfig(min_gap, body, location)
+            detector = SpikeDetector(config)
             events = []
             for row in rows:
                 if not row["is_open"]:
@@ -83,7 +84,7 @@ def create_app(path=None, *, root_path=""):
                     if event:
                         events.append(asdict(event))
             visible = rows[-limit:]
-            return {"candles": visible, "events": events, "collector": {
+            return {"candles": visible, "events": events, "strategy": strategy, "collector": {
                 "last_success": store.status().get("last_success")}}
         except ValueError as exc:
             raise HTTPException(400, str(exc))
@@ -228,7 +229,9 @@ def create_app(path=None, *, root_path=""):
             end=trade["exit_time"]+120*60
             bars=[b for b in replay.bars if start<=b["time"]<=end]
             if len(bars)>1000: bars=bars[:1000]
-            return dict(candles=bars,events=[e for e in replay.events if start<=e["third_time"]<=end],trade=trade)
+            events = [dict(event, qualified=trade["strategy"] in event["qualified_strategies"])
+                      for event in replay.events if start <= event["third_time"] <= end]
+            return dict(candles=bars,events=events,trade=trade)
 
     @app.post("/research/replay/{key}/action")
     def replay_action(key:str, action:str, strategy:str,request:Request):
@@ -288,18 +291,33 @@ def create_app(path=None, *, root_path=""):
             bars = read_bars(path,start,upper)
             detector = SpikeConfig(min_gap,body,location)
             cfg = Config(capital,quantity,spread,slippage,commission)
-            report = scan(bars,detector)
             if mode not in ("hybrid","m1"):
                 raise ValueError("Backtest source must be hybrid or M1")
+            if not bars:
+                raise ValueError("no closed candles in selected range")
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
+            scans = {}
+            legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
+                                  tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
             for strategy in dict.fromkeys(strategies.split(",")):
-                settings = read_preset(strategy).model_dump() if use_saved else dict(
-                    wait=wait, reward=reward, sl_buffer=sl_buffer, tp_price=tp_price,
-                    sl_price=sl_price, pip_size=pip_size)
-                results.append(dict(strategy=strategy, **run_spike(
-                    bars,cfg,detector,strategy,liquidate=not live,samples=samples,**settings)))
+                preset = read_preset(strategy) if use_saved else None
+                if preset is not None:
+                    scans[strategy] = scan(bars,preset.detector_config())
+                result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
+                                   strategy_settings={strategy:preset} if preset is not None else None,
+                                   **legacy_options)
+                if preset is not None:
+                    result["qualified_spikes"] = scans[strategy]["qualified_spikes"]
+                results.append(dict(strategy=strategy, **result))
+            if use_saved:
+                events = combine_strategy_events({name:item["events"] for name,item in scans.items()})
+                report = dict(next(iter(scans.values())), config=None, scope="any_strategy",
+                              events=events, gaps=len(events),
+                              qualified_spikes=sum(item["qualified"] for item in events))
+            else:
+                report = scan(bars,detector)
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
