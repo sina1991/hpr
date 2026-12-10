@@ -266,11 +266,12 @@ class Replay:
 
         self.events.extend(combine_strategy_events(events))
 
-    def step(self):
+    def step(self, advance_seconds=0):
         if self.cursor>=len(self.feed): return self.state()
-        stamp=self.feed[self.cursor][0]
-        while self.cursor<len(self.feed) and self.feed[self.cursor][0]==stamp:
-            _,_,kind,value=self.feed[self.cursor]
+        # Always process the next timestamp, including after a gap in observations.
+        target=max(self.feed[self.cursor][0],self.clock+advance_seconds)
+        while self.cursor<len(self.feed) and self.feed[self.cursor][0]<=target:
+            stamp,_,kind,value=self.feed[self.cursor]
             self.cursor+=1
             self.clock=stamp
             if kind!="sample":

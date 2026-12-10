@@ -16,8 +16,32 @@ function researchParams(strategies=selectedStrategies()){
 const num=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:3});
 const dt=x=>new Date(x*1000).toISOString().slice(0,16).replace('T',' ');
 const iso=x=>new Date(x*1000).toISOString().slice(0,16);
+function updateSelectedRange(){
+  for(const [field,id] of [['start','selectedRangeStart'],['end','selectedRangeEnd']]){
+    const value=$(field).value,output=$(id);
+    output.textContent=value?value.replace('T',' '):'—';
+    if(value)output.dateTime=value+'Z';
+    else output.removeAttribute('datetime');
+  }
+  const hasEnd=Boolean($('end').value);
+  $('selectedRangeEnd').hidden=!hasEnd;
+  $('openRangeEnd').hidden=hasEnd;
+}
+for(const id of ['start','end'])$(id).addEventListener('input',updateSelectedRange);
 function table(id,headers,rows){const t=$(id);t.replaceChildren();let h=t.createTHead().insertRow();headers.forEach(v=>{let c=document.createElement('th');c.textContent=v;h.append(c)});let b=t.createTBody();rows.forEach(row=>{let r=b.insertRow();row.forEach(v=>r.insertCell().textContent=v)})}
-async function status(){try{let r=await fetch('research/status');if(!r.ok)throw Error('دیتابیس در دسترس نیست');let s=await r.json();$('status').textContent=s.count+' کندل بسته‌شده';if(s.count){if(!$('start').value)$('start').value=iso(Math.max(s.first,s.last-3600));if(!$('end').value)$('end').value=iso(s.last);}}catch(e){$('status').textContent=e.message}}
+async function status(){
+  try{
+    const response=await fetch('research/status');
+    if(!response.ok)throw Error('دیتابیس در دسترس نیست');
+    const data=await response.json();
+    $('status').textContent=data.count+' کندل بسته‌شده';
+    if(data.count){
+      if(!$('start').value)$('start').value=iso(Math.max(data.first,data.last-3600));
+      if(!$('end').value)$('end').value=iso(data.last);
+    }
+  }catch(error){$('status').textContent=error.message}
+  updateSelectedRange();
+}
 function backtestSourceAvailable(){
   if($('replayMode').value!=='samples')return true;
   $('message').textContent='برای Backtest یا شبیه‌سازی، M1 یا منبع ترکیبی را انتخاب کنید.';

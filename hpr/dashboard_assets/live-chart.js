@@ -43,7 +43,7 @@
       if(!response.ok)throw Error('دریافت نمودار ناموفق بود');
       snapshot=await response.json();
       if(replaying)return;
-      if(!snapshot.candles.length){setChartState('داده موجود نیست');return}
+      if(!snapshot.candles.length){setChartState('داده موجود نیست');draw();return}
       const last=snapshot.candles.at(-1),age=Math.max(0,Math.floor(Date.now()/1000-last.time-60));
       setChartState((last.is_open?'کندل باز':'کندل بسته')+(age>180?' · قدیمی':''),last.time);
       draw();

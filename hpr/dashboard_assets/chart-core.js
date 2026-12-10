@@ -1,9 +1,52 @@
 window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, maxBars=1000}={}) {
   const $=id=>document.getElementById(ids[id]||id),canvas=$('livePrice'),shifter=$('chartShifter');
   const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure'),autoScale=$('chartAutoScale');
+  const rangeOutput=$('chartRange'),rangeStart=$('chartRangeStart'),rangeEnd=$('chartRangeEnd');
   let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null,suppressClick=false;
   const fmt=v=>Number(v).toFixed(2);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
+  function showVisibleRange(bars){
+    if(!rangeOutput)return;
+    rangeOutput.hidden=!bars.length;
+    if(!bars.length)return;
+    for(const [output,bar] of [[rangeStart,bars[0]],[rangeEnd,bars.at(-1)]]){
+      const stamp=new Date(bar.time*1000).toISOString();
+      if(output.dateTime===stamp)continue;
+      output.dateTime=stamp;
+      output.textContent=stamp.slice(0,16).replace('T',' ');
+    }
+  }
+  function drawTimeAxis(c,bars,x,width,axisTop){
+    c.save();
+    c.font='12px ui-monospace, monospace';
+    c.textAlign='center';
+    const dateWidth=c.measureText('0000-00-00').width;
+    const spacing=dateWidth+18;
+    const center=i=>Math.max(dateWidth/2+3,Math.min(width-dateWidth/2-3,x(i)));
+    const day=i=>Math.floor(bars[i].time/86400);
+    const ticks=[0];
+    const addTick=i=>{
+      if(ticks.every(j=>Math.abs(center(i)-center(j))>=spacing))ticks.push(i);
+    };
+    for(let i=1;i<bars.length;i++)if(day(i)!==day(i-1))addTick(i);
+    const interval=Math.max(1,Math.ceil(spacing/(width/bars.length)));
+    for(let i=interval;i<bars.length;i+=interval)addTick(i);
+    ticks.sort((a,b)=>a-b);
+    let previousDay;
+    for(const i of ticks){
+      const label=time(bars[i].time);
+      c.fillStyle='#7488a6';
+      c.fillRect(x(i),axisTop,1,5);
+      c.fillStyle='#e2e8f0';
+      c.fillText(label.slice(11),center(i),axisTop+14);
+      if(day(i)!==previousDay){
+        c.fillStyle='#a5b5cc';
+        c.fillText(label.slice(0,10),center(i),axisTop+31);
+        previousDay=day(i);
+      }
+    }
+    c.restore();
+  }
   function aggregate(rows,minutes){
     if(minutes===1)return rows;
     const result=[];
@@ -27,7 +70,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if(!w||!h)return;
     const d=window.devicePixelRatio||1;canvas.width=w*d;canvas.height=h*d;
     const c=canvas.getContext('2d');c.scale(d,d);
-    const right=76,top=18,bottom=28,pw=Math.max(1,w-right),ph=h-top-bottom;
+    const right=76,top=18,bottom=43,pw=Math.max(1,w-right),ph=h-top-bottom;
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
     const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
@@ -105,8 +148,8 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
       c.fillStyle=(rgb[0]*299+rgb[1]*587+rgb[2]*114)>150000?'#101827':'white';
       c.fillText(fmt(last.close),pw+5,y(last.close));
     }
-    const interval=Math.max(1,Math.ceil(bars.length/Math.max(2,Math.floor(candleWidth/100))));
-    for(let i=0;i<bars.length;i+=interval){c.fillStyle='#a5b5cc';c.fillText(time(bars[i].time).slice(11),Math.min(x(i),pw-42),h-12)}
+    drawTimeAxis(c,bars,x,candleWidth,h-bottom);
+    showVisibleRange(bars);
     if(cross){
       const point=chartPoint(cross);
       if(point){
@@ -119,8 +162,8 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         if(crossToggle?.checked){
           const label=time(stamp)+' UTC',width=c.measureText(label).width+10;
           const left=Math.max(0,Math.min(pw-width,cross.x-width/2));
-          c.fillStyle='#334155';c.fillRect(left,h-22,width,19);
-          c.fillStyle='white';c.fillText(label,left+5,h-12);
+          c.fillStyle='#334155';c.fillRect(left,h-39,width,19);
+          c.fillStyle='white';c.fillText(label,left+5,h-29);
         }
         if(point.index<bars.length)selected=bars[point.index].time;
       }
@@ -343,7 +386,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   return {setData(data,{reset=false}={}){
     snapshot=data;
     if(reset){back=0;selected=null;cross=null;levels=[];clearMeasurement();priceRange=null;scaleDrag=null;autoScale?.setAttribute('aria-pressed','true');viewCount=Number($('liveLimit').value)}
-    if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;shifter.disabled=true;shifter.max='0';shifter.value='0';$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';return}
+    if(!snapshot?.candles.length){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);geometry=null;shifter.disabled=true;shifter.max='0';shifter.value='0';$('liveQuote').textContent='—';$('liveDetail').textContent='داده‌ای برای نمایش وجود ندارد';showVisibleRange([]);return}
     draw();
   },draw,focus(stamp){
     if(!snapshot?.candles.length)return;

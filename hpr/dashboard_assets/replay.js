@@ -1,6 +1,6 @@
 (() => {
  const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(2);
- let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null;
+ let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null,playhead=null;
  let showing=false, applied="";
  const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["settings_revision",strategySettingsRevision],["mode",$('replayMode').value]]).toString();
  $('form').addEventListener("invalid",e=>{for(let el=e.target;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true},true);
@@ -23,7 +23,7 @@
  const stamp=x=>new Date(x*1000).toISOString().slice(0,19).replace('T',' ');
  const field=x=>new Date(x*1000).toISOString().slice(0,16);
  const parse=id=>Math.floor(Date.parse($(id).value+'Z')/1000);
- function pause(){running=false;clearTimeout(timer);timer=null;$('replayPlay').textContent='▶ پخش'}
+ function pause(){running=false;clearTimeout(timer);timer=null;playhead=null;$('replayPlay').textContent='▶ پخش'}
  const visible=m=>$("display"+strategyControls[m]).checked;
  for(const name of Object.values(strategyControls))$("display"+name).addEventListener("input",draw);
  const tabs=[...document.querySelectorAll('[data-trade-tab]')];
@@ -100,16 +100,41 @@
    if(activeStrategy===scope)$('tradeReport').open=true;
    if(play)playSession();
  }catch(e){$('replayStatus').textContent=e.message}finally{busy=false}}
- function schedule(){if(!running||!state||state.finished)return;timer=setTimeout(step,Math.max(30,state.next_delay*1000/Number($('replaySpeed').value)))}
- async function step(){if(busy||!session||state?.finished)return;busy=true;try{state=await request('research/replay/'+session+'/step','POST');draw()}catch(e){pause();$('replayStatus').textContent=e.message}finally{busy=false;if(running)schedule()}}
+ function schedule(previousFrame=performance.now()){
+   if(!running||!state||state.finished)return;
+   const speed=Number($('replaySpeed').value);
+   // Fast playback processes every observation while targeting one redraw per 100 ms.
+   const fast=speed>120,clock=Math.max(state.clock,playhead??state.clock);
+   const next=state.clock+state.next_delay;
+   const delay=Math.max(fast?100:30,(next-clock)*1000/speed);
+   const advanceSeconds=fast?Math.min(120,Math.floor(clock+delay*speed/1000-state.clock)):0;
+   timer=setTimeout(()=>{
+     playhead=fast?state.clock+advanceSeconds:null;
+     step(advanceSeconds);
+   },Math.max(0,previousFrame+delay-performance.now()));
+ }
+ async function step(advanceSeconds=0){
+   if(busy||!session||state?.finished)return;
+   busy=true;
+   const frame=performance.now(),query=advanceSeconds?'?advance_seconds='+advanceSeconds:'';
+   try{state=await request('research/replay/'+session+'/step'+query,'POST');draw()}
+   catch(e){pause();$('replayStatus').textContent=e.message}
+   finally{busy=false;if(running)schedule(frame)}
+ }
  function playSession(){focused=null;showing=true;draw();running=true;$('replayPlay').textContent='Ⅱ مکث';$('replayStatus').textContent='در حال بازپخش';schedule()}
  $('replayInit').onclick=()=>init();
  $('replayPlay').onclick=()=>{if(busy)return;if(running){pause();$('replayStatus').textContent='مکث';return}if(!session||state.finished||settings()!==applied){init(true);return}playSession()};
  $('replayStep').onclick=async()=>{pause();if(!session||settings()!==applied)await init();if(!session||settings()!==applied)return;showing=true;step()};
  window.addEventListener('hpr-replay-exit',()=>{showing=false;pause();picking=false;$('replayStatus').textContent='';$('replayQuote').hidden=true});
- $('replaySpeed').onchange=()=>{if(running&&!busy){clearTimeout(timer);schedule()}};
+ $('replaySpeed').onchange=()=>{playhead=null;if(running&&!busy){clearTimeout(timer);schedule()}};
  $('replayPick').onclick=()=>{picking=true;$('replayStatus').textContent='روی یک کندل نمودار زنده کلیک کنید'};
- window.addEventListener('hpr-candle-selected',e=>{if(picking){$('start').value=field(e.detail);picking=false;$('replayStatus').textContent='مبدأ انتخاب شد؛ بازه را آماده‌سازی کنید'}});
+ window.addEventListener('hpr-candle-selected',e=>{
+   if(!picking)return;
+   $('start').value=field(e.detail);
+   $('start').dispatchEvent(new Event('input',{bubbles:true}));
+   picking=false;
+   $('replayStatus').textContent='مبدأ انتخاب شد؛ بازه را آماده‌سازی کنید';
+ });
  $('startStrategyReplay').onclick=()=>init(true);
  window.addEventListener('hpr-strategy-tab-changed',()=>draw({chart:false}));
  $('replayExport').onclick=()=>{

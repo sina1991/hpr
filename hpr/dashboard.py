@@ -11,7 +11,7 @@ import time
 import uuid
 import json
 from contextlib import closing
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
@@ -261,13 +261,13 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(503,"Replay market data unavailable") from exc
 
     @app.post("/research/replay/{key}/step")
-    def replay_step(key:str,request:Request):
+    def replay_step(key:str,request:Request,advance_seconds:int=Query(default=0,ge=0,le=120)):
         with guard:
             require_owner(key,request)
             _,replay,owner=sessions[key]
             sessions[key]=(time.monotonic(),replay,owner)
             try:
-                state=replay.step()
+                state=replay.step(advance_seconds)
                 persist(key,replay,state)
                 track_replay(key,replay,state,owner)
                 return state

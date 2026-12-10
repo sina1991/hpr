@@ -94,6 +94,35 @@ def test_replay_with_legacy_market_data_and_separate_ledger(tmp_path, monkeypatc
     assert '10-second samples are unavailable' in missing.json()['detail']
 
 
+def test_fast_replay_matches_single_steps_across_observations_and_gaps(tmp_path):
+    path = tmp_path / 'market.sqlite'
+    with Store(path).connect() as db:
+        db.executemany('INSERT INTO candles VALUES(?,?,?,?,?,NULL,0)', [
+            (0, 100, 102, 99, 101), (60, 101, 110, 100, 110),
+            (120, 109, 112, 108, 111), (180, 111, 116, 105, 109),
+            (900, 109, 115, 109, 114),
+        ])
+    client = TestClient(create_app(path))
+    url = '/research/replay?start=0&end=960'
+    fast = client.post(url).json()['session']
+    manual = client.post(url).json()['session']
+    fast_step = f'/research/replay/{fast}/step'
+    assert client.post(fast_step + '?advance_seconds=121').status_code == 422
+
+    first = client.post(fast_step + '?advance_seconds=120').json()
+    assert first['clock'] == 120
+    second = client.post(fast_step + '?advance_seconds=120').json()
+    assert second['clock'] == 240
+    third = client.post(fast_step + '?advance_seconds=120').json()
+    assert third['clock'] == 900
+    finished = client.post(fast_step + '?advance_seconds=120').json()
+    assert finished['finished']
+
+    frames = [client.post(f'/research/replay/{manual}/step').json() for _ in range(7)]
+    assert [frame['clock'] for frame in frames] == [0, 60, 120, 180, 240, 900, 960]
+    assert finished == frames[-1]
+
+
 def test_dashboard_can_use_an_isolated_url_prefix(tmp_path):
     path = tmp_path / 'test.sqlite3'
     Store(path)
