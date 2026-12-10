@@ -177,3 +177,23 @@ def test_strategy_json_roundtrip_previews_before_saving(tmp_path):
     assert not (tmp_path / 'strategy-settings').exists()
     assert client.put(fixed, json=preview.json()).status_code == 200
     assert client.get(fixed + '/export').json() == document
+
+
+def test_each_strategy_has_its_own_visual_guide(tmp_path):
+    client = TestClient(create_app(tmp_path / 'unused.sqlite3', root_path='/hprtest'))
+    page = client.get('/').text
+    guides = {
+        'immediate': ('immediateGuide', 'immediate.png'),
+        'pullback': ('pullbackGuide', 'pullback.png'),
+        'immediate_25pip': ('fixedPipGuide', 'immediate-pip-sl.png'),
+        'range_breakout': ('rangeBreakoutGuide', 'range-breakout.png'),
+    }
+    for strategy, (element, asset) in guides.items():
+        details = page.split(f'id="{element}"', 1)[1].split('</details>', 1)[0]
+        assert f'data-strategy-guide="{strategy}"' in details
+        assert f'href="research/assets/{asset}"' in details
+        assert f'src="research/assets/{asset}"' in details
+        response = client.get(f'/research/assets/{asset}')
+        assert response.status_code == 200
+        assert response.headers['content-type'] == 'image/png'
+        assert response.content.startswith(b'\x89PNG\r\n\x1a\n')

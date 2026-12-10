@@ -261,6 +261,7 @@ importer.addEventListener('change',async()=>{
 });
 
 const tabs=[...document.querySelectorAll('#strategyTabs [role=tab]')];
+const guides=document.querySelectorAll('[data-strategy-guide]');
 function selectStrategyTab(tab){
   activeStrategy=tab.dataset.strategy;
   for(const item of tabs){
@@ -272,7 +273,7 @@ function selectStrategyTab(tab){
   $(tab.getAttribute('aria-controls')).append(workspace);
   workspace.hidden=false;
   $('strategySettingsPanel').hidden=activeStrategy==='compare';
-  $('rangeBreakoutGuide').hidden=activeStrategy!=='range_breakout';
+  for(const guide of guides)guide.hidden=guide.dataset.strategyGuide!==activeStrategy;
   $('compareChoices').hidden=activeStrategy!=='compare';
   loadStrategyEditor(activeStrategy);
   eventLimit=tradeLimit=100;

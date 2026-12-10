@@ -40,7 +40,8 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "range-breakout.png"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js",
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
