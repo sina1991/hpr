@@ -12,9 +12,9 @@
  const field=x=>new Date(x*1000).toISOString().slice(0,16);
  const parse=id=>Math.floor(Date.parse($(id).value+'Z')/1000);
  function pause(){running=false;clearTimeout(timer);timer=null;$('replayPlay').textContent='▶ پخش'}
- const visible=m=>$(m==="immediate"?"displayImmediate":"displayPullback").checked;
+ const visible=m=>$("display"+strategyControls[m]).checked;
  const styles=()=>Object.fromEntries(["ENTRY","SL","TP"].map(k=>[k,{color:$("color"+k).value,dash:$("dash"+k).value,width:Math.max(1,Math.min(5,Number($("width"+k).value)||1))}]));
- for(const id of ["displayImmediate","displayPullback",...["ENTRY","SL","TP"].flatMap(k=>["color"+k,"dash"+k,"width"+k])])$(id).addEventListener("input",draw);
+ for(const id of [...Object.values(strategyControls).map(name=>"display"+name),...["ENTRY","SL","TP"].flatMap(k=>["color"+k,"dash"+k,"width"+k])])$(id).addEventListener("input",draw);
  const tabs=[...document.querySelectorAll('[data-trade-tab]')];
  for(const tab of tabs)tab.onclick=()=>{
    for(const item of tabs){
@@ -40,7 +40,7 @@
    $('replayQuote').hidden=!showing;
    $('replayQuote').textContent=stamp(state.clock)+' UTC | '+fmt(state.price)+' USD';
    const candles=[...state.candles.map(b=>({...b,is_open:false})),...(state.partial?[{...state.partial,is_open:true}]:[])];
-   const results=['immediate','pullback'].filter(visible).map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
+   const results=Object.keys(strategyControls).filter(visible).map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
    if(showing)frame({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])].filter(t=>visible(t.strategy)),lineStyles:styles()});
    const count=state.open_trades.length+state.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';

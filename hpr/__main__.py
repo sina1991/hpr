@@ -15,6 +15,7 @@ def main():
     sub.add_parser('api')
     web = sub.add_parser('dashboard')
     web.add_argument('--port',type=int,default=8768)
+    web.add_argument('--root-path', default='')
     collect = sub.add_parser('collect')
     collect.add_argument('--once', action='store_true')
     migration = sub.add_parser('import-history', help='import a legacy SQLite snapshot once')
@@ -29,7 +30,7 @@ def main():
     cfg = Settings.from_env()
     if args.command == 'dashboard':
         from .dashboard import create_app
-        uvicorn.run(create_app(cfg.db_path),host='127.0.0.1',port=args.port)
+        uvicorn.run(create_app(cfg.db_path, root_path=args.root_path),host='127.0.0.1',port=args.port)
     elif args.command == 'paper-replay':
         try:
             paper_replay(args, cfg.db_path)

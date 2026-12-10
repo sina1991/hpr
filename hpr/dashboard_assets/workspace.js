@@ -3,7 +3,7 @@
   const grid=document.getElementById('slotGrid'), catalog=document.getElementById('moduleCatalog');
   const modules=Array.from(grid.querySelectorAll('[data-module]'));
   const registry=new Map(modules.map(el=>[el.dataset.module,el]));
-  const key='hpr.eurousd.workspace.v1';
+  const key='hpr.eurousd.workspace.v1'+(new URL(document.baseURI).pathname==='/'?'':new URL(document.baseURI).pathname);
   const defaults=()=>modules.map(el=>({id:el.dataset.module,visible:true,pinned:true,locked:false,minimized:false,width:['live-chart','replay','replay-trades','settings','chart','equity','events','trades'].includes(el.dataset.module)?'full':'half'}));
   let slots=defaults(), editing=false, overview=true;
   try {

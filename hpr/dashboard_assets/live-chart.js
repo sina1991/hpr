@@ -10,6 +10,12 @@
     chart.setData(detail.snapshot,{reset});
     if(detail.focus!=null)chart.focus(detail.focus);
   });
+  window.addEventListener("hpr-backtest-frame",({detail})=>{
+    replaying=true;
+    $("liveState").textContent="معاملات بک‌تست";
+    chart.setData(detail.snapshot,{reset:true});
+    if(Number.isFinite(detail.focus))chart.focus(detail.focus);
+  });
   async function refresh(){
     if(busy||replaying)return;busy=true;
     try{
