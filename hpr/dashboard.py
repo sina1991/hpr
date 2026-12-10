@@ -23,9 +23,10 @@ from .backtest.engine import Config, run
 from dataclasses import asdict
 
 from .backtest.moving_average_pullback import EMA_PERIOD
+from .backtest.strategy_pack import PACK, SESSION, VOLUME_STRATEGIES
 from .backtest.advanced_patterns import (
     AVERAGE_PERIOD, BOLLINGER_REENTRY, EMA_CHANNEL, PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION,
-    SHORT_WINDOWS, TRENDLINE, VWAP_RECLAIM,
+    SHORT_WINDOWS, TRENDLINE,
 )
 from .backtest.candle_patterns import COMPRESSION, INSIDE_BAR, OPENING_RANGE, SWING_SWEEP
 from .backtest.confirmation_patterns import ATR_PERIOD, DONCHIAN_ATR, DOUBLE_TOP_BOTTOM, OUTSIDE_BAR, STRUCTURE_RETEST
@@ -49,7 +50,7 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
+        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
                         "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "second-pullback-breakout.png", "three-bar-reversal.png", "vwap-reclaim.png", "prior-day-breakout.png", "prior-day-rejection.png", "ema-channel-breakout.png", "bollinger-reentry.png", "trendline-breakout.png", "flag-breakout.png", "failed-outside-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
@@ -110,7 +111,7 @@ def create_app(path=None, *, root_path=""):
                 lookback = preset.swing_max_age + preset.retest_bars + 3
             elif strategy in SHORT_WINDOWS:
                 lookback = SHORT_WINDOWS[strategy][0]
-            elif strategy == VWAP_RECLAIM:
+            elif strategy in VOLUME_STRATEGIES:
                 lookback = 1440
             elif strategy in (PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION):
                 lookback = 2880
@@ -120,6 +121,10 @@ def create_app(path=None, *, root_path=""):
                 lookback = AVERAGE_PERIOD + 2
             elif strategy == TRENDLINE:
                 lookback = preset.swing_max_age + 3
+            elif strategy in PACK:
+                lookback = 2880 if PACK[strategy][0] in SESSION else 150
+                if strategy in VOLUME_STRATEGIES:
+                    lookback = 1440
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
@@ -127,14 +132,14 @@ def create_app(path=None, *, root_path=""):
                 if not row["is_open"]:
                     event = detector.on_bar(Candle(
                         *(row[key] for key in ("time", "open", "high", "low", "close")),
-                        tick_volume=row["tick_volume"] if strategy == VWAP_RECLAIM else None,
+                        tick_volume=row["tick_volume"] if strategy in VOLUME_STRATEGIES else None,
                     ))
                     if event:
                         events.append(asdict(event))
             visible = rows[-limit:]
             result = {"candles": visible, "events": events, "strategy": strategy, "collector": {
                 "last_success": store.status().get("last_success")}}
-            if strategy == VWAP_RECLAIM:
+            if strategy in VOLUME_STRATEGIES:
                 result["vwap"] = detector.coverage()
             return result
         except ValueError as exc:
@@ -412,7 +417,7 @@ def create_app(path=None, *, root_path=""):
             if upper is None or upper-start > 31*86400:
                 raise ValueError("Select at most 31 days per dashboard run")
             enabled = dict.fromkeys(strategies.split(","))
-            bars = read_bars(path, start, upper, include_volume=VWAP_RECLAIM in enabled)
+            bars = read_bars(path, start, upper, include_volume=bool(VOLUME_STRATEGIES.intersection(enabled)))
             detector = SpikeConfig(min_gap,body,location)
             cfg = Config(capital,quantity,spread,slippage,commission)
             if mode not in ("hybrid","m1"):

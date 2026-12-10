@@ -12,6 +12,7 @@ from .backtest.advanced_patterns import (
     ShortWindowPattern, TrendlineBreakout, VWAPReclaim,
 )
 from .backtest.engine import Config
+from .backtest.strategy_pack import PACK, SESSION, VWAP_FIRST, detector as pack_detector
 from .backtest.spike import SpikeConfig, SpikeDetector
 from .backtest.range_breakout import RangeBreakoutDetector
 
@@ -33,11 +34,13 @@ BREAKOUT_RETEST_STRATEGY = "breakout_retest"
 FAILED_BREAKOUT_STRATEGY = "failed_breakout"
 MOVING_AVERAGE_PULLBACK_STRATEGY = "moving_average_pullback"
 RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY})
-NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | CONFIRMATION_STRATEGIES | ADVANCED_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
+NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | CONFIRMATION_STRATEGIES | ADVANCED_STRATEGIES | PACK.keys() | {MOVING_AVERAGE_PULLBACK_STRATEGY}
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 PATTERN_FIELDS = {
+    **{key: {"session_start_minute"} if number in SESSION - {36} or key == VWAP_FIRST else set()
+       for key, (number, _) in PACK.items()},
     **dict.fromkeys(ADVANCED_STRATEGIES, frozenset()),
     VWAP_RECLAIM: {"session_start_minute"},
     BOLLINGER_REENTRY: {"bollinger_deviation"},
@@ -136,6 +139,8 @@ class StrategySettings(BaseModel):
             return BollingerReentry(self.bollinger_deviation)
         if strategy == TRENDLINE:
             return TrendlineBreakout(self.swing_max_age)
+        if strategy in PACK:
+            return pack_detector(strategy, self)
         return SpikeDetector(self.detector_config())
 
     def execution_config(self) -> Config:

@@ -5,7 +5,7 @@ from collections import defaultdict
 import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
-from .advanced_patterns import VWAP_RECLAIM
+from .strategy_pack import VOLUME_STRATEGIES
 from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
@@ -51,7 +51,7 @@ class Replay:
         with closing(Store(path,read_only=True).connect()) as db:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
-            fields = "time,open,high,low,close,tick_volume" if VWAP_RECLAIM in enabled else "time,open,high,low,close"
+            fields = "time,open,high,low,close,tick_volume" if VOLUME_STRATEGIES.intersection(enabled) else "time,open,high,low,close"
             rows = db.execute(
                 f"SELECT {fields} FROM candles WHERE is_open=0 AND time>=? AND time+60<=? ORDER BY time",
                 (start, end),
@@ -323,7 +323,7 @@ class Replay:
             if p:
                 pnl=(self.fill(mode,self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.configs[mode].quantity-2*self.configs[mode].commission
                 opened.append(dict(p,unrealized=pnl))
-        vwap = self.detectors.get(VWAP_RECLAIM)
+        vwap = next((item for name, item in self.detectors.items() if name in VOLUME_STRATEGIES), None)
         coverage = dict(self.coverage)
         if vwap is not None:
             coverage["vwap"] = vwap.coverage()
@@ -359,7 +359,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
             gaps+=1; missing+=(b.time-previous)//60-1
         previous=b.time
         digest.update(struct.pack(">qdddd",b.time,b.open,b.high,b.low,b.close))
-        if mode == VWAP_RECLAIM:
+        if mode in VOLUME_STRATEGIES:
             digest.update(struct.pack(">q", b.tick_volume if b.tick_volume is not None else -1))
         points=samples.get(b.time,())
         covered+=bool(points)
@@ -382,7 +382,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     data = dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered,
                 first_time=bars[0].time, last_time=bars[-1].time, gaps=gaps,
                 absent_minutes=missing, sha256=digest.hexdigest())
-    if mode == VWAP_RECLAIM:
+    if mode in VOLUME_STRATEGIES:
         data["vwap"] = r.detectors[mode].coverage()
     return dict(config=asdict(config),exit_overrides=settings.model_dump(include={"sl_price", "tp_price"}),
         strategy_settings=settings.model_dump(include=STRATEGY_FIELDS[mode]),data=data,
