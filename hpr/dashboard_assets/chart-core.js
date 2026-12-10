@@ -85,6 +85,17 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     if($('showGaps').checked)for(const e of snapshot.events){
       if(!e.qualified&&!$('showAllGaps').checked)continue;
       const i=index.get(Math.floor(e.third_time/(tf*60))*tf*60);if(i===undefined)continue;
+      if(e.kind==='moving_average_pullback'){
+        const pullback=index.get(Math.floor(e.pullback_time/(tf*60))*tf*60);
+        c.strokeStyle=strategyColors[e.kind];
+        if(pullback!==undefined){
+          c.beginPath();c.moveTo(x(pullback),y(e.pullback_ema));
+          c.lineTo(x(i),y(e.ema));c.stroke();
+          c.beginPath();c.arc(x(pullback),y(e.pullback_ema),4,0,Math.PI*2);c.stroke();
+        }
+        c.beginPath();c.arc(x(i),y(e.confirmation_close),4,0,Math.PI*2);c.stroke();
+        continue;
+      }
       if(e.range_start!=null){
         const rangeStart=Math.floor(e.range_start/(tf*60))*tf*60;
         const first=bars.findIndex(bar=>bar.time>=rangeStart);

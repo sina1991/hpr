@@ -8,7 +8,7 @@ import sqlite3
 BOOLEAN_FIELDS = {
     "showGaps", "showAllGaps", "showTrades", "showSMA", "chartShift", "chartCrosshair",
     "showPriceLine", "displayImmediate", "displayPullback", "displayImmediate25",
-    "displayRangeBreakout", "displayBreakoutRetest", "execBreakoutRetest", "displayFailedBreakout", "execFailedBreakout", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
+    "displayRangeBreakout", "displayBreakoutRetest", "execBreakoutRetest", "displayFailedBreakout", "execFailedBreakout", "displayMovingAveragePullback", "execMovingAveragePullback", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
 }
 LINE_PREFIXES = ("ENTRY", "SL", "TP")
 COLOR_FIELDS = {f"color{line}" for line in LINE_PREFIXES} | {"priceLineColor"}
@@ -17,11 +17,11 @@ DASH_OPTIONS = {"dash", "solid", "dot"}
 OPTIONS = {
     "replayMode": {"hybrid", "m1", "samples"},
     "replaySpeed": {"1", "2", "5", "10", "30", "60", "120", "240", "480", "960", "1200"},
-    "preferredStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "compare"},
+    "preferredStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "moving_average_pullback", "compare"},
     "liveLimit": {"60", "120", "240", "480", "1000"},
     "chartTF": {"1", "5", "15", "60"},
     "chartType": {"candles", "line", "ohlc"},
-    "liveGapStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout"},
+    "liveGapStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "moving_average_pullback"},
     **{f"dash{line}": DASH_OPTIONS for line in LINE_PREFIXES},
     "priceLineDash": DASH_OPTIONS,
 }

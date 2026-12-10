@@ -1,7 +1,7 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", moving_average_pullback: "MovingAveragePullback"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", moving_average_pullback: "#fbbf24"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -95,7 +95,7 @@ function drawBacktest(){
   const events=s.events.filter(event=>event.qualified).slice(0,eventLimit);
   table('events',['زمان UTC','نوع','جهت','کف','سقف','اندازه','استراتژی‌های دارای سیگنال','نمودار'],
     events.map(e=>[dt(e.confirmed_at),e.kind==="p_gap"||!e.kind?"P-Gap":strategyLabel(e.kind),e.direction,
-      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high-e.range_low)),
+      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high==null?null:e.range_high-e.range_low)),
       e.qualified_strategies?.map(strategyLabel).join('، ')||'—','']));
   Array.from($('events').tBodies[0].rows).forEach((row,index)=>{
     const button=document.createElement('button');
@@ -175,6 +175,7 @@ const strategyFieldOrder={
   range_breakout:['range_bars','reward'],
   breakout_retest:['range_bars','retest_bars','tick_size','reward'],
   failed_breakout:['range_bars','failure_bars','tick_size','reward'],
+  moving_average_pullback:['tick_size','reward'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
@@ -187,7 +188,7 @@ const strategyProfiles=new Map();
 function showStrategyFields(mode, values){
   const usesRange=strategyFieldOrder[mode].includes('range_bars');
   const sections=[
-    ...(usesRange?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
+    ...(usesRange||mode==='moving_average_pullback'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
     [usesRange?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
     ['حجم و هزینه‌های این استراتژی',['capital','quantity','spread','slippage','commission']],
   ];

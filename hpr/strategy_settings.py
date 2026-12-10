@@ -12,12 +12,15 @@ from .backtest.range_breakout import RangeBreakoutDetector
 
 from .backtest.breakout_retest import BreakoutRetestDetector
 from .backtest.failed_breakout import FailedBreakoutDetector
+from .backtest.moving_average_pullback import MovingAveragePullbackDetector
 
 FIXED_STOP_STRATEGY = "immediate_25pip"
 RANGE_BREAKOUT_STRATEGY = "range_breakout"
 BREAKOUT_RETEST_STRATEGY = "breakout_retest"
 FAILED_BREAKOUT_STRATEGY = "failed_breakout"
+MOVING_AVERAGE_PULLBACK_STRATEGY = "moving_average_pullback"
 RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY})
+NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
@@ -28,6 +31,7 @@ STRATEGY_FIELDS = {
     RANGE_BREAKOUT_STRATEGY: EXECUTION_FIELDS | {"range_bars", "reward"},
     BREAKOUT_RETEST_STRATEGY: EXECUTION_FIELDS | {"range_bars", "retest_bars", "tick_size", "reward"},
     FAILED_BREAKOUT_STRATEGY: EXECUTION_FIELDS | {"range_bars", "failure_bars", "tick_size", "reward"},
+    MOVING_AVERAGE_PULLBACK_STRATEGY: EXECUTION_FIELDS | {"tick_size", "reward"},
 }
 
 
@@ -62,6 +66,8 @@ class StrategySettings(BaseModel):
             return BreakoutRetestDetector(self.range_bars, self.retest_bars)
         if strategy == FAILED_BREAKOUT_STRATEGY:
             return FailedBreakoutDetector(self.range_bars, self.failure_bars)
+        if strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
+            return MovingAveragePullbackDetector()
         if strategy == RANGE_BREAKOUT_STRATEGY:
             return RangeBreakoutDetector(self.range_bars)
         return SpikeDetector(self.detector_config())

@@ -22,7 +22,8 @@ from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
-from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+from .backtest.moving_average_pullback import EMA_PERIOD
+from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/research/assets/{name}")
     def asset(name: str):
         if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png"}:
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -83,6 +84,8 @@ def create_app(path=None, *, root_path=""):
                 lookback += preset.retest_bars + 1
             elif strategy == FAILED_BREAKOUT_STRATEGY:
                 lookback += preset.failure_bars + 1
+            elif strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
+                lookback = 5 * EMA_PERIOD + 2
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
@@ -382,7 +385,7 @@ def create_app(path=None, *, root_path=""):
             legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                   tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
             enabled = dict.fromkeys(strategies.split(","))
-            split_report = use_saved or bool(RANGE_STRATEGIES.intersection(enabled))
+            split_report = use_saved or bool(NEXT_OPEN_STRATEGIES.intersection(enabled))
             for strategy in enabled:
                 preset = read_preset(request, strategy) if use_saved else None
                 result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
@@ -390,8 +393,12 @@ def create_app(path=None, *, root_path=""):
                                    **legacy_options)
                 if split_report:
                     effective = StrategySettings.model_validate(result["strategy_settings"])
-                    config = (effective.model_dump(include={"range_bars", "retest_bars", "failure_bars"} & STRATEGY_FIELDS[strategy])
-                              if strategy in RANGE_STRATEGIES else asdict(effective.detector_config()))
+                    if strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
+                        config = {"ema_period": EMA_PERIOD}
+                    elif strategy in RANGE_STRATEGIES:
+                        config = effective.model_dump(include={"range_bars", "retest_bars", "failure_bars"} & STRATEGY_FIELDS[strategy])
+                    else:
+                        config = asdict(effective.detector_config())
                     scans[strategy] = scan_with_detector(bars,effective.signal_detector(strategy),config)
                     result["qualified_spikes"] = scans[strategy]["qualified_spikes"]
                 results.append(dict(strategy=strategy, **result))
