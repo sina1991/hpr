@@ -1,0 +1,20 @@
+[Unit]
+Description=HPR local XAUUSD API
+After=hpr-collector.service
+
+[Service]
+User=hpr-data
+Group=hpr-data
+WorkingDirectory=/opt/hpr-data/current
+EnvironmentFile=/etc/hpr-data/config.env
+ExecStart=/opt/hpr-data/current/.venv/bin/python -m hpr api
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hpr-data
+
+[Install]
+WantedBy=multi-user.target

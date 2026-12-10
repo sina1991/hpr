@@ -5,7 +5,7 @@ Scope: **collector, durable SQLite, read-only internal API only**. No dashboard,
 ## Install on Linux (Python 3.11+)
 
 ```bash
-git clone --branch feat/phase1-gold-data https://github.com/sina1991/hpr.git
+git clone --branch v1.0.0 https://github.com/sina1991/hpr.git
 cd hpr
 python3 -m venv .venv
 . .venv/bin/activate
@@ -99,3 +99,22 @@ HPR_LIVE_SMOKE=1 python -m pytest -q -m live
 Mock-based tests cover overlaps, >300 stored records, malformed bars, persistence, provisional-to-closed transitions, API contract, market schedule, backfill and error reporting. Actual Biquote accessibility/pagination is unverified until running the optional live smoke test.
 
 See `REFERENCE_BASELINES.md` for the pinned reference repositories and SHA values. No merge to `main` is performed.
+
+## پیش‌نمایش اتصال به ورود مشترک (v1.1.0-rc.1)
+
+ابزار آزمایشی `scripts/login-catalog.sh` پروژهٔ HPR را در فهرست موجود
+مخزن `sina1991/login` ثبت می‌کند. ابزار ثبت از commit ثابت دریافت می‌شود
+و قبل از اجرا با SHA-256 بررسی می‌شود. ثبت تکراری با همان URL تغییری
+ایجاد نمی‌کند. اگر فهرست وجود نداشته باشد، دستور با خطا متوقف می‌شود.
+
+این دستور برای آزمون محلی فهرست است. احراز هویت OIDC و پنل روی میزبان
+هنوز آماده نیستند. API را روی loopback نگه دارید.
+
+```bash
+bash scripts/login-catalog.sh /path/to/test-catalog.sqlite3 https://hpr.example.com
+```
+
+[راهنمای فارسی نصب آزمایشی روی Ubuntu](docs/install-ubuntu-fa.md)
+
+برای اجرای ماندگار روی Ubuntu و نصب آزمایشی ورود مشترک، از
+[راهنمای فارسی نصب](docs/install-ubuntu-fa.md) استفاده کنید.
