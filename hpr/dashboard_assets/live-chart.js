@@ -10,11 +10,17 @@
     chart.setData(detail.snapshot,{reset});
     if(detail.focus!=null)chart.focus(detail.focus);
   });
+  window.addEventListener("hpr-backtest-frame",({detail})=>{
+    replaying=true;
+    $("liveState").textContent="معاملات بک‌تست";
+    chart.setData(detail.snapshot,{reset:true});
+    if(Number.isFinite(detail.focus))chart.focus(detail.focus);
+  });
   async function refresh(){
     if(busy||replaying)return;busy=true;
     try{
       const q=new URLSearchParams({limit:1000,min_gap:document.querySelector('[name=min_gap]').value,body:document.querySelector('[name=body]').value,location:document.querySelector('[name=location]').value});
-      const response=await fetch('/research/chart?'+q,{cache:'no-store'});
+      const response=await fetch('research/chart?'+q,{cache:'no-store'});
       if(!response.ok)throw Error('دریافت نمودار ناموفق بود');
       snapshot=await response.json();
       if(replaying)return;

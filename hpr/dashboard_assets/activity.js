@@ -28,7 +28,7 @@
     if (busy) return;
     busy=true;
     try {
-      const response=await fetch(table?'/research/activity':'/watch/market',{cache:'no-store'});
+      const response=await fetch(table?'research/activity':'watch/market',{cache:'no-store'});
       if (!response.ok) throw Error('دریافت اطلاعات ناموفق بود');
       const data=await response.json();
       if (chart) return renderBars(data.candles);

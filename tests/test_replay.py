@@ -256,3 +256,32 @@ def test_direct_exit_levels_for_short_limit(tmp_path):
     result=client.get('/research/run?start=0&strategies=pullback&tp_price=106&sl_price=115').json()['results'][0]
     trade=result['trades'][0]
     assert (trade['side'],trade['entry_price'],trade['sl'],trade['tp'],trade['reason'])==('short',112,115,106,'TP')
+
+
+def test_fixed_25_pip_immediate_in_replay_and_backtest(tmp_path):
+    import pytest
+
+    path = tmp_path / 'market.sqlite'
+    store = fixture(path)
+    client = TestClient(create_app(path))
+    params = '&start=0&strategies=immediate_25pip&spread=.2&sl_price=50'
+
+    replay = client.post('/research/replay?end=300' + params)
+    assert replay.status_code == 200
+    key = replay.json()['session']
+    for _ in range(4):
+        state = client.post(f'/research/replay/{key}/step').json()
+    trade = state['open_trades'][0]
+    assert trade['type'] == 'market'
+    assert trade['entry_price'] == pytest.approx(111.1)
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.25)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(.50)
+
+    with store.connect() as db:
+        db.execute('UPDATE candles SET open=300-open, high=300-low, low=300-high, close=300-close')
+    response = client.get('/research/run?mode=m1&pip_size=.10&tp_price=180' + params)
+    assert response.status_code == 200
+    trade = response.json()['results'][0]['trades'][0]
+    assert trade['side'] == 'short'
+    assert trade['sl'] - trade['entry_price'] == pytest.approx(2.50)
+    assert trade['tp'] == 180

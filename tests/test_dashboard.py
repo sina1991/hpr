@@ -91,9 +91,38 @@ def test_replay_with_legacy_market_data_and_separate_ledger(tmp_path, monkeypatc
     assert '10-second samples are unavailable' in missing.json()['detail']
 
 
+def test_dashboard_can_use_an_isolated_url_prefix(tmp_path):
+    path = tmp_path / 'test.sqlite3'
+    Store(path)
+    client = TestClient(create_app(path, root_path='/hprtest'))
+    for route in ('/', '/watch'):
+        html = client.get(route).text
+        assert '<base href="/hprtest/">' in html
+        assert 'href="research/assets/dashboard.css"' in html
+    assert client.get('/research/assets/replay.js').status_code == 200
+    assert "request('research/replay?" in client.get('/research/assets/replay.js').text
+    assert client.get('/research/status').json()['count'] == 0
+    assert '<base href="/">' in TestClient(create_app(path)).get('/').text
+
+
 
 def test_chart_controls_are_present_in_dashboard(tmp_path):
     client = TestClient(create_app(tmp_path / 'unused.sqlite3'))
     html = client.get('/').text
     for control in ('chartShifter', 'chartShift', 'chartCrosshair', 'chartMeasure', 'chartAutoScale'):
         assert html.count(f'id="{control}"') == 1
+
+
+
+def test_live_chart_uses_collector_while_research_uses_snapshot(tmp_path, monkeypatch):
+    snapshot = tmp_path / 'snapshot.sqlite3'
+    live = tmp_path / 'live.sqlite3'
+    for path, stamp, price in ((snapshot, 0, 100), (live, 60, 200)):
+        with Store(path).connect() as db:
+            db.execute('INSERT INTO candles VALUES(?,?,?,?,?,NULL,0)', (stamp, price, price, price, price))
+    monkeypatch.setenv('HPR_LIVE_DB_PATH', str(live))
+    client = TestClient(create_app(snapshot))
+    assert client.get('/research/chart?limit=30').json()['candles'][-1]['close'] == 200
+    assert client.get('/watch/market').json()['candles'][-1]['time'] == 60
+    assert client.get('/research/status').json()['last'] == 0
+    assert client.post('/research/replay?start=0&end=60').status_code == 200
