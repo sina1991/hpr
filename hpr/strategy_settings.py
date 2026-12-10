@@ -1,5 +1,6 @@
 """Validated, per-strategy settings saved in the research state directory."""
 import os
+from typing import Literal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -51,6 +52,14 @@ class StrategySettings(BaseModel):
     @property
     def has_manual_exit(self):
         return self.tp_price is not None or self.sl_price is not None
+
+
+
+class StrategySettingsFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[1]
+    strategy: str
+    settings: StrategySettings
 
 
 def load_settings(directory: Path, strategy: str) -> StrategySettings:

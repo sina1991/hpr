@@ -11,7 +11,7 @@ import uuid
 import json
 from contextlib import closing
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
@@ -20,7 +20,7 @@ from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
-from .strategy_settings import STRATEGY_FIELDS, StrategySettings, load_settings, save_settings
+from .strategy_settings import STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -113,14 +113,36 @@ def create_app(path=None, *, root_path=""):
         settings = read_preset(strategy)
         return settings.model_dump(include=STRATEGY_FIELDS[strategy])
 
-    @app.put("/research/strategy-settings/{strategy}")
-    def update_strategy_preset(strategy: str, values: StrategySettings):
+    def validate_preset(strategy, values):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
         if values.model_fields_set - STRATEGY_FIELDS[strategy]:
             raise HTTPException(422, "Settings do not apply to this strategy")
         if not math.isfinite(values.fixed_distance) or values.fixed_distance <= 0:
             raise HTTPException(422, "Stop distance must be positive and finite")
+
+    @app.get("/research/strategy-settings/{strategy}/export")
+    def export_strategy_preset(strategy: str):
+        settings = strategy_preset(strategy)
+        return JSONResponse(
+            {"version": 1, "strategy": strategy, "settings": settings},
+            headers={"Content-Disposition": f'attachment; filename="hpr-{strategy}.json"',
+                     "Cache-Control": "no-store"},
+        )
+
+    @app.post("/research/strategy-settings/{strategy}/import")
+    def preview_strategy_preset(strategy: str, document: StrategySettingsFile):
+        if document.strategy != strategy:
+            raise HTTPException(422, "Settings file belongs to a different strategy")
+        values = document.settings
+        validate_preset(strategy, values)
+        if values.model_fields_set != STRATEGY_FIELDS[strategy]:
+            raise HTTPException(422, "Settings file is incomplete")
+        return values.model_dump(include=STRATEGY_FIELDS[strategy])
+
+    @app.put("/research/strategy-settings/{strategy}")
+    def update_strategy_preset(strategy: str, values: StrategySettings):
+        validate_preset(strategy, values)
         try:
             save_settings(settings_dir, strategy, values)
         except OSError as exc:

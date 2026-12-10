@@ -57,3 +57,15 @@
 .line-preview{grid-column:1/-1;align-self:center;display:block;margin:4px 0;border-top:var(--line-width,1px) var(--line-type,dashed) var(--line-color,#60a5fa)}
 .strategy-editor-fields{display:grid;gap:12px}
 .settings-panel>.replay-source-note{display:block;margin:0 12px 8px;color:#a5b5cc}
+.strategy-tabs{display:flex;gap:8px;overflow-x:auto;padding-block:4px 10px}
+.strategy-tabs button{width:auto;white-space:nowrap;flex:none}
+.strategy-tabs button[aria-selected=true]{border-color:#60a5fa;background:#204777}
+.strategy-panel{min-width:0}
+.strategy-run fieldset{margin-block:10px;border:1px solid #40516d;border-radius:8px}
+.strategy-run input[type=checkbox]{width:auto;margin:0}
+.strategy-run .settings-toggles label{display:flex;gap:6px;align-items:center}
+.settings-upload,.settings-download{padding:8px 10px;border:1px solid #40516d;border-radius:7px;color:inherit}
+.settings-download{align-self:center;text-decoration:none}
+.settings-upload input{max-width:210px}
+#backtestEmpty,#tradeReportState{padding-inline:12px}
+#equity{height:320px}

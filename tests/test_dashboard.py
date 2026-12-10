@@ -31,8 +31,11 @@ def test_missing_database(tmp_path):
 def test_workspace_assets(tmp_path):
     c=TestClient(create_app(tmp_path/'missing.sqlite'))
     html=c.get('/').text
-    for name in ('live-chart','summary','chart','comparison','equity','events','trades'):
-        assert f'data-module="{name}"' in html
+    for control in ('livePrice', 'comparison', 'equity', 'events', 'trades', 'tradeReport'):
+        assert html.count(f'id="{control}"') == 1
+    for name in ('immediate', 'pullback', 'immediate_25pip', 'compare'):
+        assert f'aria-controls="panel-{name}"' in html
+        assert f'role="tabpanel" aria-labelledby="tab-{name}"' in html
     for asset in ('dashboard.css','research.js','workspace.js'):
         assert c.get('/research/assets/'+asset).status_code==200
     assert c.get('/research/assets/unknown.js').status_code==404
@@ -138,8 +141,39 @@ def test_settings_form_keeps_strategy_inputs_and_chart_controls(tmp_path):
         assert f'name="{name}"' not in run_form
     assert 'id="strategyEditor"' in html
     assert 'id="liveGapStrategy"' in html
-    assert 'id="strategyEditorMode"' in html
+    assert 'id="strategyTabs"' in html
+    assert 'id="exportStrategy"' in html
+    assert 'id="importStrategy" type="file"' in html
+    assert 'id="strategyEditorMode"' not in html
     for color in ('colorENTRY', 'colorSL', 'colorTP', 'priceLineColor'):
         assert html.count(f'data-line-style="{color}"') == 1
     for input_id in ('start', 'end'):
         assert f'form="form" id="{input_id}"' in html
+
+
+def test_strategy_json_roundtrip_previews_before_saving(tmp_path):
+    client = TestClient(create_app(tmp_path / 'unused.sqlite3'))
+    fixed = '/research/strategy-settings/immediate_25pip'
+    response = client.get(fixed + '/export')
+    assert response.status_code == 200
+    assert 'attachment' in response.headers['content-disposition']
+    assert response.headers['cache-control'] == 'no-store'
+    document = response.json()
+    assert document['version'] == 1
+    assert document['strategy'] == 'immediate_25pip'
+    assert document['settings']['stop_pips'] == 25
+
+    document['settings']['stop_pips'] = 35
+    assert client.post('/research/strategy-settings/pullback/import', json=document).status_code == 422
+    assert client.post(fixed + '/import', json=dict(document, version=2)).status_code == 422
+    assert client.post(fixed + '/import', json=dict(document, settings={'stop_pips': 35})).status_code == 422
+    assert client.post(fixed + '/import', json=dict(document, settings=dict(
+        document['settings'], stop_pips=-1))).status_code == 422
+
+    preview = client.post(fixed + '/import', json=document)
+    assert preview.status_code == 200
+    assert preview.json()['stop_pips'] == 35
+    assert client.get(fixed).json()['stop_pips'] == 25
+    assert not (tmp_path / 'strategy-settings').exists()
+    assert client.put(fixed, json=preview.json()).status_code == 200
+    assert client.get(fixed + '/export').json() == document
