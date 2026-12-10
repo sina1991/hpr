@@ -1,7 +1,7 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -164,6 +164,7 @@ const strategyFieldLabels={
   quantity:['حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
+  failure_bars:['مهلت بازگشت به محدوده (کندل)',1],
   retest_bars:['مهلت بازآزمایی (کندل)',1], tick_size:['اندازهٔ یک Tick',.000001],
   stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
 };
@@ -173,6 +174,7 @@ const strategyFieldOrder={
   immediate_25pip:['stop_pips','pip_size','reward','tp_price'],
   range_breakout:['range_bars','reward'],
   breakout_retest:['range_bars','retest_bars','tick_size','reward'],
+  failed_breakout:['range_bars','failure_bars','tick_size','reward'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
@@ -183,7 +185,7 @@ let editorLoad=0;
 const strategyProfiles=new Map();
 
 function showStrategyFields(mode, values){
-  const usesRange=mode==='range_breakout'||mode==='breakout_retest';
+  const usesRange=strategyFieldOrder[mode].includes('range_bars');
   const sections=[
     ...(usesRange?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
     [usesRange?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
@@ -203,8 +205,8 @@ function showStrategyFields(mode, values){
       input.name=name;
       input.type='number';
       input.min=min;
-      input.step=['wait','range_bars','retest_bars'].includes(name)?'1':'any';
-      if(name==='range_bars'||name==='retest_bars')input.max='120';
+      input.step=['wait','range_bars','retest_bars','failure_bars'].includes(name)?'1':'any';
+      if(['range_bars','retest_bars','failure_bars'].includes(name))input.max='120';
       if(name==='body'||name==='location')input.max='1';
       input.required=!optional;
       input.placeholder=optional?'خودکار':'';

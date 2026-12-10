@@ -22,7 +22,7 @@ from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
-from .strategy_settings import BREAKOUT_RETEST_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/research/assets/{name}")
     def asset(name: str):
         if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png"}:
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -81,6 +81,8 @@ def create_app(path=None, *, root_path=""):
             lookback = preset.range_bars if strategy in RANGE_STRATEGIES else 2
             if strategy == BREAKOUT_RETEST_STRATEGY:
                 lookback += preset.retest_bars + 1
+            elif strategy == FAILED_BREAKOUT_STRATEGY:
+                lookback += preset.failure_bars + 1
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
@@ -388,7 +390,7 @@ def create_app(path=None, *, root_path=""):
                                    **legacy_options)
                 if split_report:
                     effective = StrategySettings.model_validate(result["strategy_settings"])
-                    config = (effective.model_dump(include={"range_bars", "retest_bars"} & STRATEGY_FIELDS[strategy])
+                    config = (effective.model_dump(include={"range_bars", "retest_bars", "failure_bars"} & STRATEGY_FIELDS[strategy])
                               if strategy in RANGE_STRATEGIES else asdict(effective.detector_config()))
                     scans[strategy] = scan_with_detector(bars,effective.signal_detector(strategy),config)
                     result["qualified_spikes"] = scans[strategy]["qualified_spikes"]

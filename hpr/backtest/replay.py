@@ -9,7 +9,7 @@ from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FIXED_STOP_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings
+from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, FIXED_STOP_STRATEGY, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings
 STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", **dict.fromkeys(sorted(RANGE_STRATEGIES), "market")}
 
 def covered_samples(db, start, end):
@@ -80,7 +80,7 @@ class Replay:
         if not enabled or set(enabled)-STRATEGIES.keys():
             raise ValueError("invalid strategies")
         if RANGE_STRATEGIES.intersection(enabled) and mode=="samples":
-            raise ValueError("Range Breakout and Breakout Retest require M1 or Hybrid to use the actual candle open")
+            raise ValueError("Range strategies require M1 or Hybrid to use the actual candle open")
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
                                    pip_size=pip_size, stop_pips=stop_pips,
@@ -249,6 +249,8 @@ class Replay:
                 sl = event.range_low if d == 1 else event.range_high
                 if mode == BREAKOUT_RETEST_STRATEGY:
                     sl = event.retest_price - d * settings.tick_size
+                elif mode == FAILED_BREAKOUT_STRATEGY:
+                    sl = event.stop_reference - d * settings.tick_size
                 self.orders[mode] = self.new_order(
                     mode, d, kind, bar.close, sl, None, event.confirmed_at, event.confirmed_at)
                 continue
