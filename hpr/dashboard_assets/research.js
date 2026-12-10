@@ -1,6 +1,7 @@
 let strategySettingsRevision=0;
+const researchCatalog=JSON.parse(document.getElementById('researchCatalog')?.textContent||'{}');
 const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", inside_bar_breakout: "InsideBarBreakout", swing_sweep_reversal: "SwingSweepReversal", opening_range_breakout: "OpeningRangeBreakout", compression_breakout: "CompressionBreakout", double_top_bottom: "DoubleTopBottom", donchian_atr_breakout: "DonchianATRBreakout", outside_bar_reversal: "OutsideBarReversal", structure_retest: "StructureRetest", second_pullback_breakout: "SecondPullbackBreakout", three_bar_reversal: "ThreeBarReversal", vwap_reclaim: "VWAPReclaim", prior_day_breakout: "PriorDayBreakout", prior_day_rejection: "PriorDayRejection", ema_channel_breakout: "EMAChannelBreakout", bollinger_reentry: "BollingerReentry", trendline_breakout: "TrendlineBreakout", flag_breakout: "FlagBreakout", failed_outside_breakout: "FailedOutsideBreakout", rsi_bullish_divergence: "RsiBullishDivergence", nr7_breakout: "Nr7Breakout", rising_three_methods: "RisingThreeMethods", gap_fade: "GapFade", opening_drive_pullback: "OpeningDrivePullback", previous_day_midpoint_rejection: "PreviousDayMidpointRejection", bollinger_keltner_squeeze: "BollingerKeltnerSqueeze", measured_move_continuation: "MeasuredMoveContinuation", macd_zero_line_pullback: "MacdZeroLinePullback", climactic_range_reversal: "ClimacticRangeReversal", gap_and_go: "GapAndGo", opening_range_retest: "OpeningRangeRetest", vwap_first_pullback: "VwapFirstPullback", initial_balance_extension_fade: "InitialBalanceExtensionFade", asia_range_sweep: "AsiaRangeSweep", rsi_failure_swing: "RsiFailureSwing", stochastic_trend_pullback: "StochasticTrendPullback", adx_dmi_trend_ignition: "AdxDmiTrendIgnition", supertrend_flip: "SupertrendFlip", psar_flip: "PsarFlip", ema_9_21_crossover: "Ema921Crossover", cci_recross: "CciRecross", macd_histogram_hook: "MacdHistogramHook", heikin_ashi_turn: "HeikinAshiTurn", three_push_exhaustion: "ThreePushExhaustion", symmetrical_triangle_breakout: "SymmetricalTriangleBreakout", tweezer_reversal: "TweezerReversal", marubozu_midpoint_hold: "MarubozuMidpointHold", failed_opening_drive: "FailedOpeningDrive", moving_average_pullback: "MovingAveragePullback"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',double_top_bottom:'Double Top / Double Bottom',donchian_atr_breakout:'Donchian Breakout + ATR',outside_bar_reversal:'Outside Bar Reversal',structure_retest:'Break of Structure Retest',second_pullback_breakout:'Second Pullback Breakout',three_bar_reversal:'Three-Bar Reversal',vwap_reclaim:'VWAP بر پایهٔ Tick Volume',prior_day_breakout:'Previous Day Range Breakout',prior_day_rejection:'Previous Day High/Low Rejection',ema_channel_breakout:'EMA Channel Breakout',bollinger_reentry:'Bollinger Band Re-entry',trendline_breakout:'Trendline Breakout',flag_breakout:'Flag Breakout',failed_outside_breakout:'Failed Outside-Bar Breakout',rsi_bullish_divergence:'RSI Bullish Divergence',nr7_breakout:'NR7 Breakout',rising_three_methods:'Rising Three Methods',gap_fade:'Gap Fade',opening_drive_pullback:'Opening Drive Pullback',previous_day_midpoint_rejection:'Previous Day Midpoint Rejection',bollinger_keltner_squeeze:'Bollinger Keltner Squeeze',measured_move_continuation:'Measured Move Continuation',macd_zero_line_pullback:'MACD Zero Line Pullback',climactic_range_reversal:'Climactic Range Reversal',gap_and_go:'Gap and Go',opening_range_retest:'Opening Range Retest',vwap_first_pullback:'VWAP First Pullback',initial_balance_extension_fade:'Initial Balance Extension Fade',asia_range_sweep:'Asia Range Sweep',rsi_failure_swing:'RSI Failure Swing',stochastic_trend_pullback:'Stochastic Trend Pullback',adx_dmi_trend_ignition:'ADX DMI Trend Ignition',supertrend_flip:'Supertrend Flip',psar_flip:'PSAR Flip',ema_9_21_crossover:'EMA 9 21 Crossover',cci_recross:'CCI Recross',macd_histogram_hook:'MACD Histogram Hook',heikin_ashi_turn:'Heikin Ashi Turn',three_push_exhaustion:'Three Push Exhaustion',symmetrical_triangle_breakout:'Symmetrical Triangle Breakout',tweezer_reversal:'Tweezer Reversal',marubozu_midpoint_hold:'Marubozu Midpoint Hold',failed_opening_drive:'Failed Opening Drive',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
+const strategyLabel=mode=>researchCatalog[mode]?.title??({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',double_top_bottom:'Double Top / Double Bottom',donchian_atr_breakout:'Donchian Breakout + ATR',outside_bar_reversal:'Outside Bar Reversal',structure_retest:'Break of Structure Retest',second_pullback_breakout:'Second Pullback Breakout',three_bar_reversal:'Three-Bar Reversal',vwap_reclaim:'VWAP بر پایهٔ Tick Volume',prior_day_breakout:'Previous Day Range Breakout',prior_day_rejection:'Previous Day High/Low Rejection',ema_channel_breakout:'EMA Channel Breakout',bollinger_reentry:'Bollinger Band Re-entry',trendline_breakout:'Trendline Breakout',flag_breakout:'Flag Breakout',failed_outside_breakout:'Failed Outside-Bar Breakout',rsi_bullish_divergence:'RSI Bullish Divergence',nr7_breakout:'NR7 Breakout',rising_three_methods:'Rising Three Methods',gap_fade:'Gap Fade',opening_drive_pullback:'Opening Drive Pullback',previous_day_midpoint_rejection:'Previous Day Midpoint Rejection',bollinger_keltner_squeeze:'Bollinger Keltner Squeeze',measured_move_continuation:'Measured Move Continuation',macd_zero_line_pullback:'MACD Zero Line Pullback',climactic_range_reversal:'Climactic Range Reversal',gap_and_go:'Gap and Go',opening_range_retest:'Opening Range Retest',vwap_first_pullback:'VWAP First Pullback',initial_balance_extension_fade:'Initial Balance Extension Fade',asia_range_sweep:'Asia Range Sweep',rsi_failure_swing:'RSI Failure Swing',stochastic_trend_pullback:'Stochastic Trend Pullback',adx_dmi_trend_ignition:'ADX DMI Trend Ignition',supertrend_flip:'Supertrend Flip',psar_flip:'PSAR Flip',ema_9_21_crossover:'EMA 9 21 Crossover',cci_recross:'CCI Recross',macd_histogram_hook:'MACD Histogram Hook',heikin_ashi_turn:'Heikin Ashi Turn',three_push_exhaustion:'Three Push Exhaustion',symmetrical_triangle_breakout:'Symmetrical Triangle Breakout',tweezer_reversal:'Tweezer Reversal',marubozu_midpoint_hold:'Marubozu Midpoint Hold',failed_opening_drive:'Failed Opening Drive',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
 const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", inside_bar_breakout: "#fbbf24", swing_sweep_reversal: "#a78bfa", opening_range_breakout: "#38bdf8", compression_breakout: "#34d399", double_top_bottom: "#f472b6", donchian_atr_breakout: "#38bdf8", outside_bar_reversal: "#a78bfa", structure_retest: "#34d399", second_pullback_breakout: "#fbbf24", three_bar_reversal: "#a78bfa", vwap_reclaim: "#38bdf8", prior_day_breakout: "#34d399", prior_day_rejection: "#f472b6", ema_channel_breakout: "#fb923c", bollinger_reentry: "#60a5fa", trendline_breakout: "#c084fc", flag_breakout: "#2dd4bf", failed_outside_breakout: "#f87171", rsi_bullish_divergence: "#60a5fa", nr7_breakout: "#60a5fa", rising_three_methods: "#60a5fa", gap_fade: "#60a5fa", opening_drive_pullback: "#60a5fa", previous_day_midpoint_rejection: "#60a5fa", bollinger_keltner_squeeze: "#60a5fa", measured_move_continuation: "#60a5fa", macd_zero_line_pullback: "#60a5fa", climactic_range_reversal: "#60a5fa", gap_and_go: "#60a5fa", opening_range_retest: "#60a5fa", vwap_first_pullback: "#60a5fa", initial_balance_extension_fade: "#60a5fa", asia_range_sweep: "#60a5fa", rsi_failure_swing: "#60a5fa", stochastic_trend_pullback: "#60a5fa", adx_dmi_trend_ignition: "#60a5fa", supertrend_flip: "#60a5fa", psar_flip: "#60a5fa", ema_9_21_crossover: "#60a5fa", cci_recross: "#60a5fa", macd_histogram_hook: "#60a5fa", heikin_ashi_turn: "#60a5fa", three_push_exhaustion: "#60a5fa", symmetrical_triangle_breakout: "#60a5fa", tweezer_reversal: "#60a5fa", marubozu_midpoint_hold: "#60a5fa", failed_opening_drive: "#60a5fa", moving_average_pullback: "#fbbf24"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
@@ -243,6 +244,11 @@ const strategyEndpoint=mode=>'research/strategy-settings/'+encodeURIComponent(mo
 let editorLoad=0;
 const strategyProfiles=new Map();
 
+for(const key of Object.keys(researchCatalog)){
+  strategyControls[key]=key;
+  strategyColors[key]='#60a5fa';
+  strategyFieldOrder[key]=['tick_size','reward'];
+}
 function showStrategyFields(mode, values){
   const usesRange=strategyFieldOrder[mode].includes('range_bars');
   const sections=[
@@ -375,6 +381,9 @@ const tabs=[...document.querySelectorAll('#strategyTabs [role=tab]')];
 const guides=document.querySelectorAll('[data-strategy-guide]');
 function selectStrategyTab(tab){
   activeStrategy=tab.dataset.strategy;
+  const picker=$('researchCatalogPicker');
+  if(picker)picker.value=researchCatalog[activeStrategy]?activeStrategy:'';
+  for(const item of tabs)if(item.hasAttribute('data-research-tab'))item.hidden=item!==tab;
   const preference=$('preferredStrategy');
   if(preference.value!==activeStrategy){
     preference.value=activeStrategy;
@@ -396,17 +405,23 @@ function selectStrategyTab(tab){
   renderBacktest();
   window.dispatchEvent(new Event('hpr-strategy-tab-changed'));
 }
-for(const [index,tab] of tabs.entries()){
+for(const tab of tabs){
   tab.addEventListener('click',()=>selectStrategyTab(tab));
   tab.addEventListener('keydown',event=>{
-    const next={ArrowLeft:(index+1)%tabs.length,ArrowRight:(index-1+tabs.length)%tabs.length,
-                Home:0,End:tabs.length-1}[event.key];
+    const visible=tabs.filter(item=>!item.hidden);
+    const index=visible.indexOf(tab);
+    const next={ArrowLeft:(index+1)%visible.length,ArrowRight:(index-1+visible.length)%visible.length,
+                Home:0,End:visible.length-1}[event.key];
     if(next===undefined)return;
     event.preventDefault();
-    tabs[next].focus();
-    selectStrategyTab(tabs[next]);
+    visible[next].focus();
+    selectStrategyTab(visible[next]);
   });
 }
+$('researchCatalogPicker')?.addEventListener('change',event=>{
+  const selected=tabs.find(tab=>tab.dataset.strategy===event.target.value);
+  if(selected)selectStrategyTab(selected);
+});
 $('preferredStrategy').addEventListener('change',()=>{
   const tab=tabs.find(item=>item.dataset.strategy===$('preferredStrategy').value);
   if(tab&&tab.dataset.strategy!==activeStrategy)selectStrategyTab(tab);

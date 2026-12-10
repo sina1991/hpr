@@ -12,7 +12,7 @@ import uuid
 import json
 from contextlib import closing
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import Response, HTMLResponse, FileResponse, JSONResponse
 from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
 from .storage import Store
@@ -23,6 +23,8 @@ from .backtest.engine import Config, run
 from dataclasses import asdict
 
 from .backtest.moving_average_pullback import EMA_PERIOD
+from .research_guides import chart as research_guide_chart, render_catalog, dashboard_catalog
+from .backtest.research_catalog import CATALOG, HISTORY
 from .backtest.strategy_pack import PACK, SESSION, VOLUME_STRATEGIES
 from .backtest.advanced_patterns import (
     AVERAGE_PERIOD, BOLLINGER_REENTRY, EMA_CHANNEL, PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION,
@@ -46,7 +48,17 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return render_page("dashboard.html")
+        return dashboard_catalog(render_page("dashboard.html"))
+
+    @app.get("/research/strategy-guides", response_class=HTMLResponse)
+    def research_strategy_guides():
+        return render_catalog(base_path=root_path.rstrip("/") + "/")
+
+    @app.get("/research/strategy-guides/{kind}.svg")
+    def research_strategy_guide_chart(kind: str):
+        if kind not in CATALOG:
+            raise HTTPException(404)
+        return Response(research_guide_chart(kind), media_type="image/svg+xml")
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
@@ -121,6 +133,8 @@ def create_app(path=None, *, root_path=""):
                 lookback = AVERAGE_PERIOD + 2
             elif strategy == TRENDLINE:
                 lookback = preset.swing_max_age + 3
+            elif strategy in CATALOG:
+                lookback = HISTORY + 6
             elif strategy in PACK:
                 lookback = 2880 if PACK[strategy][0] in SESSION else 150
                 if strategy in VOLUME_STRATEGIES:

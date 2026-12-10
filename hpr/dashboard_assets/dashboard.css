@@ -90,3 +90,9 @@
 .strategy-guide img{display:block;width:100%;max-width:680px;height:auto;margin-inline:auto;border-radius:6px}
 .strategy-guide figcaption{margin-block:8px;color:#a5b5cc}
 .chart-preferences-status{display:block;color:#a5b5cc;margin:0 12px 8px}
+
+.research-catalog-picker{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:0 12px}
+.research-catalog-picker select{max-width:min(100%,36rem)}
+.research-catalog-controls{flex-basis:100%}
+.research-catalog-controls summary{cursor:pointer}
+.research-catalog-controls>details{margin-inline:12px}

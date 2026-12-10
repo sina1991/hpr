@@ -5,11 +5,14 @@ import json
 import re
 import sqlite3
 
+from .backtest.research_catalog import CATALOG
+
 BOOLEAN_FIELDS = {
     "showGaps", "showAllGaps", "showTrades", "showSMA", "chartShift", "chartCrosshair",
     "showPriceLine", "displayImmediate", "displayPullback", "displayImmediate25",
     "displayRangeBreakout", "displayBreakoutRetest", "execBreakoutRetest", "displayFailedBreakout", "execFailedBreakout", "displayMovingAveragePullback", "execInsideBarBreakout", "displayInsideBarBreakout", "execSwingSweepReversal", "displaySwingSweepReversal", "execOpeningRangeBreakout", "displayOpeningRangeBreakout", "execCompressionBreakout", "displayCompressionBreakout", "execDoubleTopBottom", "displayDoubleTopBottom", "execDonchianATRBreakout", "displayDonchianATRBreakout", "execOutsideBarReversal", "displayOutsideBarReversal", "execStructureRetest", "displayStructureRetest", "execSecondPullbackBreakout", "displaySecondPullbackBreakout", "execThreeBarReversal", "displayThreeBarReversal", "execVWAPReclaim", "displayVWAPReclaim", "execPriorDayBreakout", "displayPriorDayBreakout", "execPriorDayRejection", "displayPriorDayRejection", "execEMAChannelBreakout", "displayEMAChannelBreakout", "execBollingerReentry", "displayBollingerReentry", "execTrendlineBreakout", "displayTrendlineBreakout", "execFlagBreakout", "displayFlagBreakout", "execFailedOutsideBreakout", "displayFailedOutsideBreakout", "execRsiBullishDivergence", "displayRsiBullishDivergence", "execNr7Breakout", "displayNr7Breakout", "execRisingThreeMethods", "displayRisingThreeMethods", "execGapFade", "displayGapFade", "execOpeningDrivePullback", "displayOpeningDrivePullback", "execPreviousDayMidpointRejection", "displayPreviousDayMidpointRejection", "execBollingerKeltnerSqueeze", "displayBollingerKeltnerSqueeze", "execMeasuredMoveContinuation", "displayMeasuredMoveContinuation", "execMacdZeroLinePullback", "displayMacdZeroLinePullback", "execClimacticRangeReversal", "displayClimacticRangeReversal", "execGapAndGo", "displayGapAndGo", "execOpeningRangeRetest", "displayOpeningRangeRetest", "execVwapFirstPullback", "displayVwapFirstPullback", "execInitialBalanceExtensionFade", "displayInitialBalanceExtensionFade", "execAsiaRangeSweep", "displayAsiaRangeSweep", "execRsiFailureSwing", "displayRsiFailureSwing", "execStochasticTrendPullback", "displayStochasticTrendPullback", "execAdxDmiTrendIgnition", "displayAdxDmiTrendIgnition", "execSupertrendFlip", "displaySupertrendFlip", "execPsarFlip", "displayPsarFlip", "execEma921Crossover", "displayEma921Crossover", "execCciRecross", "displayCciRecross", "execMacdHistogramHook", "displayMacdHistogramHook", "execHeikinAshiTurn", "displayHeikinAshiTurn", "execThreePushExhaustion", "displayThreePushExhaustion", "execSymmetricalTriangleBreakout", "displaySymmetricalTriangleBreakout", "execTweezerReversal", "displayTweezerReversal", "execMarubozuMidpointHold", "displayMarubozuMidpointHold", "execFailedOpeningDrive", "displayFailedOpeningDrive", "execMovingAveragePullback", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
 }
+BOOLEAN_FIELDS.update(f"{prefix}{key}" for key in CATALOG for prefix in ("exec", "display"))
 LINE_PREFIXES = ("ENTRY", "SL", "TP")
 COLOR_FIELDS = {f"color{line}" for line in LINE_PREFIXES} | {"priceLineColor"}
 WIDTH_FIELDS = {f"width{line}" for line in LINE_PREFIXES} | {"priceLineWidth"}
@@ -25,6 +28,9 @@ OPTIONS = {
     **{f"dash{line}": DASH_OPTIONS for line in LINE_PREFIXES},
     "priceLineDash": DASH_OPTIONS,
 }
+
+for field in ("preferredStrategy", "liveGapStrategy"):
+    OPTIONS[field].update(CATALOG)
 
 
 def valid_preference(name, value):
