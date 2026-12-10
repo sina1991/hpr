@@ -8,7 +8,7 @@ import sqlite3
 BOOLEAN_FIELDS = {
     "showGaps", "showAllGaps", "showTrades", "showSMA", "chartShift", "chartCrosshair",
     "showPriceLine", "displayImmediate", "displayPullback", "displayImmediate25",
-    "displayRangeBreakout", "displayBreakoutRetest", "execBreakoutRetest", "displayFailedBreakout", "execFailedBreakout", "displayMovingAveragePullback", "execInsideBarBreakout", "displayInsideBarBreakout", "execSwingSweepReversal", "displaySwingSweepReversal", "execOpeningRangeBreakout", "displayOpeningRangeBreakout", "execCompressionBreakout", "displayCompressionBreakout", "execDoubleTopBottom", "displayDoubleTopBottom", "execDonchianATRBreakout", "displayDonchianATRBreakout", "execOutsideBarReversal", "displayOutsideBarReversal", "execStructureRetest", "displayStructureRetest", "execMovingAveragePullback", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
+    "displayRangeBreakout", "displayBreakoutRetest", "execBreakoutRetest", "displayFailedBreakout", "execFailedBreakout", "displayMovingAveragePullback", "execInsideBarBreakout", "displayInsideBarBreakout", "execSwingSweepReversal", "displaySwingSweepReversal", "execOpeningRangeBreakout", "displayOpeningRangeBreakout", "execCompressionBreakout", "displayCompressionBreakout", "execDoubleTopBottom", "displayDoubleTopBottom", "execDonchianATRBreakout", "displayDonchianATRBreakout", "execOutsideBarReversal", "displayOutsideBarReversal", "execStructureRetest", "displayStructureRetest", "execSecondPullbackBreakout", "displaySecondPullbackBreakout", "execThreeBarReversal", "displayThreeBarReversal", "execVWAPReclaim", "displayVWAPReclaim", "execPriorDayBreakout", "displayPriorDayBreakout", "execPriorDayRejection", "displayPriorDayRejection", "execEMAChannelBreakout", "displayEMAChannelBreakout", "execBollingerReentry", "displayBollingerReentry", "execTrendlineBreakout", "displayTrendlineBreakout", "execFlagBreakout", "displayFlagBreakout", "execFailedOutsideBreakout", "displayFailedOutsideBreakout", "execMovingAveragePullback", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
 }
 LINE_PREFIXES = ("ENTRY", "SL", "TP")
 COLOR_FIELDS = {f"color{line}" for line in LINE_PREFIXES} | {"priceLineColor"}
@@ -17,11 +17,11 @@ DASH_OPTIONS = {"dash", "solid", "dot"}
 OPTIONS = {
     "replayMode": {"hybrid", "m1", "samples"},
     "replaySpeed": {"1", "2", "5", "10", "30", "60", "120", "240", "480", "960", "1200"},
-    "preferredStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "inside_bar_breakout", "swing_sweep_reversal", "opening_range_breakout", "compression_breakout", "double_top_bottom", "donchian_atr_breakout", "outside_bar_reversal", "structure_retest", "moving_average_pullback", "compare"},
+    "preferredStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "inside_bar_breakout", "swing_sweep_reversal", "opening_range_breakout", "compression_breakout", "double_top_bottom", "donchian_atr_breakout", "outside_bar_reversal", "structure_retest", "second_pullback_breakout", "three_bar_reversal", "vwap_reclaim", "prior_day_breakout", "prior_day_rejection", "ema_channel_breakout", "bollinger_reentry", "trendline_breakout", "flag_breakout", "failed_outside_breakout", "moving_average_pullback", "compare"},
     "liveLimit": {"60", "120", "240", "480", "1000"},
     "chartTF": {"1", "5", "15", "60"},
     "chartType": {"candles", "line", "ohlc"},
-    "liveGapStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "inside_bar_breakout", "swing_sweep_reversal", "opening_range_breakout", "compression_breakout", "double_top_bottom", "donchian_atr_breakout", "outside_bar_reversal", "structure_retest", "moving_average_pullback"},
+    "liveGapStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "breakout_retest", "failed_breakout", "inside_bar_breakout", "swing_sweep_reversal", "opening_range_breakout", "compression_breakout", "double_top_bottom", "donchian_atr_breakout", "outside_bar_reversal", "structure_retest", "second_pullback_breakout", "three_bar_reversal", "vwap_reclaim", "prior_day_breakout", "prior_day_rejection", "ema_channel_breakout", "bollinger_reentry", "trendline_breakout", "flag_breakout", "failed_outside_breakout", "moving_average_pullback"},
     **{f"dash{line}": DASH_OPTIONS for line in LINE_PREFIXES},
     "priceLineDash": DASH_OPTIONS,
 }

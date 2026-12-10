@@ -100,7 +100,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         const swing=index.get(Math.floor(e.swing_time/(tf*60))*tf*60);
         c.strokeStyle=strategyColors[e.kind];
         c.beginPath();c.moveTo(swing===undefined?0:x(swing),y(e.swing_price));
-        c.lineTo(x(i),y(e.swing_price));c.stroke();
+        c.lineTo(x(i),y(e.reference_end_price??e.swing_price));c.stroke();
         if(e.breakout_time!=null){
           const breakout=index.get(Math.floor(e.breakout_time/(tf*60))*tf*60);
           if(breakout!==undefined){

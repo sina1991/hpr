@@ -6,6 +6,11 @@ from tempfile import NamedTemporaryFile
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .backtest.advanced_patterns import (
+    ADVANCED_STRATEGIES, BOLLINGER_REENTRY, EMA_CHANNEL, PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION,
+    SHORT_WINDOWS, TRENDLINE, VWAP_RECLAIM, BollingerReentry, EMAChannelBreakout, PriorDayPattern,
+    ShortWindowPattern, TrendlineBreakout, VWAPReclaim,
+)
 from .backtest.engine import Config
 from .backtest.spike import SpikeConfig, SpikeDetector
 from .backtest.range_breakout import RangeBreakoutDetector
@@ -28,11 +33,15 @@ BREAKOUT_RETEST_STRATEGY = "breakout_retest"
 FAILED_BREAKOUT_STRATEGY = "failed_breakout"
 MOVING_AVERAGE_PULLBACK_STRATEGY = "moving_average_pullback"
 RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY})
-NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | CONFIRMATION_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
+NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | CONFIRMATION_STRATEGIES | ADVANCED_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 PATTERN_FIELDS = {
+    **dict.fromkeys(ADVANCED_STRATEGIES, frozenset()),
+    VWAP_RECLAIM: {"session_start_minute"},
+    BOLLINGER_REENTRY: {"bollinger_deviation"},
+    TRENDLINE: {"swing_max_age"},
     DOUBLE_TOP_BOTTOM: {"double_tolerance_ticks", "double_window_bars"},
     DONCHIAN_ATR: {"donchian_bars", "atr_factor"},
     OUTSIDE_BAR: {"outside_close_location"},
@@ -69,6 +78,7 @@ class StrategySettings(BaseModel):
     donchian_bars: int = Field(20, ge=2, le=120)
     atr_factor: float = Field(1.5, gt=0)
     outside_close_location: float = Field(.75, gt=.5, le=1)
+    bollinger_deviation: float = Field(2, gt=0, le=10)
     tick_size: float = Field(.01, gt=0)
     min_gap: float = Field(0, ge=0)
     body: float = Field(.6, ge=0, le=1)
@@ -114,6 +124,18 @@ class StrategySettings(BaseModel):
             return OutsideBarReversal(self.outside_close_location)
         if strategy == STRUCTURE_RETEST:
             return StructureRetest(self.swing_max_age, self.retest_bars)
+        if strategy in SHORT_WINDOWS:
+            return ShortWindowPattern(*SHORT_WINDOWS[strategy])
+        if strategy == VWAP_RECLAIM:
+            return VWAPReclaim(self.session_start_minute)
+        if strategy in (PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION):
+            return PriorDayPattern(strategy)
+        if strategy == EMA_CHANNEL:
+            return EMAChannelBreakout()
+        if strategy == BOLLINGER_REENTRY:
+            return BollingerReentry(self.bollinger_deviation)
+        if strategy == TRENDLINE:
+            return TrendlineBreakout(self.swing_max_age)
         return SpikeDetector(self.detector_config())
 
     def execution_config(self) -> Config:

@@ -23,6 +23,10 @@ from .backtest.engine import Config, run
 from dataclasses import asdict
 
 from .backtest.moving_average_pullback import EMA_PERIOD
+from .backtest.advanced_patterns import (
+    AVERAGE_PERIOD, BOLLINGER_REENTRY, EMA_CHANNEL, PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION,
+    SHORT_WINDOWS, TRENDLINE, VWAP_RECLAIM,
+)
 from .backtest.candle_patterns import COMPRESSION, INSIDE_BAR, OPENING_RANGE, SWING_SWEEP
 from .backtest.confirmation_patterns import ATR_PERIOD, DONCHIAN_ATR, DOUBLE_TOP_BOTTOM, OUTSIDE_BAR, STRUCTURE_RETEST
 from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
@@ -46,7 +50,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/research/assets/{name}")
     def asset(name: str):
         if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "moving-average-pullback.png"}:
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "second-pullback-breakout.png", "three-bar-reversal.png", "vwap-reclaim.png", "prior-day-breakout.png", "prior-day-rejection.png", "ema-channel-breakout.png", "bollinger-reentry.png", "trendline-breakout.png", "flag-breakout.png", "failed-outside-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -104,17 +108,35 @@ def create_app(path=None, *, root_path=""):
                 lookback = 4
             elif strategy == STRUCTURE_RETEST:
                 lookback = preset.swing_max_age + preset.retest_bars + 3
+            elif strategy in SHORT_WINDOWS:
+                lookback = SHORT_WINDOWS[strategy][0]
+            elif strategy == VWAP_RECLAIM:
+                lookback = 1440
+            elif strategy in (PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION):
+                lookback = 2880
+            elif strategy == EMA_CHANNEL:
+                lookback = 5 * AVERAGE_PERIOD + 2
+            elif strategy == BOLLINGER_REENTRY:
+                lookback = AVERAGE_PERIOD + 2
+            elif strategy == TRENDLINE:
+                lookback = preset.swing_max_age + 3
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
             for row in rows:
                 if not row["is_open"]:
-                    event = detector.on_bar(Candle(**{k: row[k] for k in ("time","open","high","low","close")}))
+                    event = detector.on_bar(Candle(
+                        *(row[key] for key in ("time", "open", "high", "low", "close")),
+                        tick_volume=row["tick_volume"] if strategy == VWAP_RECLAIM else None,
+                    ))
                     if event:
                         events.append(asdict(event))
             visible = rows[-limit:]
-            return {"candles": visible, "events": events, "strategy": strategy, "collector": {
+            result = {"candles": visible, "events": events, "strategy": strategy, "collector": {
                 "last_success": store.status().get("last_success")}}
+            if strategy == VWAP_RECLAIM:
+                result["vwap"] = detector.coverage()
+            return result
         except ValueError as exc:
             raise HTTPException(400, str(exc))
         except sqlite3.Error:
@@ -389,7 +411,8 @@ def create_app(path=None, *, root_path=""):
             upper = end if end is not None else latest
             if upper is None or upper-start > 31*86400:
                 raise ValueError("Select at most 31 days per dashboard run")
-            bars = read_bars(path,start,upper)
+            enabled = dict.fromkeys(strategies.split(","))
+            bars = read_bars(path, start, upper, include_volume=VWAP_RECLAIM in enabled)
             detector = SpikeConfig(min_gap,body,location)
             cfg = Config(capital,quantity,spread,slippage,commission)
             if mode not in ("hybrid","m1"):
@@ -402,7 +425,6 @@ def create_app(path=None, *, root_path=""):
             scans = {}
             legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                   tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
-            enabled = dict.fromkeys(strategies.split(","))
             split_report = use_saved or bool(NEXT_OPEN_STRATEGIES.intersection(enabled))
             for strategy in enabled:
                 preset = read_preset(request, strategy) if use_saved else None
@@ -432,7 +454,7 @@ def create_app(path=None, *, root_path=""):
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
-            return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
+            return dict(scan=report,results=results,candles=[{k:v for k,v in asdict(b).items() if k != "tick_volume"} for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
         except sqlite3.Error:
