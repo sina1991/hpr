@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><base href="/"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HPR Research</title>
 <link rel="stylesheet" href="research/assets/dashboard.css"></head><body><main class="workspace-shell">
-<header><div><h1>HPR / Gold Research</h1><small>XAUUSD · M1 · چارت زنده از Collector؛ دادهٔ پژوهش از کپی آزمایشی</small></div><span id="status" role="status">در حال اتصال به دیتابیس...</span></header><section class="panel slot fixed-chart" data-module="live-chart"><div class="live-header">
+<header><div><h1>HPR / Gold Research</h1><small>XAUUSD · M1 · چارت زنده از Collector؛ دادهٔ پژوهش از کپی آزمایشی</small></div><strong id="accountName" hidden>حساب <bdi></bdi></strong><span id="status" role="status">در حال اتصال به دیتابیس...</span></header><section class="panel slot fixed-chart" data-module="live-chart"><div class="live-header">
 <h2 dir="ltr">XAUUSD · <span id="liveTimeframe">M1</span></h2>
 <strong id="liveQuote" dir="ltr">—</strong>
 <span id="liveState" role="status"><time id="liveCandleTime" dir="ltr" hidden></time><span id="liveStateLabel">در حال دریافت داده</span></span>
 </div>
 <div class="chart-tools" aria-label="ابزار نمودار"><label>بازه نمایش<select id="liveLimit" data-chart-preference><option value="60">۶۰ کندل</option><option value="120">۱۲۰ کندل</option><option value="240" selected>۲۴۰ کندل</option><option value="480">۴۸۰ کندل</option><option value="1000">۱۰۰۰ کندل</option></select></label><label>تایم‌فریم<select id="chartTF" data-chart-preference><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option><option value="60">1h</option></select></label><label>نوع نمودار<select id="chartType" data-chart-preference><option value="candles">Candles</option><option value="line">Line</option><option value="ohlc">OHLC</option></select></label><button type="button" id="zoomIn">+</button><button type="button" id="zoomOut">−</button><button type="button" id="panLeft">←</button><button type="button" id="panRight">→</button><button type="button" id="chartAutoScale" aria-pressed="true" title="بازگشت به مقیاس خودکار محور قیمت">مقیاس خودکار</button><button type="button" id="chartLive">زنده</button><button type="button" id="drawLevel">خط افقی</button><button type="button" id="clearLevels">پاک کردن خطوط</button><button type="button" id="chartExpand">تمام صفحه</button></div><div class="replay-toolbar" aria-label="کنترل بازپخش">
-<div class="replay-actions"><button id="replayPlay" type="button">▶ پخش</button><button id="replayStep" type="button" class="secondary">گام</button><button id="replayInit" type="button" class="secondary">شروع دوبارهٔ Replay</button><label>سرعت<select id="replaySpeed" dir="ltr">
+<div class="replay-actions"><button id="replayPlay" type="button">▶ پخش</button><button id="replayStep" type="button" class="secondary">گام</button><button id="replayInit" type="button" class="secondary">شروع دوبارهٔ Replay</button><label>سرعت<select id="replaySpeed" data-chart-preference dir="ltr">
 <option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option><option value="120">120×</option>
 <option value="240">240×</option><option value="480">480×</option><option value="960">960×</option><option value="1200">1200×</option></select></label></div>
 <details class="settings-panel replay-config"><summary>تنظیم بازهٔ زمانی و منبع داده</summary>
@@ -16,8 +16,8 @@
 <span>از <time id="selectedRangeStart" dir="ltr">—</time></span>
 <span>تا <time id="selectedRangeEnd" dir="ltr">—</time><span id="openRangeEnd" hidden>آخرین کندل موجود در Backtest</span></span>
 </div>
-<div class="replay-fields"><label>از تاریخ و ساعت (UTC)<input form="form" id="start" type="datetime-local" required></label><label>تا تاریخ و ساعت (UTC)<input form="form" id="end" type="datetime-local"></label>
-<label>منبع<select id="replayMode"><option value="hybrid">ترکیبی · 10s + M1</option><option value="m1">M1 · OHLC</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
+<div class="replay-fields"><label>از تاریخ و ساعت (UTC)<input form="form" id="start" data-chart-preference type="datetime-local" required></label><label>تا تاریخ و ساعت (UTC)<input form="form" id="end" data-chart-preference type="datetime-local"></label>
+<label>منبع<select id="replayMode" data-chart-preference><option value="hybrid">ترکیبی · 10s + M1</option><option value="m1">M1 · OHLC</option><option value="samples">نمونه‌های 10s</option></select></label><button id="replayPick" type="button" class="secondary">مبدأ از نمودار</button></div>
 <small class="replay-source-note">منبع «نمونه‌های 10s» فقط برای Replay است. Range Breakout و Backtest از M1 یا حالت ترکیبی استفاده می‌کنند.</small>
 <small id="sampleStatus" role="status"></small></details>
 <details class="settings-panel"><summary>تنظیمات چارت و خطوط</summary>
@@ -67,7 +67,7 @@
 
 
 <section class="panel" aria-label="فضای کار استراتژی‌ها">
-<nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-range_breakout" aria-controls="panel-range_breakout" aria-selected="false" tabindex="-1" data-strategy="range_breakout">Range Breakout</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-range_breakout" class="strategy-panel" role="tabpanel" aria-labelledby="tab-range_breakout" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
+<input id="preferredStrategy" type="hidden" data-chart-preference value="immediate"><nav id="strategyTabs" class="strategy-tabs" role="tablist" aria-label="استراتژی‌ها"><button type="button" role="tab" id="tab-immediate" aria-controls="panel-immediate" aria-selected="true" tabindex="0" data-strategy="immediate">Immediate</button><button type="button" role="tab" id="tab-pullback" aria-controls="panel-pullback" aria-selected="false" tabindex="-1" data-strategy="pullback">Pullback</button><button type="button" role="tab" id="tab-immediate_25pip" aria-controls="panel-immediate_25pip" aria-selected="false" tabindex="-1" data-strategy="immediate_25pip">Immediate · Pip SL</button><button type="button" role="tab" id="tab-range_breakout" aria-controls="panel-range_breakout" aria-selected="false" tabindex="-1" data-strategy="range_breakout">Range Breakout</button><button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-strategy="compare">مقایسه</button></nav><div id="panel-immediate" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate"></div><div id="panel-pullback" class="strategy-panel" role="tabpanel" aria-labelledby="tab-pullback" hidden></div><div id="panel-immediate_25pip" class="strategy-panel" role="tabpanel" aria-labelledby="tab-immediate_25pip" hidden></div><div id="panel-range_breakout" class="strategy-panel" role="tabpanel" aria-labelledby="tab-range_breakout" hidden></div><div id="panel-compare" class="strategy-panel" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
 <div id="strategyWorkspace" hidden>
 <details id="strategySettingsPanel" class="settings-panel">
 <summary>تنظیمات و فایل JSON</summary>
@@ -108,9 +108,9 @@
 <form id="form" class="strategy-run">
 <fieldset id="compareChoices" hidden><legend>استراتژی‌های مقایسه</legend>
 <div class="settings-toggles">
-<label><input type="checkbox" id="execImmediate" checked>Immediate</label>
-<label><input type="checkbox" id="execPullback" checked>Pullback</label>
-<label><input type="checkbox" id="execImmediate25">Immediate · Pip SL</label><label><input type="checkbox" id="execRangeBreakout">Range Breakout</label>
+<label><input type="checkbox" id="execImmediate" data-chart-preference checked>Immediate</label>
+<label><input type="checkbox" id="execPullback" data-chart-preference checked>Pullback</label>
+<label><input type="checkbox" id="execImmediate25" data-chart-preference>Immediate · Pip SL</label><label><input type="checkbox" id="execRangeBreakout" data-chart-preference>Range Breakout</label>
 </div></fieldset>
 <div class="actions">
 <button id="run">اجرای Backtest</button>

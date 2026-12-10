@@ -26,7 +26,7 @@
         throw Error('نشست ورود تغییر کرده است. پیش از ادامه صفحه را تازه‌سازی کنید.');
       }
       if(!response.ok)throw Error('ذخیرهٔ تنظیمات حساب ناموفق بود. دوباره یک گزینه را تغییر دهید تا ارسال شود.');
-      status.textContent='تنظیمات چارت در حساب شما ذخیره شد.';
+      status.textContent='تنظیمات در حساب شما ذخیره شد.';
     }catch(error){
       const changedSinceSend=pending.size>0;
       for(const [key,value] of changes)if(!pending.has(key))pending.set(key,value);
@@ -43,6 +43,7 @@
       const value=control.type==='checkbox'?control.checked:
                   control.type==='number'?control.valueAsNumber:control.value;
       if(typeof value==='number'&&!Number.isFinite(value))return;
+      control.dataset.preferenceSet="true";
       edited.add(control.id);
       pending.set(control.id,value);
       queueSave();
@@ -62,10 +63,14 @@
         return;
       }
       if(!response.ok)throw Error('خواندن تنظیمات حساب ناموفق بود.');
-      const {profile:account,settings:values}=await response.json();
+      const {profile:account,name,settings:values}=await response.json();
+      const accountName=document.getElementById('accountName');
+      accountName.querySelector('bdi').textContent=name;
+      accountName.hidden=false;
       restoring=true;
       const updated=controls.filter(control=>!edited.has(control.id)&&Object.hasOwn(values,control.id));
       for(const control of updated){
+        control.dataset.preferenceSet="true";
         if(control.type==='checkbox')control.checked=values[control.id];
         else control.value=values[control.id];
       }
@@ -73,7 +78,7 @@
         control.dispatchEvent(new Event('input',{bubbles:true}));
         control.dispatchEvent(new Event('change',{bubbles:true}));
       }
-      status.textContent=updated.length?'آخرین تنظیمات حساب بارگذاری شد.':'تغییرات چارت در حساب شما ذخیره می‌شوند.';
+      status.textContent=updated.length?'آخرین تنظیمات حساب بارگذاری شد.':'تغییرات در حساب شما ذخیره می‌شوند.';
       profile=account;
     }catch(error){status.textContent=error.message}
     finally{restoring=false;}

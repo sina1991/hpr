@@ -264,3 +264,37 @@ def test_chart_preferences_are_private_persistent_and_patchable(tmp_path):
     }
     assert (tmp_path / 'chart-preferences.sqlite3').exists()
     assert not market.exists()
+
+
+def test_account_strategy_settings_are_isolated_across_dashboard_and_replay(tmp_path, monkeypatch):
+    monkeypatch.setenv('HPR_REQUIRE_ACCOUNT', '1')
+    market = tmp_path / 'market.sqlite'
+    with Store(market).connect() as db:
+        db.execute('INSERT INTO candles VALUES(0,100,102,99,101,NULL,0)')
+    route = '/research/strategy-settings/immediate_25pip'
+    preferences = '/research/chart-preferences'
+    user_a = {'x-hpr-user': 'alice'}
+    user_b = {'x-hpr-user': 'bob'}
+    client = TestClient(create_app(market))
+    assert client.get(route).status_code == 401
+    first = client.get(preferences, headers=user_a).json()
+    assert first['name'] == 'alice'
+    signed = {**user_a, 'x-hpr-profile': first['profile']}
+    assert client.put(route, headers=user_b, json={'stop_pips': 35}).status_code == 409
+    assert client.put(route, headers={**signed, **user_b}, json={'stop_pips': 35}).status_code == 409
+    assert client.put(route, headers=signed, json={'stop_pips': 35}).status_code == 200
+    view = {'replaySpeed': '1200', 'replayMode': 'm1', 'start': '2026-12-10T00:00',
+            'end': '', 'execImmediate25': True, 'preferredStrategy': 'immediate_25pip'}
+    assert client.patch(preferences, headers=signed, json=view).status_code == 200
+    assert client.patch(preferences, headers=signed, json={'end': '2026-02-31T12:00'}).status_code == 422
+
+    restarted = TestClient(create_app(market))
+    assert restarted.get(preferences, headers=user_a).json()['settings'] == view
+    assert restarted.get(preferences, headers=user_b).json()['settings'] == {}
+    query = '&use_saved=true&strategies=immediate_25pip'
+    for account, pips in ((user_a, 35), (user_b, 25)):
+        assert restarted.get(route + '/export', headers=account).json()['settings']['stop_pips'] == pips
+        backtest = restarted.get('/research/run?start=0' + query, headers=account).json()
+        replay = restarted.post('/research/replay?start=0&end=60' + query, headers=account).json()
+        assert backtest['results'][0]['strategy_settings']['stop_pips'] == pips
+        assert replay['strategy_settings']['immediate_25pip']['stop_pips'] == pips

@@ -69,7 +69,7 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(503,"Market database unavailable")
 
     @app.get("/research/chart")
-    def live_chart(limit: int = 240, min_gap: float = 0, body: float = .6,
+    def live_chart(request: Request, limit: int = 240, min_gap: float = 0, body: float = .6,
                    location: float = .75, strategy: str | None = None):
         try:
             if not 30 <= limit <= 1000:
@@ -77,7 +77,7 @@ def create_app(path=None, *, root_path=""):
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
-            preset = read_preset(strategy) if strategy else None
+            preset = read_preset(request, strategy) if strategy else None
             lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
@@ -103,10 +103,16 @@ def create_app(path=None, *, root_path=""):
 
     chart_preferences_path = ledger_dir / "chart-preferences.sqlite3"
 
-    def account_id(request):
+    def account_name(request):
         account = request.headers.get("x-hpr-user", "")
-        if not account or len(account) > 256 or any(char.isspace() for char in account):
-            raise HTTPException(401, "Chart settings require an authenticated account")
+        return account if account and len(account) <= 256 and not any(
+            char.isspace() for char in account
+        ) else None
+
+    def account_id(request):
+        account = account_name(request)
+        if account is None:
+            raise HTTPException(401, "Settings require an authenticated account")
         return sha256(account.encode()).hexdigest()
 
     @app.get("/research/chart-preferences")
@@ -117,7 +123,7 @@ def create_app(path=None, *, root_path=""):
         except (sqlite3.Error, ValueError, AttributeError) as exc:
             logger.exception("Could not read chart preferences")
             raise HTTPException(503, "Chart settings unavailable") from exc
-        return JSONResponse({"profile": account, "settings": values}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"profile": account, "name": account_name(request), "settings": values}, headers={"Cache-Control": "no-store"})
 
     @app.patch("/research/chart-preferences")
     def update_chart_preferences(request: Request, values: dict):
@@ -134,20 +140,29 @@ def create_app(path=None, *, root_path=""):
         return JSONResponse(settings, headers={"Cache-Control": "no-store"})
 
     settings_dir = ledger_dir / "strategy-settings"
+    require_account = os.environ.get("HPR_REQUIRE_ACCOUNT") == "1"
 
-    def read_preset(strategy):
+    def preset_directory(request):
+        if not require_account and account_name(request) is None:
+            return settings_dir
+        return settings_dir / account_id(request)
+
+    def read_preset(request, strategy):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
         try:
-            return load_settings(settings_dir, strategy)
+            return load_settings(preset_directory(request), strategy)
         except (OSError, ValueError) as exc:
             logger.exception("Could not read settings for %s", strategy)
             raise HTTPException(503, "Saved strategy settings unavailable") from exc
 
     @app.get("/research/strategy-settings/{strategy}")
-    def strategy_preset(strategy: str):
-        settings = read_preset(strategy)
-        return settings.model_dump(include=STRATEGY_FIELDS[strategy])
+    def strategy_preset(request: Request, strategy: str):
+        settings = read_preset(request, strategy)
+        headers = {"Cache-Control": "no-store"}
+        if account_name(request):
+            headers["X-HPR-Profile"] = account_id(request)
+        return JSONResponse(settings.model_dump(include=STRATEGY_FIELDS[strategy]), headers=headers)
 
     def validate_preset(strategy, values):
         if strategy not in STRATEGY_FIELDS:
@@ -158,8 +173,8 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(422, "Stop distance must be positive and finite")
 
     @app.get("/research/strategy-settings/{strategy}/export")
-    def export_strategy_preset(strategy: str):
-        settings = strategy_preset(strategy)
+    def export_strategy_preset(request: Request, strategy: str):
+        settings = read_preset(request, strategy).model_dump(include=STRATEGY_FIELDS[strategy])
         return JSONResponse(
             {"version": 1, "strategy": strategy, "settings": settings},
             headers={"Content-Disposition": f'attachment; filename="hpr-{strategy}.json"',
@@ -177,10 +192,13 @@ def create_app(path=None, *, root_path=""):
         return values.model_dump(include=STRATEGY_FIELDS[strategy])
 
     @app.put("/research/strategy-settings/{strategy}")
-    def update_strategy_preset(strategy: str, values: StrategySettings):
+    def update_strategy_preset(request: Request, strategy: str, values: StrategySettings):
         validate_preset(strategy, values)
+        profile = request.headers.get("x-hpr-profile")
+        if (require_account or profile or account_name(request)) and profile != account_id(request):
+            raise HTTPException(409, "Settings belong to a different active session")
         try:
-            save_settings(settings_dir, strategy, values)
+            save_settings(preset_directory(request), strategy, values)
         except OSError as exc:
             logger.exception("Could not save settings for %s", strategy)
             raise HTTPException(503, "Could not save strategy settings") from exc
@@ -190,7 +208,7 @@ def create_app(path=None, *, root_path=""):
 
     def operator(request):
         # The loopback reverse proxy replaces this header with its authenticated user.
-        return request.headers.get("x-hpr-operator", "")[:80]
+        return account_name(request) or request.headers.get("x-hpr-operator", "")[:80]
 
     def require_owner(key, request):
         if key not in sessions or sessions[key][2] != operator(request):
@@ -240,7 +258,7 @@ def create_app(path=None, *, root_path=""):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 enabled = strategies.split(",")
-                presets = {name:read_preset(name) for name in enabled} if use_saved else None
+                presets = {name:read_preset(request, name) for name in enabled} if use_saved else None
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
                               SpikeConfig(min_gap,body,location),mode,wait,reward,enabled,sl_buffer,
                               tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets)
@@ -362,7 +380,7 @@ def create_app(path=None, *, root_path=""):
             enabled = dict.fromkeys(strategies.split(","))
             split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
             for strategy in enabled:
-                preset = read_preset(strategy) if use_saved else None
+                preset = read_preset(request, strategy) if use_saved else None
                 result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
                                    strategy_settings={strategy:preset} if preset is not None else None,
                                    **legacy_options)

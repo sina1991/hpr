@@ -1,5 +1,6 @@
 """Persist chart controls by the authenticated account supplied by the gateway."""
 from contextlib import closing
+from datetime import datetime
 import json
 import re
 import sqlite3
@@ -7,13 +8,16 @@ import sqlite3
 BOOLEAN_FIELDS = {
     "showGaps", "showAllGaps", "showTrades", "showSMA", "chartShift", "chartCrosshair",
     "showPriceLine", "displayImmediate", "displayPullback", "displayImmediate25",
-    "displayRangeBreakout",
+    "displayRangeBreakout", "execImmediate", "execPullback", "execImmediate25", "execRangeBreakout",
 }
 LINE_PREFIXES = ("ENTRY", "SL", "TP")
 COLOR_FIELDS = {f"color{line}" for line in LINE_PREFIXES} | {"priceLineColor"}
 WIDTH_FIELDS = {f"width{line}" for line in LINE_PREFIXES} | {"priceLineWidth"}
 DASH_OPTIONS = {"dash", "solid", "dot"}
 OPTIONS = {
+    "replayMode": {"hybrid", "m1", "samples"},
+    "replaySpeed": {"1", "2", "5", "10", "30", "60", "120", "240", "480", "960", "1200"},
+    "preferredStrategy": {"immediate", "pullback", "immediate_25pip", "range_breakout", "compare"},
     "liveLimit": {"60", "120", "240", "480", "1000"},
     "chartTF": {"1", "5", "15", "60"},
     "chartType": {"candles", "line", "ohlc"},
@@ -24,6 +28,16 @@ OPTIONS = {
 
 
 def valid_preference(name, value):
+    if name in {"start", "end"}:
+        if value == "":
+            return True
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", value):
+            return False
+        try:
+            datetime.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
     if name in BOOLEAN_FIELDS:
         return type(value) is bool
     if name in WIDTH_FIELDS:

@@ -36,8 +36,8 @@ async function status(){
     const data=await response.json();
     $('status').textContent=data.count+' کندل بسته‌شده';
     if(data.count){
-      if(!$('start').value)$('start').value=iso(Math.max(data.first,data.last-3600));
-      if(!$('end').value)$('end').value=iso(data.last);
+      if(!$('start').value&&!$('start').dataset.preferenceSet)$('start').value=iso(Math.max(data.first,data.last-3600));
+      if(!$('end').value&&!$('end').dataset.preferenceSet)$('end').value=iso(data.last);
     }
   }catch(error){$('status').textContent=error.message}
   updateSelectedRange();
@@ -178,6 +178,7 @@ const drafts=new Map();
 const saveStrategy=$('saveStrategy'),editorStatus=$('strategyEditorStatus');
 const strategyEndpoint=mode=>'research/strategy-settings/'+encodeURIComponent(mode);
 let editorLoad=0;
+const strategyProfiles=new Map();
 
 function showStrategyFields(mode, values){
   const sections=[
@@ -234,6 +235,7 @@ async function loadStrategyEditor(mode){
     if(!response.ok)throw Error('خواندن تنظیمات ناموفق بود');
     const values=await response.json();
     if(load!==editorLoad)return;
+    strategyProfiles.set(mode,response.headers.get('X-HPR-Profile'));
     showStrategyFields(mode,values);
     saveStrategy.disabled=importer.disabled=false;
     editorStatus.textContent='';
@@ -251,7 +253,8 @@ editor.addEventListener('submit',async event=>{
   saveStrategy.disabled=true;
   try{
     const response=await fetch(strategyEndpoint(mode),{
-      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(values),
+      method:'PUT',headers:{'Content-Type':'application/json',
+        ...(strategyProfiles.get(mode)?{'X-HPR-Profile':strategyProfiles.get(mode)}:{})},body:JSON.stringify(values),
     });
     if(!response.ok)throw Error('ذخیره ناموفق بود. مقادیر فرم یا وضعیت سرور را بررسی کنید.');
     if(JSON.stringify(drafts.get(mode))===JSON.stringify(values))drafts.delete(mode);
@@ -288,6 +291,11 @@ const tabs=[...document.querySelectorAll('#strategyTabs [role=tab]')];
 const guides=document.querySelectorAll('[data-strategy-guide]');
 function selectStrategyTab(tab){
   activeStrategy=tab.dataset.strategy;
+  const preference=$('preferredStrategy');
+  if(preference.value!==activeStrategy){
+    preference.value=activeStrategy;
+    preference.dispatchEvent(new Event('input',{bubbles:true}));
+  }
   for(const item of tabs){
     item.tabIndex=item===tab?0:-1;
     item.setAttribute('aria-selected',String(item===tab));
@@ -315,4 +323,8 @@ for(const [index,tab] of tabs.entries()){
     selectStrategyTab(tabs[next]);
   });
 }
+$('preferredStrategy').addEventListener('change',()=>{
+  const tab=tabs.find(item=>item.dataset.strategy===$('preferredStrategy').value);
+  if(tab&&tab.dataset.strategy!==activeStrategy)selectStrategyTab(tab);
+});
 selectStrategyTab(tabs[0]);

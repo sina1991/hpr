@@ -8,6 +8,7 @@ WorkingDirectory=/root/hprtest
 Environment=HPR_DB_PATH=/var/lib/hprtest/xauusd.sqlite3
 Environment=HPR_LIVE_DB_PATH=/var/lib/hpr-data/xauusd.sqlite3
 Environment=HPR_REPLAY_LEDGER_DIR=/var/lib/hprtest
+Environment=HPR_REQUIRE_ACCOUNT=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/root/hprtest/.venv/bin/python -m hpr dashboard --port 8767 --root-path /hprtest
 StateDirectory=hprtest
