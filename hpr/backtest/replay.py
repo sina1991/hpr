@@ -9,8 +9,7 @@ from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from .candle_patterns import PATTERN_STRATEGIES
-from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, FIXED_STOP_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, STRATEGY_FIELDS, StrategySettings
+from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, FIXED_STOP_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, STRATEGY_FIELDS, StrategySettings
 STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", **dict.fromkeys(sorted(NEXT_OPEN_STRATEGIES), "market")}
 
 def covered_samples(db, start, end):
@@ -249,7 +248,7 @@ class Replay:
             if mode in NEXT_OPEN_STRATEGIES:
                 if mode == BREAKOUT_RETEST_STRATEGY:
                     sl = event.retest_price - d * settings.tick_size
-                elif mode in PATTERN_STRATEGIES or mode in (FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY):
+                elif mode in PATTERN_FIELDS or mode in (FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY):
                     sl = event.stop_reference - d * settings.tick_size
                 else:
                     sl = event.range_low if d == 1 else event.range_high

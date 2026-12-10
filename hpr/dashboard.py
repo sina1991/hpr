@@ -24,6 +24,7 @@ from dataclasses import asdict
 
 from .backtest.moving_average_pullback import EMA_PERIOD
 from .backtest.candle_patterns import COMPRESSION, INSIDE_BAR, OPENING_RANGE, SWING_SWEEP
+from .backtest.confirmation_patterns import ATR_PERIOD, DONCHIAN_ATR, DOUBLE_TOP_BOTTOM, OUTSIDE_BAR, STRUCTURE_RETEST
 from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/research/assets/{name}")
     def asset(name: str):
         if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "moving-average-pullback.png"}:
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -95,6 +96,14 @@ def create_app(path=None, *, root_path=""):
                 lookback = 1440
             elif strategy == COMPRESSION:
                 lookback = 4
+            elif strategy == DOUBLE_TOP_BOTTOM:
+                lookback = 2 * preset.double_window_bars + 3
+            elif strategy == DONCHIAN_ATR:
+                lookback = max(preset.donchian_bars, ATR_PERIOD + 1) + 1
+            elif strategy == OUTSIDE_BAR:
+                lookback = 4
+            elif strategy == STRUCTURE_RETEST:
+                lookback = preset.swing_max_age + preset.retest_bars + 3
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []

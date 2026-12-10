@@ -16,6 +16,10 @@ from .backtest.candle_patterns import (
     COMPRESSION, INSIDE_BAR, OPENING_RANGE, PATTERN_STRATEGIES, SWING_SWEEP,
     CompressionBreakout, InsideBarBreakout, OpeningRangeBreakout, SwingSweepReversal,
 )
+from .backtest.confirmation_patterns import (
+    CONFIRMATION_STRATEGIES, DONCHIAN_ATR, DOUBLE_TOP_BOTTOM, OUTSIDE_BAR, STRUCTURE_RETEST,
+    DonchianATRBreakout, DoubleTopBottom, OutsideBarReversal, StructureRetest,
+)
 from .backtest.moving_average_pullback import MovingAveragePullbackDetector
 
 FIXED_STOP_STRATEGY = "immediate_25pip"
@@ -24,11 +28,15 @@ BREAKOUT_RETEST_STRATEGY = "breakout_retest"
 FAILED_BREAKOUT_STRATEGY = "failed_breakout"
 MOVING_AVERAGE_PULLBACK_STRATEGY = "moving_average_pullback"
 RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY})
-NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
+NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | CONFIRMATION_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 PATTERN_FIELDS = {
+    DOUBLE_TOP_BOTTOM: {"double_tolerance_ticks", "double_window_bars"},
+    DONCHIAN_ATR: {"donchian_bars", "atr_factor"},
+    OUTSIDE_BAR: {"outside_close_location"},
+    STRUCTURE_RETEST: {"swing_max_age", "retest_bars"},
     INSIDE_BAR: {"inside_wait_bars"},
     SWING_SWEEP: {"swing_max_age"},
     OPENING_RANGE: {"session_start_minute", "opening_minutes"},
@@ -56,6 +64,11 @@ class StrategySettings(BaseModel):
     swing_max_age: int = Field(120, ge=3, le=720)
     session_start_minute: int = Field(0, ge=0, le=1439)
     opening_minutes: int = Field(15, ge=1, le=120)
+    double_tolerance_ticks: int = Field(3, ge=1, le=10000)
+    double_window_bars: int = Field(40, ge=3, le=720)
+    donchian_bars: int = Field(20, ge=2, le=120)
+    atr_factor: float = Field(1.5, gt=0)
+    outside_close_location: float = Field(.75, gt=.5, le=1)
     tick_size: float = Field(.01, gt=0)
     min_gap: float = Field(0, ge=0)
     body: float = Field(.6, ge=0, le=1)
@@ -93,6 +106,14 @@ class StrategySettings(BaseModel):
             return OpeningRangeBreakout(self.session_start_minute, self.opening_minutes)
         if strategy == COMPRESSION:
             return CompressionBreakout()
+        if strategy == DOUBLE_TOP_BOTTOM:
+            return DoubleTopBottom(self.double_tolerance_ticks * self.tick_size, self.double_window_bars)
+        if strategy == DONCHIAN_ATR:
+            return DonchianATRBreakout(self.donchian_bars, self.atr_factor)
+        if strategy == OUTSIDE_BAR:
+            return OutsideBarReversal(self.outside_close_location)
+        if strategy == STRUCTURE_RETEST:
+            return StructureRetest(self.swing_max_age, self.retest_bars)
         return SpikeDetector(self.detector_config())
 
     def execution_config(self) -> Config:

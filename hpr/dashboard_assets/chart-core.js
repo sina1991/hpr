@@ -101,6 +101,12 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         c.strokeStyle=strategyColors[e.kind];
         c.beginPath();c.moveTo(swing===undefined?0:x(swing),y(e.swing_price));
         c.lineTo(x(i),y(e.swing_price));c.stroke();
+        if(e.breakout_time!=null){
+          const breakout=index.get(Math.floor(e.breakout_time/(tf*60))*tf*60);
+          if(breakout!==undefined){
+            c.beginPath();c.arc(x(breakout),y(e.swing_price),4,0,Math.PI*2);c.stroke();
+          }
+        }
         c.beginPath();c.arc(x(i),y(e.confirmation_close),4,0,Math.PI*2);c.stroke();
         continue;
       }

@@ -1,7 +1,7 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", inside_bar_breakout: "InsideBarBreakout", swing_sweep_reversal: "SwingSweepReversal", opening_range_breakout: "OpeningRangeBreakout", compression_breakout: "CompressionBreakout", moving_average_pullback: "MovingAveragePullback"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", inside_bar_breakout: "#fbbf24", swing_sweep_reversal: "#a78bfa", opening_range_breakout: "#38bdf8", compression_breakout: "#34d399", moving_average_pullback: "#fbbf24"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", inside_bar_breakout: "InsideBarBreakout", swing_sweep_reversal: "SwingSweepReversal", opening_range_breakout: "OpeningRangeBreakout", compression_breakout: "CompressionBreakout", double_top_bottom: "DoubleTopBottom", donchian_atr_breakout: "DonchianATRBreakout", outside_bar_reversal: "OutsideBarReversal", structure_retest: "StructureRetest", moving_average_pullback: "MovingAveragePullback"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',double_top_bottom:'Double Top / Double Bottom',donchian_atr_breakout:'Donchian Breakout + ATR',outside_bar_reversal:'Outside Bar Reversal',structure_retest:'Break of Structure Retest',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", inside_bar_breakout: "#fbbf24", swing_sweep_reversal: "#a78bfa", opening_range_breakout: "#38bdf8", compression_breakout: "#34d399", double_top_bottom: "#f472b6", donchian_atr_breakout: "#38bdf8", outside_bar_reversal: "#a78bfa", structure_retest: "#34d399", moving_average_pullback: "#fbbf24"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -168,6 +168,11 @@ const strategyFieldLabels={
   swing_max_age:['حداکثر عمر Swing (کندل)',3],
   session_start_minute:['شروع جلسه (UTC)',0],
   opening_minutes:['مدت محدودهٔ آغاز (دقیقه)',1],
+  double_tolerance_ticks:['حداکثر اختلاف دو قله یا کف (Tick)',1],
+  double_window_bars:['حداکثر فاصله یا انتظار الگو (کندل)',3],
+  donchian_bars:['طول کانال Donchian (کندل)',2],
+  atr_factor:['ضریب حداقل دامنه نسبت به ATR14',.000001],
+  outside_close_location:['حداقل موقعیت Close از سمت مخالف',.500001],
   failure_bars:['مهلت بازگشت به محدوده (کندل)',1],
   retest_bars:['مهلت بازآزمایی (کندل)',1], tick_size:['اندازهٔ یک Tick',.000001],
   stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
@@ -180,6 +185,10 @@ const strategyFieldOrder={
   breakout_retest:['range_bars','retest_bars','tick_size','reward'],
   failed_breakout:['range_bars','failure_bars','tick_size','reward'],
   moving_average_pullback:['tick_size','reward'],
+  double_top_bottom:['double_tolerance_ticks','double_window_bars','tick_size','reward'],
+  donchian_atr_breakout:['donchian_bars','atr_factor','tick_size','reward'],
+  outside_bar_reversal:['outside_close_location','tick_size','reward'],
+  structure_retest:['swing_max_age','retest_bars','tick_size','reward'],
   inside_bar_breakout:['inside_wait_bars','tick_size','reward'],
   swing_sweep_reversal:['swing_max_age','tick_size','reward'],
   opening_range_breakout:['session_start_minute','opening_minutes','tick_size','reward'],
@@ -223,9 +232,12 @@ function showStrategyFields(mode, values){
       }
       input.type='number';
       input.min=min;
-      input.step=['wait','range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes','swing_max_age'].includes(name)?'1':'any';
+      input.step=['wait','range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes','swing_max_age','double_tolerance_ticks','double_window_bars','donchian_bars'].includes(name)?'1':'any';
       if(['range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes'].includes(name))input.max='120';
-      if(name==='swing_max_age')input.max='720';
+      if(name==='swing_max_age'||name==='double_window_bars')input.max='720';
+      if(name==='double_tolerance_ticks')input.max='10000';
+      if(name==='donchian_bars')input.max='120';
+      if(name==='outside_close_location')input.max='1';
       if(name==='body'||name==='location')input.max='1';
       input.required=!optional;
       input.placeholder=optional?'خودکار':'';

@@ -28,6 +28,7 @@ class PatternSignal:
     swing_time: int | None = None
     swing_price: float | None = None
     qualified: bool = True
+    breakout_time: int | None = None
 
 
 def range_signal(kind, bar, start, end, low, high):
