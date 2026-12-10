@@ -23,7 +23,8 @@ from .backtest.engine import Config, run
 from dataclasses import asdict
 
 from .backtest.moving_average_pullback import EMA_PERIOD
-from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+from .backtest.candle_patterns import COMPRESSION, INSIDE_BAR, OPENING_RANGE, SWING_SWEEP
+from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def create_app(path=None, *, root_path=""):
     @app.get("/research/assets/{name}")
     def asset(name: str):
         if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "moving-average-pullback.png"}:
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -86,6 +87,14 @@ def create_app(path=None, *, root_path=""):
                 lookback += preset.failure_bars + 1
             elif strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
                 lookback = 5 * EMA_PERIOD + 2
+            elif strategy == INSIDE_BAR:
+                lookback = preset.inside_wait_bars + 2
+            elif strategy == SWING_SWEEP:
+                lookback = preset.swing_max_age + 3
+            elif strategy == OPENING_RANGE:
+                lookback = 1440
+            elif strategy == COMPRESSION:
+                lookback = 4
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
@@ -395,6 +404,8 @@ def create_app(path=None, *, root_path=""):
                     effective = StrategySettings.model_validate(result["strategy_settings"])
                     if strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
                         config = {"ema_period": EMA_PERIOD}
+                    elif strategy in PATTERN_FIELDS:
+                        config = effective.model_dump(include=PATTERN_FIELDS[strategy])
                     elif strategy in RANGE_STRATEGIES:
                         config = effective.model_dump(include={"range_bars", "retest_bars", "failure_bars"} & STRATEGY_FIELDS[strategy])
                     else:

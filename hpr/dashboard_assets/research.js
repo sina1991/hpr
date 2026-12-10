@@ -1,7 +1,7 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", moving_average_pullback: "MovingAveragePullback"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", moving_average_pullback: "#fbbf24"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", inside_bar_breakout: "InsideBarBreakout", swing_sweep_reversal: "SwingSweepReversal", opening_range_breakout: "OpeningRangeBreakout", compression_breakout: "CompressionBreakout", moving_average_pullback: "MovingAveragePullback"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", inside_bar_breakout: "#fbbf24", swing_sweep_reversal: "#a78bfa", opening_range_breakout: "#38bdf8", compression_breakout: "#34d399", moving_average_pullback: "#fbbf24"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -164,6 +164,10 @@ const strategyFieldLabels={
   quantity:['حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
+  inside_wait_bars:['مهلت شکست کندل مادر (کندل)',1],
+  swing_max_age:['حداکثر عمر Swing (کندل)',3],
+  session_start_minute:['شروع جلسه (UTC)',0],
+  opening_minutes:['مدت محدودهٔ آغاز (دقیقه)',1],
   failure_bars:['مهلت بازگشت به محدوده (کندل)',1],
   retest_bars:['مهلت بازآزمایی (کندل)',1], tick_size:['اندازهٔ یک Tick',.000001],
   stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
@@ -176,6 +180,10 @@ const strategyFieldOrder={
   breakout_retest:['range_bars','retest_bars','tick_size','reward'],
   failed_breakout:['range_bars','failure_bars','tick_size','reward'],
   moving_average_pullback:['tick_size','reward'],
+  inside_bar_breakout:['inside_wait_bars','tick_size','reward'],
+  swing_sweep_reversal:['swing_max_age','tick_size','reward'],
+  opening_range_breakout:['session_start_minute','opening_minutes','tick_size','reward'],
+  compression_breakout:['tick_size','reward'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
@@ -188,7 +196,7 @@ const strategyProfiles=new Map();
 function showStrategyFields(mode, values){
   const usesRange=strategyFieldOrder[mode].includes('range_bars');
   const sections=[
-    ...(usesRange||mode==='moving_average_pullback'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
+    ...(!strategyFieldOrder[mode].includes('sl_buffer')&&mode!=='immediate_25pip'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
     [usesRange?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
     ['حجم و هزینه‌های این استراتژی',['capital','quantity','spread','slippage','commission']],
   ];
@@ -204,10 +212,20 @@ function showStrategyFields(mode, values){
       const input=document.createElement('input');
       label.textContent=caption;
       input.name=name;
+      if(name==='session_start_minute'){
+        const minute=values[name]??0;
+        input.type='time';
+        input.required=true;
+        input.value=[Math.floor(minute/60),minute%60].map(part=>String(part).padStart(2,'0')).join(':');
+        label.append(input);
+        grid.append(label);
+        continue;
+      }
       input.type='number';
       input.min=min;
-      input.step=['wait','range_bars','retest_bars','failure_bars'].includes(name)?'1':'any';
-      if(['range_bars','retest_bars','failure_bars'].includes(name))input.max='120';
+      input.step=['wait','range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes','swing_max_age'].includes(name)?'1':'any';
+      if(['range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes'].includes(name))input.max='120';
+      if(name==='swing_max_age')input.max='720';
       if(name==='body'||name==='location')input.max='1';
       input.required=!optional;
       input.placeholder=optional?'خودکار':'';
@@ -221,7 +239,13 @@ function showStrategyFields(mode, values){
 }
 
 function editedValues(){
-  return Object.fromEntries([...new FormData(editor)].map(([key,value])=>[key,value===''?null:Number(value)]));
+  return Object.fromEntries([...new FormData(editor)].map(([key,value])=>{
+    if(key==='session_start_minute'&&value){
+      const [hours,minutes]=value.split(':').map(Number);
+      return [key,hours*60+minutes];
+    }
+    return [key,value===''?null:Number(value)];
+  }));
 }
 async function loadStrategyEditor(mode){
   const load=++editorLoad;

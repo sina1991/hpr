@@ -96,6 +96,14 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         c.beginPath();c.arc(x(i),y(e.confirmation_close),4,0,Math.PI*2);c.stroke();
         continue;
       }
+      if(e.swing_time!=null){
+        const swing=index.get(Math.floor(e.swing_time/(tf*60))*tf*60);
+        c.strokeStyle=strategyColors[e.kind];
+        c.beginPath();c.moveTo(swing===undefined?0:x(swing),y(e.swing_price));
+        c.lineTo(x(i),y(e.swing_price));c.stroke();
+        c.beginPath();c.arc(x(i),y(e.confirmation_close),4,0,Math.PI*2);c.stroke();
+        continue;
+      }
       if(e.range_start!=null){
         const rangeStart=Math.floor(e.range_start/(tf*60))*tf*60;
         const first=bars.findIndex(bar=>bar.time>=rangeStart);
@@ -103,7 +111,9 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
         c.fillStyle='#f6c76826';
         const breakoutTime=Math.floor((e.breakout_time??e.third_time)/(tf*60))*tf*60;
         const breakoutIndex=index.get(breakoutTime);
-        const left=x(first)-step/2, width=((breakoutIndex??first)-first)*step;
+        const left=x(first)-step/2;
+        const end=e.range_end==null?breakoutIndex:bars.findIndex(bar=>bar.time+tf*60>e.range_end);
+        const width=((end==null||end<0?first:end)-first)*step;
         const top=y(e.range_high), height=Math.max(2,y(e.range_low)-top);
         if(width>0)c.fillRect(left,top,width,height);
         const breakoutBullish=(e.direction==='bull')!==(e.kind==='failed_breakout');

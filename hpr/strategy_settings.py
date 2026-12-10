@@ -12,6 +12,10 @@ from .backtest.range_breakout import RangeBreakoutDetector
 
 from .backtest.breakout_retest import BreakoutRetestDetector
 from .backtest.failed_breakout import FailedBreakoutDetector
+from .backtest.candle_patterns import (
+    COMPRESSION, INSIDE_BAR, OPENING_RANGE, PATTERN_STRATEGIES, SWING_SWEEP,
+    CompressionBreakout, InsideBarBreakout, OpeningRangeBreakout, SwingSweepReversal,
+)
 from .backtest.moving_average_pullback import MovingAveragePullbackDetector
 
 FIXED_STOP_STRATEGY = "immediate_25pip"
@@ -20,11 +24,18 @@ BREAKOUT_RETEST_STRATEGY = "breakout_retest"
 FAILED_BREAKOUT_STRATEGY = "failed_breakout"
 MOVING_AVERAGE_PULLBACK_STRATEGY = "moving_average_pullback"
 RANGE_STRATEGIES = frozenset({RANGE_BREAKOUT_STRATEGY, BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY})
-NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
+NEXT_OPEN_STRATEGIES = RANGE_STRATEGIES | PATTERN_STRATEGIES | {MOVING_AVERAGE_PULLBACK_STRATEGY}
 DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
+PATTERN_FIELDS = {
+    INSIDE_BAR: {"inside_wait_bars"},
+    SWING_SWEEP: {"swing_max_age"},
+    OPENING_RANGE: {"session_start_minute", "opening_minutes"},
+    COMPRESSION: set(),
+}
 STRATEGY_FIELDS = {
+    **{name: EXECUTION_FIELDS | {"tick_size", "reward"} | fields for name, fields in PATTERN_FIELDS.items()},
     "immediate": COMMON_FIELDS | {"sl_price", "sl_buffer"},
     "pullback": COMMON_FIELDS | {"sl_price", "sl_buffer", "wait"},
     FIXED_STOP_STRATEGY: COMMON_FIELDS | {"pip_size", "stop_pips"},
@@ -41,6 +52,10 @@ class StrategySettings(BaseModel):
     range_bars: int = Field(6, ge=2, le=120)
     retest_bars: int = Field(5, ge=1, le=120)
     failure_bars: int = Field(3, ge=1, le=120)
+    inside_wait_bars: int = Field(5, ge=1, le=120)
+    swing_max_age: int = Field(120, ge=3, le=720)
+    session_start_minute: int = Field(0, ge=0, le=1439)
+    opening_minutes: int = Field(15, ge=1, le=120)
     tick_size: float = Field(.01, gt=0)
     min_gap: float = Field(0, ge=0)
     body: float = Field(.6, ge=0, le=1)
@@ -70,6 +85,14 @@ class StrategySettings(BaseModel):
             return MovingAveragePullbackDetector()
         if strategy == RANGE_BREAKOUT_STRATEGY:
             return RangeBreakoutDetector(self.range_bars)
+        if strategy == INSIDE_BAR:
+            return InsideBarBreakout(self.inside_wait_bars)
+        if strategy == SWING_SWEEP:
+            return SwingSweepReversal(self.swing_max_age)
+        if strategy == OPENING_RANGE:
+            return OpeningRangeBreakout(self.session_start_minute, self.opening_minutes)
+        if strategy == COMPRESSION:
+            return CompressionBreakout()
         return SpikeDetector(self.detector_config())
 
     def execution_config(self) -> Config:
