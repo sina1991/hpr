@@ -163,7 +163,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
 
   function measurementLabel(){
     const delta=measure.end.price-measure.start.price;
-    const configuredPip=Number(document.querySelector('[name=pip_size]')?.value);
+    const configuredPip=Number(document.querySelector('#form [name=pip_size]')?.value);
     const pip=Number.isFinite(configuredPip)&&configuredPip>0?configuredPip:.01;
     const count=Math.abs(measure.end.index-measure.start.index);
     return `${count} bars | Δ ${delta.toFixed(3)} USD | ${(delta/pip).toFixed(1)} pips`;

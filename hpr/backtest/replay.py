@@ -6,11 +6,10 @@ import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
 from .spike import SpikeConfig, SpikeDetector
-from .spike_strategy import EntryConfig
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-FIXED_STOP_STRATEGY = "immediate_25pip"
+from ..strategy_settings import FIXED_STOP_STRATEGY, StrategySettings
 STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market"}
 
 def covered_samples(db, start, end):
@@ -42,11 +41,12 @@ def candle_feed(bar, points=()):
 class Replay:
     def __init__(self, path, start, end, config=Config(), detector=SpikeConfig(),
                  mode="m1", wait=10, reward=2, enabled=("immediate","pullback"), sl_buffer=.01,
-                 *, tp_price=None, sl_price=None, pip_size=.01):
+                 *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
         if start < 0 or end < start or end-start > 7*86400:
             raise ValueError("replay range must be at most seven days")
         self.initialize(start,config,detector,mode,wait,reward,enabled,sl_buffer,
-                        tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)
+                        tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,
+                        stop_pips=stop_pips,strategy_settings=strategy_settings)
         with closing(Store(path,read_only=True).connect()) as db:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
@@ -74,29 +74,24 @@ class Replay:
         if not self.feed: raise ValueError("no observations in the selected range")
 
     def initialize(self,start,config,detector,mode,wait,reward,enabled,sl_buffer,
-                   *, tp_price=None, sl_price=None, pip_size=.01):
+                   *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
         if mode not in ("m1","samples","hybrid"):
             raise ValueError("invalid replay mode")
-        EntryConfig("immediate",wait,reward)
-        if not enabled or set(enabled)-STRATEGIES.keys() or not math.isfinite(sl_buffer) or sl_buffer<0:
-            raise ValueError("invalid strategies or SL buffer")
-        for name,price in (("TP",tp_price),("SL",sl_price)):
-            if price is not None and (not math.isfinite(price) or price<=0):
-                raise ValueError(f"{name} price must be positive and finite")
-        self.fixed_stop_distance = 25 * pip_size
-        if not math.isfinite(self.fixed_stop_distance) or self.fixed_stop_distance <= 0:
-            raise ValueError("pip_size must be positive and finite")
+        if not enabled or set(enabled)-STRATEGIES.keys():
+            raise ValueError("invalid strategies")
+        default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
+                                   tp_price=tp_price, sl_price=sl_price,
+                                   pip_size=pip_size, stop_pips=stop_pips)
+        self.strategy_settings = {name: (strategy_settings or {}).get(name, default) for name in enabled}
+        if not math.isfinite(self.strategy_settings.get(FIXED_STOP_STRATEGY, default).fixed_distance):
+            raise ValueError("stop distance must be finite")
         self.exit_overrides={"tp_price":tp_price,"sl_price":sl_price}
-        self.has_manual_exit=tp_price is not None or sl_price is not None
-        self.sl_buffer=sl_buffer
         self.mode=mode
         self.config=config
         self.detector=SpikeDetector(detector)
         self.positions={m:None for m in dict.fromkeys(enabled)}
         self.orders={}
         self.order_history=[]
-        self.reward=reward
-        self.wait=wait
         self.sequence=0
         self.trades=[]
         self.events=[]
@@ -132,8 +127,8 @@ class Replay:
         if order["type"]=="limit" and (entry-order["requested_price"])*d>1e-9:
             return
         if mode == FIXED_STOP_STRATEGY:
-            order["sl"], order["tp"] = self.fixed_bracket(d, entry)
-        if (self.has_manual_exit or mode == FIXED_STOP_STRATEGY) and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
+            order["sl"], order["tp"] = self.fixed_bracket(self.strategy_settings[mode], d, entry)
+        if (self.strategy_settings[mode].has_manual_exit or mode == FIXED_STOP_STRATEGY) and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
@@ -217,11 +212,12 @@ class Replay:
     def valid_bracket(direction,entry,sl,tp):
         return sl>0 and tp>0 and (entry-sl)*direction>0 and (tp-entry)*direction>0
 
-    def fixed_bracket(self, direction, entry):
-        stop = entry - direction * self.fixed_stop_distance
-        target = self.exit_overrides["tp_price"]
+    def fixed_bracket(self, settings, direction, entry):
+        distance = settings.fixed_distance
+        stop = entry - direction * distance
+        target = settings.tp_price
         if target is None:
-            target = entry + direction * self.fixed_stop_distance * self.reward
+            target = entry + direction * distance * settings.reward
         return stop, target
 
     def close_bar(self, bar):
@@ -230,22 +226,21 @@ class Replay:
         if event: self.events.append(asdict(event))
         if not event or not event.qualified: return
         d=1 if event.direction=="bull" else -1
-        auto_sl=event.c1_low-self.sl_buffer if d==1 else event.c1_high+self.sl_buffer
-        manual_sl=self.exit_overrides["sl_price"]
-        manual_tp=self.exit_overrides["tp_price"]
         for mode in self.positions:
             if self.positions[mode] or mode in self.orders: continue
-            kind=STRATEGIES.get(mode,"limit")
+            settings = self.strategy_settings[mode]
+            kind=STRATEGIES[mode]
             entry=(event.gap_high if d==1 else event.gap_low) if kind=="limit" else bar.close
             if mode == FIXED_STOP_STRATEGY:
-                sl, tp = self.fixed_bracket(d, entry)
+                sl, tp = self.fixed_bracket(self.strategy_settings[mode], d, entry)
             else:
-                sl = auto_sl if manual_sl is None else manual_sl
-                if not self.has_manual_exit and (entry-sl)*d<=0:
+                auto_sl = event.c1_low-settings.sl_buffer if d==1 else event.c1_high+settings.sl_buffer
+                sl = auto_sl if settings.sl_price is None else settings.sl_price
+                if not settings.has_manual_exit and (entry-sl)*d<=0:
                     continue
-                tp = entry+d*abs(entry-sl)*self.reward if manual_tp is None else manual_tp
-            self.orders[mode]=self.new_order(mode,d,kind,entry,sl,tp,event.confirmed_at,self.clock+self.wait*60 if kind=="limit" else None)
-            if mode != FIXED_STOP_STRATEGY and self.has_manual_exit and not self.valid_bracket(d,entry,sl,tp):
+                tp = entry+d*abs(entry-sl)*settings.reward if settings.tp_price is None else settings.tp_price
+            self.orders[mode]=self.new_order(mode,d,kind,entry,sl,tp,event.confirmed_at,self.clock+settings.wait*60 if kind=="limit" else None)
+            if mode != FIXED_STOP_STRATEGY and settings.has_manual_exit and not self.valid_bracket(d,entry,sl,tp):
                 self.finish_order(mode,"rejected",rejection="levels_at_signal")
 
     def step(self):
@@ -307,13 +302,14 @@ class Replay:
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
 
 
-def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01):
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
     """Batch and replay share observed-price order execution."""
     import hashlib, struct
     if not bars: raise ValueError("no closed candles in selected range")
     r=Replay.__new__(Replay)
     r.initialize(bars[0].time,config,detector,"m1",wait,reward,(mode,),sl_buffer,
-                 tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)
+                 tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,
+                 stop_pips=stop_pips,strategy_settings=strategy_settings)
     samples=samples or {}
     covered=0
     equity=[]; digest=hashlib.sha256(); gaps=missing=0; previous=None

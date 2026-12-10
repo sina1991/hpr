@@ -1,8 +1,9 @@
 function researchParams(){
   const params=new URLSearchParams(new FormData(document.getElementById('form')));
-  for(const name of ['tp_price','sl_price'])if(!params.get(name))params.delete(name);
+  params.set('use_saved','true');
   return params;
 }
+let strategySettingsRevision=0;
 const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25"};
 const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc"};
 function selectedStrategies(){return Object.keys(strategyControls).filter(mode=>document.getElementById("exec"+strategyControls[mode]).checked).join(",")}
@@ -42,3 +43,72 @@ function drawBacktestTrades(){
   });
 }
 $('form').onsubmit=e=>{e.preventDefault();execute(false)};$('live').onclick=()=>{if(!$('form').reportValidity())return;liveMode=true;$('live').disabled=true;$('stop').disabled=false;execute(true);timer=setInterval(()=>execute(true),10000)};$('stop').onclick=()=>{clearInterval(timer);liveMode=false;$('run').disabled=false;$('live').disabled=false;$('stop').disabled=true};$('prev').onclick=()=>{offset=Math.max(0,offset-120);price()};$('next').onclick=()=>{if(report)offset=Math.min(Math.max(0,report.candles.length-120),offset+120);price()};$('moreEvents').onclick=()=>{eventLimit+=100;if(report)draw()};$('moreTrades').onclick=()=>{tradeLimit+=100;if(report)draw()};$('download').onclick=()=>{if(!report)return;let u=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hpr-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};window.addEventListener('resize',()=>{if(report){price();equity();window.dispatchEvent(new Event("hpr-report"))}});status();
+
+
+const strategyFieldLabels={
+  reward:['هدف R',.000001], tp_price:['حد سود مستقیم · TP',.000001,true],
+  sl_price:['حد ضرر مستقیم · SL',.000001,true], sl_buffer:['فاصلهٔ SL از C1 (دلار)',0],
+  wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
+  stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001],
+};
+const strategyFieldOrder={
+  immediate:['sl_buffer','sl_price','reward','tp_price'],
+  pullback:['wait','sl_buffer','sl_price','reward','tp_price'],
+  immediate_25pip:['stop_pips','pip_size','reward','tp_price'],
+};
+const editor=$('strategyEditor'),editorMode=$('strategyEditorMode'),editorFields=$('strategyEditorFields');
+const saveStrategy=$('saveStrategy'),editorStatus=$('strategyEditorStatus');
+const strategyEndpoint=mode=>'research/strategy-settings/'+encodeURIComponent(mode);
+let editorLoad=0;
+
+function showStrategyFields(mode, values){
+  editorFields.replaceChildren(...strategyFieldOrder[mode].map(name=>{
+    const [title,min,optional]=strategyFieldLabels[name];
+    const label=document.createElement('label');
+    const input=document.createElement('input');
+    label.textContent=title;
+    input.name=name;
+    input.type='number';
+    input.min=min;
+    input.step=name==='wait'?'1':'any';
+    input.required=!optional;
+    input.placeholder=optional?'خودکار':'';
+    input.value=values[name]??'';
+    label.append(input);
+    return label;
+  }));
+}
+
+async function loadStrategyEditor(){
+  const mode=editorMode.value, load=++editorLoad;
+  saveStrategy.disabled=true;
+  editorFields.replaceChildren();
+  editorStatus.textContent='در حال خواندن تنظیمات…';
+  try{
+    const response=await fetch(strategyEndpoint(mode),{cache:'no-store'});
+    if(!response.ok)throw Error('خواندن تنظیمات ناموفق بود');
+    const values=await response.json();
+    if(load!==editorLoad)return;
+    showStrategyFields(mode,values);
+    saveStrategy.disabled=false;
+    editorStatus.textContent='';
+  }catch(error){if(load===editorLoad)editorStatus.textContent=error.message}
+}
+
+editorMode.addEventListener('change',loadStrategyEditor);
+editor.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const mode=editorMode.value;
+  const values=Object.fromEntries([...new FormData(editor)].map(([key,value])=>[key,value===''?null:Number(value)]));
+  saveStrategy.disabled=editorMode.disabled=true;
+  try{
+    const response=await fetch(strategyEndpoint(mode),{
+      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(values),
+    });
+    if(!response.ok)throw Error('ذخیره ناموفق بود. مقادیر فرم یا وضعیت سرور را بررسی کنید.');
+    strategySettingsRevision++;
+    editorStatus.textContent='ذخیره شد. اجرای بعدی از این تنظیمات استفاده می‌کند.';
+  }catch(error){editorStatus.textContent=error.message}
+  finally{saveStrategy.disabled=editorMode.disabled=false;}
+});
+loadStrategyEditor();

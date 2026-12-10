@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(2);
  let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null;
  let showing=false, applied="";
- const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["mode",$('replayMode').value]]).toString();
+ const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["settings_revision",strategySettingsRevision],["mode",$('replayMode').value]]).toString();
  $('form').addEventListener("invalid",e=>{for(let el=e.target;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true},true);
  const lineTypes={dash:'dashed',solid:'solid',dot:'dotted'};
  for(const group of document.querySelectorAll('[data-line-style]')){

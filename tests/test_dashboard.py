@@ -132,9 +132,10 @@ def test_settings_form_keeps_strategy_inputs_and_chart_controls(tmp_path):
     html = TestClient(create_app(tmp_path / 'unused.sqlite3')).get('/').text
     for control in ('execImmediate', 'execPullback', 'execImmediate25'):
         assert html.count(f'id="{control}"') == 1
-    for name in ('wait', 'pip_size', 'sl_buffer', 'tp_price', 'sl_price', 'reward',
-                 'quantity', 'capital', 'spread', 'slippage', 'commission'):
+    for name in ('quantity', 'capital', 'spread', 'slippage', 'commission'):
         assert html.count(f'name="{name}"') == 1
+    assert 'id="strategyEditor"' in html
+    assert 'id="strategyEditorMode"' in html
     for color in ('colorENTRY', 'colorSL', 'colorTP', 'priceLineColor'):
         assert html.count(f'data-line-style="{color}"') == 1
     for input_id in ('start', 'end'):

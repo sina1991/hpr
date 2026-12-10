@@ -285,3 +285,48 @@ def test_fixed_25_pip_immediate_in_replay_and_backtest(tmp_path):
     assert trade['side'] == 'short'
     assert trade['sl'] - trade['entry_price'] == pytest.approx(2.50)
     assert trade['tp'] == 180
+
+
+def test_saved_settings_survive_restart_and_apply_independently(tmp_path):
+    import json
+    import pytest
+
+    path = tmp_path / 'market.sqlite'
+    fixture(path)
+    client = TestClient(create_app(path))
+    prefix = '/research/strategy-settings/'
+    fixed = prefix + 'immediate_25pip'
+    assert client.get(fixed).json()['stop_pips'] == 25
+    assert client.put(fixed, json={'stop_pips': 0}).status_code == 422
+    assert client.put(fixed, json={'wait': 4}).status_code == 422
+    assert client.put(prefix + 'unknown', json={'reward': 3}).status_code == 404
+    assert client.put(fixed, json={'stop_pips': 50, 'pip_size': .01, 'reward': 3}).status_code == 200
+    assert client.put(prefix + 'immediate', json={'sl_price': 109, 'reward': 2}).status_code == 200
+    assert client.put(prefix + 'pullback', json={'wait': 3, 'reward': 4}).status_code == 200
+    settings_dir = tmp_path / 'strategy-settings'
+    assert json.loads((settings_dir / 'immediate_25pip.json').read_text())['stop_pips'] == 50
+    assert json.loads((settings_dir / 'pullback.json').read_text())['wait'] == 3
+
+    client = TestClient(create_app(path))
+    assert client.get(fixed).json()['stop_pips'] == 50
+    args = 'start=0&end=300&use_saved=true&mode=m1&strategies=immediate,immediate_25pip,pullback'
+    replay = client.post('/research/replay?' + args)
+    assert replay.status_code == 200, replay.text
+    key = replay.json()['session']
+    assert client.put(fixed, json={'stop_pips': 75, 'pip_size': .01, 'reward': 3}).status_code == 200
+    for _ in range(4):
+        state = client.post(f'/research/replay/{key}/step').json()
+    trades = {trade['strategy']: trade for trade in state['open_trades']}
+    assert trades['immediate']['sl'] == 109
+    trade = trades['immediate_25pip']
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.50)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(1.50)
+    order = state['pending_orders'][0]
+    assert order['expires_at'] - order['created_at'] == 180
+
+    backtest = client.get('/research/run?' + args)
+    assert backtest.status_code == 200, backtest.text
+    fixed_result = backtest.json()['results'][1]
+    trade = fixed_result['trades'][0]
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.75)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(2.25)

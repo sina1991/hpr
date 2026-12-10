@@ -2,6 +2,7 @@
 from pathlib import Path
 from html import escape
 import logging
+import math
 import os
 import sqlite3
 import threading
@@ -18,6 +19,8 @@ from .backtest.spike import SpikeConfig, scan
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
+
+from .strategy_settings import STRATEGY_FIELDS, StrategySettings, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +96,37 @@ def create_app(path=None, *, root_path=""):
     ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
     ledger_path = ledger_dir / "replay-ledger.sqlite3"
 
+    settings_dir = ledger_dir / "strategy-settings"
+
+    def read_preset(strategy):
+        if strategy not in STRATEGY_FIELDS:
+            raise HTTPException(404, "Unknown strategy")
+        try:
+            return load_settings(settings_dir, strategy)
+        except (OSError, ValueError) as exc:
+            logger.exception("Could not read settings for %s", strategy)
+            raise HTTPException(503, "Saved strategy settings unavailable") from exc
+
+    @app.get("/research/strategy-settings/{strategy}")
+    def strategy_preset(strategy: str):
+        settings = read_preset(strategy)
+        return settings.model_dump(include=STRATEGY_FIELDS[strategy])
+
+    @app.put("/research/strategy-settings/{strategy}")
+    def update_strategy_preset(strategy: str, values: StrategySettings):
+        if strategy not in STRATEGY_FIELDS:
+            raise HTTPException(404, "Unknown strategy")
+        if values.model_fields_set - STRATEGY_FIELDS[strategy]:
+            raise HTTPException(422, "Settings do not apply to this strategy")
+        if not math.isfinite(values.fixed_distance) or values.fixed_distance <= 0:
+            raise HTTPException(422, "Stop distance must be positive and finite")
+        try:
+            save_settings(settings_dir, strategy, values)
+        except OSError as exc:
+            logger.exception("Could not save settings for %s", strategy)
+            raise HTTPException(503, "Could not save strategy settings") from exc
+        return values.model_dump(include=STRATEGY_FIELDS[strategy])
+
     activity = {}
 
     def operator(request):
@@ -139,16 +173,18 @@ def create_app(path=None, *, root_path=""):
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
-                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01):
+                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
         try:
             with guard:
                 now=time.monotonic()
                 for key in list(sessions):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
+                enabled = strategies.split(",")
+                presets = {name:read_preset(name) for name in enabled} if use_saved else None
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
-                              SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer,
-                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)
+                              SpikeConfig(min_gap,body,location),mode,wait,reward,enabled,sl_buffer,
+                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets)
                 key=uuid.uuid4().hex
                 state=replay.state()
                 try:
@@ -237,7 +273,7 @@ def create_app(path=None, *, root_path=""):
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
                  live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01):
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -258,9 +294,12 @@ def create_app(path=None, *, root_path=""):
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
-            for mode in dict.fromkeys(strategies.split(",")):
-                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples,
-                    tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)))
+            for strategy in dict.fromkeys(strategies.split(",")):
+                settings = read_preset(strategy).model_dump() if use_saved else dict(
+                    wait=wait, reward=reward, sl_buffer=sl_buffer, tp_price=tp_price,
+                    sl_price=sl_price, pip_size=pip_size)
+                results.append(dict(strategy=strategy, **run_spike(
+                    bars,cfg,detector,strategy,liquidate=not live,samples=samples,**settings)))
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
