@@ -1,0 +1,25 @@
+[Unit]
+Description=HPR test research dashboard
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/hprtest
+Environment=HPR_DB_PATH=/var/lib/hprtest/xauusd.sqlite3
+Environment=HPR_LIVE_DB_PATH=/var/lib/hpr-data/xauusd.sqlite3
+Environment=HPR_REPLAY_LEDGER_DIR=/var/lib/hprtest
+Environment=HPR_REQUIRE_ACCOUNT=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/root/hprtest/.venv/bin/python -m hpr dashboard --port 8767 --root-path /hprtest
+StateDirectory=hprtest
+StateDirectoryMode=0700
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

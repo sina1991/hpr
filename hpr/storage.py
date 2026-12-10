@@ -6,7 +6,7 @@ import sqlite3
 import time
 
 SOURCE = 'Biquote'
-SYMBOL = 'EURUSD'
+SYMBOL = 'XAUUSD'
 INTERVAL = '1m'
 
 def parse_bar(bar):

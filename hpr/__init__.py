@@ -1,1 +1,1 @@
-"""Independent, read-only-consumer EURUSD 1-minute data service."""
+"""Independent, read-only-consumer XAUUSD 1-minute data service."""

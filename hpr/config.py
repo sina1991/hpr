@@ -14,16 +14,26 @@ class Settings:
     schedule_tz: str | None
     market_open: str | None
     market_close: str | None
+    symbol: str = "XAUUSD"
+
+    @property
+    def pip_size(self) -> float:
+        return .0001 if self.symbol == "EURUSD" else .01
 
     @classmethod
     def from_env(cls):
         data_home = os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local' / 'share'))
+        symbol = os.environ.get("HPR_SYMBOL", "XAUUSD")
+        if symbol not in {"XAUUSD", "EURUSD"}:
+            raise ValueError("HPR_SYMBOL must be XAUUSD or EURUSD")
+        eurusd = symbol == "EURUSD"
         return cls(
-            db_path=Path(os.environ.get('HPR_DB_PATH', str(Path(data_home) / 'hpr-eurousd' / 'eurusd.sqlite3'))).expanduser(),
+            symbol=symbol,
+            db_path=Path(os.environ.get('HPR_DB_PATH', str(Path(data_home) / ('hpr-eurousd' if eurusd else 'hpr') / (symbol.lower() + '.sqlite3')))).expanduser(),
             api_host=os.environ.get('HPR_API_HOST', '127.0.0.1'),
-            api_port=int(os.environ.get('HPR_API_PORT', '18081')),
+            api_port=int(os.environ.get('HPR_API_PORT', '18081' if eurusd else '8000')),
             poll_seconds=float(os.environ.get('HPR_POLL_SECONDS', '10')),
-            upstream_url=os.environ.get('HPR_BIQUOTE_URL', 'https://biquote.io/api/EURUSD/ohlc'),
+            upstream_url=os.environ.get('HPR_BIQUOTE_URL', f'https://biquote.io/api/{symbol}/ohlc'),
             api_token=os.environ.get('HPR_BIQUOTE_TOKEN') or None,
             max_backfill_pages=int(os.environ.get('HPR_BACKFILL_PAGES', '20')),
             schedule_tz=os.environ.get('HPR_MARKET_TIMEZONE') or None,

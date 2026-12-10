@@ -3,12 +3,12 @@ import sqlite3
 from fastapi import FastAPI, HTTPException, Query
 from .config import Settings
 from .schedule import market_status
-from .storage import Store, SOURCE, SYMBOL, INTERVAL
+from .storage import Store, SOURCE, INTERVAL
 
 def create_app(db_path=None, settings=None):
     cfg = settings or Settings.from_env()
     store = Store(db_path or cfg.db_path, read_only=True)
-    app = FastAPI(title='HPR EURUSD Data API', version='1.0.0')
+    app = FastAPI(title=f'HPR {cfg.symbol} Data API', version='1.0.0')
 
     @app.get('/health')
     def health():
@@ -16,7 +16,7 @@ def create_app(db_path=None, settings=None):
             state = store.status()
         except sqlite3.Error:
             raise HTTPException(503, 'Database unavailable') from None
-        return {'status': 'ok', 'service': 'hpr-eurousd-data',
+        return {'status': 'ok', 'service': 'hpr-eurousd-data' if cfg.symbol == 'EURUSD' else 'hpr-gold-data',
                 'market': market_status(time.time(), cfg.schedule_tz,
                                         cfg.market_open, cfg.market_close),
                 'collector_error': state.get('error') or None,
@@ -27,7 +27,7 @@ def create_app(db_path=None, settings=None):
         candle = store.latest()
         if candle is None:
             raise HTTPException(404, 'No candles available')
-        return {'symbol': SYMBOL, 'interval': INTERVAL, 'price': candle['close'],
+        return {'symbol': cfg.symbol, 'interval': INTERVAL, 'price': candle['close'],
                 'time': candle['time'], 'source': SOURCE, 'is_open': candle['is_open']}
 
     @app.get('/api/v1/candles')
@@ -39,7 +39,7 @@ def create_app(db_path=None, settings=None):
             raise HTTPException(400, 'start_time must be less than or equal to end_time')
         result = store.candles(limit=limit, start_time=start_time, end_time=end_time,
                                include_open=include_open)
-        return {'symbol': SYMBOL, 'interval': INTERVAL, 'source': SOURCE,
+        return {'symbol': cfg.symbol, 'interval': INTERVAL, 'source': SOURCE,
                 'count': store.count(), 'returned': len(result), 'candles': result}
 
     return app

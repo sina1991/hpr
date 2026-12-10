@@ -81,8 +81,8 @@ def test_order_lifecycle_and_manual_close(tmp_path):
     fixture(path)
     r=Replay(path,0,300)
     for _ in range(4): state=r.step()
-    assert state['open_trades'][0]['sl']==98.9999
-    assert state['open_trades'][0]['tp']==135.0002
+    assert state['open_trades'][0]['sl']==98.99
+    assert state['open_trades'][0]['tp']==135.02
     assert state['pending_orders'][0]['type']=='limit'
     assert state['pending_orders'][0]['requested_price']==108
     state=r.manual_close('immediate')
@@ -211,7 +211,7 @@ def test_direct_tp_and_sl_are_independent_in_replay_and_backtest(tmp_path):
         db.execute('UPDATE candles SET high=122 WHERE time=240')
     client=TestClient(create_app(path))
     for query,sl,tp in [
-        ("tp_price=112",98.9999,112),
+        ("tp_price=112",98.99,112),
         ("sl_price=106",106,121),
         ("tp_price=112&sl_price=106",106,112),
     ]:
@@ -264,7 +264,7 @@ def test_fixed_25_pip_immediate_in_replay_and_backtest(tmp_path):
     path = tmp_path / 'market.sqlite'
     store = fixture(path)
     client = TestClient(create_app(path))
-    params = '&start=0&strategies=immediate_25pip&spread=.0002&sl_price=50'
+    params = '&start=0&strategies=immediate_25pip&spread=.2&sl_price=50'
 
     replay = client.post('/research/replay?end=300' + params)
     assert replay.status_code == 200
@@ -273,9 +273,9 @@ def test_fixed_25_pip_immediate_in_replay_and_backtest(tmp_path):
         state = client.post(f'/research/replay/{key}/step').json()
     trade = state['open_trades'][0]
     assert trade['type'] == 'market'
-    assert trade['entry_price'] == pytest.approx(111.0001)
-    assert trade['entry_price'] - trade['sl'] == pytest.approx(.0025)
-    assert trade['tp'] - trade['entry_price'] == pytest.approx(.005)
+    assert trade['entry_price'] == pytest.approx(111.1)
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.25)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(.50)
 
     with store.connect() as db:
         db.execute('UPDATE candles SET open=300-open, high=300-low, low=300-high, close=300-close')
@@ -285,3 +285,97 @@ def test_fixed_25_pip_immediate_in_replay_and_backtest(tmp_path):
     assert trade['side'] == 'short'
     assert trade['sl'] - trade['entry_price'] == pytest.approx(2.50)
     assert trade['tp'] == 180
+
+
+def test_saved_settings_survive_restart_and_apply_independently(tmp_path):
+    import json
+    import pytest
+
+    path = tmp_path / 'market.sqlite'
+    fixture(path)
+    client = TestClient(create_app(path))
+    prefix = '/research/strategy-settings/'
+    fixed = prefix + 'immediate_25pip'
+    assert client.get(fixed).json()['stop_pips'] == 25
+    assert client.put(fixed, json={'stop_pips': 0}).status_code == 422
+    assert client.put(fixed, json={'wait': 4}).status_code == 422
+    assert client.put(prefix + 'unknown', json={'reward': 3}).status_code == 404
+    assert client.put(fixed, json={'stop_pips': 50, 'pip_size': .01, 'reward': 3}).status_code == 200
+    assert client.put(prefix + 'immediate', json={'sl_price': 109, 'reward': 2}).status_code == 200
+    assert client.put(prefix + 'pullback', json={'wait': 3, 'reward': 4}).status_code == 200
+    settings_dir = tmp_path / 'strategy-settings'
+    assert json.loads((settings_dir / 'immediate_25pip.json').read_text())['stop_pips'] == 50
+    assert json.loads((settings_dir / 'pullback.json').read_text())['wait'] == 3
+
+    client = TestClient(create_app(path))
+    assert client.get(fixed).json()['stop_pips'] == 50
+    args = 'start=0&end=300&use_saved=true&mode=m1&strategies=immediate,immediate_25pip,pullback'
+    replay = client.post('/research/replay?' + args)
+    assert replay.status_code == 200, replay.text
+    key = replay.json()['session']
+    assert client.put(fixed, json={'stop_pips': 75, 'pip_size': .01, 'reward': 3}).status_code == 200
+    for _ in range(4):
+        state = client.post(f'/research/replay/{key}/step').json()
+    trades = {trade['strategy']: trade for trade in state['open_trades']}
+    assert trades['immediate']['sl'] == 109
+    trade = trades['immediate_25pip']
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.50)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(1.50)
+    order = state['pending_orders'][0]
+    assert order['expires_at'] - order['created_at'] == 180
+
+    backtest = client.get('/research/run?' + args)
+    assert backtest.status_code == 200, backtest.text
+    fixed_result = backtest.json()['results'][1]
+    trade = fixed_result['trades'][0]
+    assert trade['entry_price'] - trade['sl'] == pytest.approx(.75)
+    assert trade['tp'] - trade['entry_price'] == pytest.approx(2.25)
+
+
+def test_each_strategy_owns_detection_and_execution_settings(tmp_path):
+    import pytest
+
+    path = tmp_path / 'market.sqlite'
+    fixture(path)
+    client = TestClient(create_app(path))
+    prefix = '/research/strategy-settings/'
+    assert client.put(prefix + 'immediate', json={
+        'min_gap': 8, 'body': .65, 'location': .8,
+        'quantity': 7, 'capital': 2500,
+    }).status_code == 200
+    assert client.put(prefix + 'immediate_25pip', json={
+        'min_gap': 5, 'body': .5, 'location': .7, 'stop_pips': 25,
+        'quantity': 3, 'spread': .1, 'slippage': .01, 'commission': .03, 'capital': 5000,
+    }).status_code == 200
+    assert client.put(prefix + 'pullback', json={'body': 1.1}).status_code == 422
+    assert client.get(prefix + 'pullback').json()['min_gap'] == 0
+
+    args = 'start=0&end=300&use_saved=true&mode=m1&strategies=immediate,immediate_25pip'
+    response = client.post('/research/replay?' + args)
+    assert response.status_code == 200
+    session = response.json()['session']
+    for _ in range(4):
+        state = client.post(f'/research/replay/{session}/step').json()
+    assert state['events'][0]['qualified_strategies'] == ['immediate_25pip']
+    trade, = state['open_trades']
+    assert trade['strategy'] == 'immediate_25pip'
+    assert trade['entry_price'] == pytest.approx(111.06)
+    assert trade['quantity'] == 3
+    closed = client.post(f'/research/replay/{session}/action?action=close&strategy=immediate_25pip').json()
+    assert closed['closed_trades'][0]['commission'] == pytest.approx(.06)
+
+    response = client.get('/research/run?' + args)
+    assert response.status_code == 200
+    report = response.json()
+    immediate, fixed = report['results']
+    assert immediate['qualified_spikes'] == immediate['metrics']['trades'] == 0
+    assert fixed['qualified_spikes'] >= 1
+    assert fixed['config']['capital'] == 5000
+    assert fixed['trades'][0]['quantity'] == 3
+    assert fixed['trades'][0]['commission'] == pytest.approx(.06)
+    assert report['scan']['events'][0]['qualified_strategies'] == ['immediate_25pip']
+
+    for strategy, qualifies in [('immediate', False), ('immediate_25pip', True)]:
+        chart = client.get('/research/chart?strategy=' + strategy).json()
+        assert chart['strategy'] == strategy
+        assert chart['events'][0]['qualified'] is qualifies

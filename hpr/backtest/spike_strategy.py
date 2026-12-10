@@ -8,7 +8,7 @@ class EntryConfig:
     mode: str = "immediate"
     pullback_bars: int = 10
     reward_risk: float = 2.0
-    sl_buffer: float = .0001
+    sl_buffer: float = .01
 
     def __post_init__(self):
         if self.mode not in ("immediate","pullback"):

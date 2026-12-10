@@ -71,7 +71,10 @@ class SpikeDetector:
         return Spike(direction,a.time,b.time,c.time,c.time+60,low,high,size,ratio,location,qualified,a.low,a.high)
 
 def scan(bars, config=SpikeConfig()):
-    detector = SpikeDetector(config)
+    return scan_with_detector(bars, SpikeDetector(config), asdict(config))
+
+
+def scan_with_detector(bars, detector, config):
     events = []
     count = 0
     for bar in bars:
@@ -81,7 +84,21 @@ def scan(bars, config=SpikeConfig()):
             events.append(asdict(event))
     if not count:
         raise ValueError("no closed candles in selected range")
-    return dict(symbol="EURUSD",interval="1m",config=asdict(config),
+    return dict(symbol="XAUUSD",interval="1m",config=config,
                 candles=count,discontinuities=detector.discontinuities,
                 gaps=len(events),qualified_spikes=sum(e["qualified"] for e in events),
                 events=events)
+
+
+
+def combine_strategy_events(events_by_strategy):
+    """Show each gap once and retain the strategies that qualified it."""
+    combined = {}
+    for strategy, events in events_by_strategy.items():
+        for event in events:
+            row = combined.setdefault((event["third_time"],event.get("kind","p_gap")), dict(
+                event, qualified=False, qualified_strategies=[]))
+            if event["qualified"]:
+                row["qualified"] = True
+                row["qualified_strategies"].append(strategy)
+    return [combined[stamp] for stamp in sorted(combined)]

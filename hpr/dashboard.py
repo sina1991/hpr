@@ -1,7 +1,9 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
 from html import escape
+from hashlib import sha256
 import logging
+import math
 import os
 import sqlite3
 import threading
@@ -9,27 +11,34 @@ import time
 import uuid
 import json
 from contextlib import closing
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
-from .backtest.spike import SpikeConfig, scan
+from .backtest.spike import SpikeConfig, combine_strategy_events, scan, scan_with_detector
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
+from .strategy_settings import RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+
 logger = logging.getLogger(__name__)
 
-def create_app(path=None, *, root_path=""):
-    path = path or Settings.from_env().db_path
+def create_app(path=None, *, root_path="", settings=None):
+    cfg = settings or Settings.from_env()
+    path = path or cfg.db_path
+    market_label = "EUR/USD" if cfg.symbol == "EURUSD" else "Gold/USD"
+    defaults = StrategySettings(pip_size=cfg.pip_size, sl_buffer=cfg.pip_size)
     live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
         page = Path(__file__).with_name(name).read_text(encoding="utf-8")
-        base = escape(root_path.rstrip("/") + "/" if root_path else "./", quote=True)
-        return page.replace('<base href="/">', f'<base href="{base}">', 1)
+        base = escape(root_path.rstrip("/") + "/", quote=True)
+        return (page.replace('<base href="/">', f'<base href="{base}">', 1)
+                .replace('@HPR_SYMBOL@', cfg.symbol).replace('@HPR_MARKET@', market_label))
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -37,7 +46,8 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js"}:
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -63,16 +73,18 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(503,"Market database unavailable")
 
     @app.get("/research/chart")
-    def live_chart(limit: int = 240, min_gap: float = 0, body: float = .6,
-                   location: float = .75):
+    def live_chart(request: Request, limit: int = 240, min_gap: float = 0, body: float = .6,
+                   location: float = .75, strategy: str | None = None):
         try:
             if not 30 <= limit <= 1000:
                 raise ValueError("limit must be 30..1000")
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
-            rows = store.candles(limit=limit + 2, include_open=True)
-            detector = SpikeDetector(SpikeConfig(min_gap, body, location))
+            preset = read_preset(request, strategy) if strategy else None
+            lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
+            rows = store.candles(limit=limit + lookback, include_open=True)
+            detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
             for row in rows:
                 if not row["is_open"]:
@@ -80,7 +92,7 @@ def create_app(path=None, *, root_path=""):
                     if event:
                         events.append(asdict(event))
             visible = rows[-limit:]
-            return {"candles": visible, "events": events, "collector": {
+            return {"candles": visible, "events": events, "strategy": strategy, "collector": {
                 "last_success": store.status().get("last_success")}}
         except ValueError as exc:
             raise HTTPException(400, str(exc))
@@ -93,11 +105,114 @@ def create_app(path=None, *, root_path=""):
     ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
     ledger_path = ledger_dir / "replay-ledger.sqlite3"
 
+    chart_preferences_path = ledger_dir / "chart-preferences.sqlite3"
+
+    def account_name(request):
+        account = request.headers.get("x-hpr-user", "")
+        return account if account and len(account) <= 256 and not any(
+            char.isspace() for char in account
+        ) else None
+
+    def account_id(request):
+        account = account_name(request)
+        if account is None:
+            raise HTTPException(401, "Settings require an authenticated account")
+        return sha256(account.encode()).hexdigest()
+
+    @app.get("/research/chart-preferences")
+    def get_chart_preferences(request: Request):
+        account = account_id(request)
+        try:
+            values = chart_preferences(chart_preferences_path, account)
+        except (sqlite3.Error, ValueError, AttributeError) as exc:
+            logger.exception("Could not read chart preferences")
+            raise HTTPException(503, "Chart settings unavailable") from exc
+        return JSONResponse({"profile": account, "name": account_name(request), "settings": values}, headers={"Cache-Control": "no-store"})
+
+    @app.patch("/research/chart-preferences")
+    def update_chart_preferences(request: Request, values: dict):
+        account = account_id(request)
+        if request.headers.get("x-hpr-profile") != account:
+            raise HTTPException(409, "Chart settings belong to a different active session")
+        if not values or any(not valid_preference(name, value) for name, value in values.items()):
+            raise HTTPException(422, "Invalid chart settings")
+        try:
+            settings = chart_preferences(chart_preferences_path, account, values)
+        except (sqlite3.Error, ValueError, AttributeError) as exc:
+            logger.exception("Could not write chart preferences")
+            raise HTTPException(503, "Chart settings unavailable") from exc
+        return JSONResponse(settings, headers={"Cache-Control": "no-store"})
+
+    settings_dir = ledger_dir / "strategy-settings"
+    require_account = os.environ.get("HPR_REQUIRE_ACCOUNT") == "1"
+
+    def preset_directory(request):
+        if not require_account and account_name(request) is None:
+            return settings_dir
+        return settings_dir / account_id(request)
+
+    def read_preset(request, strategy):
+        if strategy not in STRATEGY_FIELDS:
+            raise HTTPException(404, "Unknown strategy")
+        try:
+            return load_settings(preset_directory(request), strategy, defaults=defaults)
+        except (OSError, ValueError) as exc:
+            logger.exception("Could not read settings for %s", strategy)
+            raise HTTPException(503, "Saved strategy settings unavailable") from exc
+
+    @app.get("/research/strategy-settings/{strategy}")
+    def strategy_preset(request: Request, strategy: str):
+        settings = read_preset(request, strategy)
+        headers = {"Cache-Control": "no-store"}
+        if account_name(request):
+            headers["X-HPR-Profile"] = account_id(request)
+        return JSONResponse(settings.model_dump(include=STRATEGY_FIELDS[strategy]), headers=headers)
+
+    def validate_preset(strategy, values):
+        if strategy not in STRATEGY_FIELDS:
+            raise HTTPException(404, "Unknown strategy")
+        if values.model_fields_set - STRATEGY_FIELDS[strategy]:
+            raise HTTPException(422, "Settings do not apply to this strategy")
+        if not math.isfinite(values.fixed_distance) or values.fixed_distance <= 0:
+            raise HTTPException(422, "Stop distance must be positive and finite")
+
+    @app.get("/research/strategy-settings/{strategy}/export")
+    def export_strategy_preset(request: Request, strategy: str):
+        settings = read_preset(request, strategy).model_dump(include=STRATEGY_FIELDS[strategy])
+        return JSONResponse(
+            {"version": 1, "strategy": strategy, "settings": settings},
+            headers={"Content-Disposition": f'attachment; filename="hpr-{strategy}.json"',
+                     "Cache-Control": "no-store"},
+        )
+
+    @app.post("/research/strategy-settings/{strategy}/import")
+    def preview_strategy_preset(strategy: str, document: StrategySettingsFile):
+        if document.strategy != strategy:
+            raise HTTPException(422, "Settings file belongs to a different strategy")
+        values = document.settings
+        validate_preset(strategy, values)
+        if values.model_fields_set != STRATEGY_FIELDS[strategy]:
+            raise HTTPException(422, "Settings file is incomplete")
+        return values.model_dump(include=STRATEGY_FIELDS[strategy])
+
+    @app.put("/research/strategy-settings/{strategy}")
+    def update_strategy_preset(request: Request, strategy: str, values: StrategySettings):
+        validate_preset(strategy, values)
+        profile = request.headers.get("x-hpr-profile")
+        if (require_account or profile or account_name(request)) and profile != account_id(request):
+            raise HTTPException(409, "Settings belong to a different active session")
+        try:
+            save_settings(preset_directory(request), strategy, values)
+        except OSError as exc:
+            logger.exception("Could not save settings for %s", strategy)
+            raise HTTPException(503, "Could not save strategy settings") from exc
+        return values.model_dump(include=STRATEGY_FIELDS[strategy])
+
     activity = {}
 
     def operator(request):
         # The loopback reverse proxy replaces this header with its authenticated user.
-        return request.headers.get("x-hpr-operator", "")[:80]
+        return account_name(request) or request.headers.get("x-hpr-operator", "")[:80]
 
     def require_owner(key, request):
         if key not in sessions or sessions[key][2] != operator(request):
@@ -138,17 +253,19 @@ def create_app(path=None, *, root_path=""):
     def start_replay(request:Request,start:int, end:int, mode:str="m1", min_gap:float=0,
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
-                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.0001,
-                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.0001):
+                     spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size,
+                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
         try:
             with guard:
                 now=time.monotonic()
                 for key in list(sessions):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
+                enabled = strategies.split(",")
+                presets = {name:read_preset(request, name) for name in enabled} if use_saved else None
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
-                              SpikeConfig(min_gap,body,location),mode,wait,reward,strategies.split(","),sl_buffer,
-                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)
+                              SpikeConfig(min_gap,body,location),mode,wait,reward,enabled,sl_buffer,
+                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets)
                 key=uuid.uuid4().hex
                 state=replay.state()
                 try:
@@ -166,13 +283,13 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(503,"Replay market data unavailable") from exc
 
     @app.post("/research/replay/{key}/step")
-    def replay_step(key:str,request:Request):
+    def replay_step(key:str,request:Request,advance_seconds:int=Query(default=0,ge=0,le=120)):
         with guard:
             require_owner(key,request)
             _,replay,owner=sessions[key]
             sessions[key]=(time.monotonic(),replay,owner)
             try:
-                state=replay.step()
+                state=replay.step(advance_seconds)
                 persist(key,replay,state)
                 track_replay(key,replay,state,owner)
                 return state
@@ -192,7 +309,9 @@ def create_app(path=None, *, root_path=""):
             end=trade["exit_time"]+120*60
             bars=[b for b in replay.bars if start<=b["time"]<=end]
             if len(bars)>1000: bars=bars[:1000]
-            return dict(candles=bars,events=[e for e in replay.events if start<=e["third_time"]<=end],trade=trade)
+            events = [dict(event, qualified=trade["strategy"] in event["qualified_strategies"])
+                      for event in replay.events if start <= event["third_time"] <= end]
+            return dict(candles=bars,events=events,trade=trade)
 
     @app.post("/research/replay/{key}/action")
     def replay_action(key:str, action:str, strategy:str,request:Request):
@@ -236,8 +355,8 @@ def create_app(path=None, *, root_path=""):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.0001, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.0001):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size, mode:str="hybrid",
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -251,19 +370,42 @@ def create_app(path=None, *, root_path=""):
                 raise ValueError("Select at most 31 days per dashboard run")
             bars = read_bars(path,start,upper)
             detector = SpikeConfig(min_gap,body,location)
-            cfg = Config(capital,quantity,spread,slippage,commission)
-            report = scan(bars,detector)
+            execution = Config(capital,quantity,spread,slippage,commission)
             if mode not in ("hybrid","m1"):
                 raise ValueError("Backtest source must be hybrid or M1")
+            if not bars:
+                raise ValueError("no closed candles in selected range")
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
-            for mode in dict.fromkeys(strategies.split(",")):
-                results.append(dict(strategy=mode,**run_spike(bars,cfg,detector,mode,wait,reward,sl_buffer,liquidate=not live,samples=samples,
-                    tp_price=tp_price,sl_price=sl_price,pip_size=pip_size)))
+            scans = {}
+            legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
+                                  tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
+            enabled = dict.fromkeys(strategies.split(","))
+            split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
+            for strategy in enabled:
+                preset = read_preset(request, strategy) if use_saved else None
+                result = run_spike(bars,execution,detector,strategy,liquidate=not live,samples=samples,
+                                   strategy_settings={strategy:preset} if preset is not None else None,
+                                   **legacy_options)
+                if split_report:
+                    effective = StrategySettings.model_validate(result["strategy_settings"])
+                    config = ({"range_bars":effective.range_bars} if strategy == RANGE_BREAKOUT_STRATEGY
+                              else asdict(effective.detector_config()))
+                    scans[strategy] = scan_with_detector(bars,effective.signal_detector(strategy),config)
+                    result["qualified_spikes"] = scans[strategy]["qualified_spikes"]
+                results.append(dict(strategy=strategy, **result))
+            if split_report:
+                events = combine_strategy_events({name:item["events"] for name,item in scans.items()})
+                report = dict(next(iter(scans.values())), config=None, scope="any_strategy",
+                              events=events, gaps=len(events),
+                              qualified_spikes=sum(item["qualified"] for item in events))
+            else:
+                report = scan(bars,detector)
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
+            report["symbol"] = cfg.symbol
             return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))

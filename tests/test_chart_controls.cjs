@@ -33,9 +33,11 @@ function control(id) {
 }
 
 const window = {addEventListener() {}};
+const market = {symbol: 'XAUUSD'};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hpr/dashboard_assets/chart-core.js'), 'utf8'), {
   window,
   document: {
+    body: {dataset: market},
     getElementById: control,
     querySelector: () => ({value: '.1'}),
     addEventListener: (event, callback) => documentEvents.set(event, callback),
@@ -82,7 +84,7 @@ move('pointermove', 420, 150);
 move('pointerup', 420, 150);
 const readout = control('chartMeasure');
 assert.equal(readout.hidden, false);
-assert.equal(readout.textContent, '6 bars | Δ -0.380000 USD | -3.8 pips');
+assert.equal(readout.textContent, '6 bars | Δ -0.400 USD | -4.0 pips');
 assert(labels.includes(readout.textContent));
 assert(labels.some(label => label.endsWith(' UTC')));
 
@@ -141,7 +143,25 @@ for (const kind of ['line', 'ohlc', 'candles']) {
 control('chartTF').value = '5';
 control('chartTF').onchange();
 assert(slider.disabled);
+control('chartTF').value = '1';
+const midnight = Date.UTC(2026, 11, 10) / 1000;
+const overnight = bars.map(({time, ...bar}) => ({...bar, time: midnight + time - 90 * 60}));
+labels.length = 0;
+chart.setData({candles: overnight, events: []}, {reset: true});
+assert.equal(control('chartRangeStart').textContent, '2026-12-09 23:30');
+assert.equal(control('chartRangeEnd').textContent, '2026-12-10 00:29');
+assert(labels.includes('2026-12-09'));
+assert(labels.includes('2026-12-10'));
+slider.value = '0';
+slider.input();
+assert.equal(control('chartRangeStart').textContent, '2026-12-09 22:30');
+assert.equal(control('chartRangeEnd').textContent, '2026-12-09 23:29');
 chart.setData({candles: [], events: []}, {reset: true});
 assert(slider.disabled);
+assert(control('chartRange').hidden);
 assert.equal(control('liveQuote').textContent, '—');
+market.symbol = 'EURUSD';
+const eurChart = window.HPRChart();
+eurChart.setData({candles: [{time: midnight, open: 1.08321, high: 1.08324, low: 1.08320, close: 1.08323}], events: []}, {reset: true});
+assert.equal(control('liveQuote').textContent, '1.083230 USD');
 console.log('Chart startup, navigation, live shift, crosshair, and empty data passed.');

@@ -9,6 +9,8 @@ Group=hpr-eurousd
 WorkingDirectory=/opt/hpr-eurousd
 StateDirectory=hpr-eurousd
 StateDirectoryMode=0700
+Environment=HPR_SYMBOL=EURUSD
+Environment=HPR_REQUIRE_ACCOUNT=1
 Environment=HPR_DB_PATH=/var/lib/hpr-eurousd/eurusd.sqlite3
 Environment=HPR_REPLAY_LEDGER_DIR=/var/lib/hpr-eurousd
 Environment=PYTHONDONTWRITEBYTECODE=1
