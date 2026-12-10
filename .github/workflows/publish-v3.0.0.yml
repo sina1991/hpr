@@ -1,0 +1,23 @@
+name: Publish HPR v3.0.0
+on:
+  push:
+    branches: [release/publish-v3.0.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the verified merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases" \
+            --data-binary @- <<'RELEASE_JSON'
+          {"tag_name":"v3.0.0","target_commitish":"27dc892d210b6eaead0b6059034a6a8eeb2b0c3b","name":"HPR v3.0.0","body":"## HPR Test baseline\n\n- Authenticated account name in the dashboard and private per-account chart, Replay and strategy settings.\n- Range Breakout, candlestick guides, strategy tabs and JSON presets.\n- Exact UTC ranges and Replay up to 1200×.\n- AGENTS.md, a strategy development guide and updated deployment documentation.\n\n## Upgrade\n\nUpdate the shared login gateway and rerun the HPR Test installer using the [deployment guide](https://github.com/sina1991/hpr/blob/v3.0.0/docs/hprtest-fa.md). Signed-in users start with strategy defaults and can import their own presets. Existing per-account chart preferences are retained.\n\nValidated locally with 89 passing tests, one skipped test, the chart-control checks and two browser profiles. Server rollout is separate.\n\nMerged in #5.","draft":false,"prerelease":false,"make_latest":"true"}
+          RELEASE_JSON
