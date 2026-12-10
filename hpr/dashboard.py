@@ -1,6 +1,7 @@
 """Local-only research dashboard; no writes to market data."""
 from pathlib import Path
 from html import escape
+from hashlib import sha256
 import logging
 import math
 import os
@@ -12,6 +13,7 @@ import json
 from contextlib import closing
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
@@ -40,7 +42,7 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js",
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
                         "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
@@ -98,6 +100,38 @@ def create_app(path=None, *, root_path=""):
     guard = threading.Lock()
     ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
     ledger_path = ledger_dir / "replay-ledger.sqlite3"
+
+    chart_preferences_path = ledger_dir / "chart-preferences.sqlite3"
+
+    def account_id(request):
+        account = request.headers.get("x-hpr-user", "")
+        if not account or len(account) > 256 or any(char.isspace() for char in account):
+            raise HTTPException(401, "Chart settings require an authenticated account")
+        return sha256(account.encode()).hexdigest()
+
+    @app.get("/research/chart-preferences")
+    def get_chart_preferences(request: Request):
+        account = account_id(request)
+        try:
+            values = chart_preferences(chart_preferences_path, account)
+        except (sqlite3.Error, ValueError, AttributeError) as exc:
+            logger.exception("Could not read chart preferences")
+            raise HTTPException(503, "Chart settings unavailable") from exc
+        return JSONResponse({"profile": account, "settings": values}, headers={"Cache-Control": "no-store"})
+
+    @app.patch("/research/chart-preferences")
+    def update_chart_preferences(request: Request, values: dict):
+        account = account_id(request)
+        if request.headers.get("x-hpr-profile") != account:
+            raise HTTPException(409, "Chart settings belong to a different active session")
+        if not values or any(not valid_preference(name, value) for name, value in values.items()):
+            raise HTTPException(422, "Invalid chart settings")
+        try:
+            settings = chart_preferences(chart_preferences_path, account, values)
+        except (sqlite3.Error, ValueError, AttributeError) as exc:
+            logger.exception("Could not write chart preferences")
+            raise HTTPException(503, "Chart settings unavailable") from exc
+        return JSONResponse(settings, headers={"Cache-Control": "no-store"})
 
     settings_dir = ledger_dir / "strategy-settings"
 

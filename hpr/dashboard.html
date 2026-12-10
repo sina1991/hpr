@@ -6,7 +6,7 @@
 <strong id="liveQuote" dir="ltr">—</strong>
 <span id="liveState" role="status"><time id="liveCandleTime" dir="ltr" hidden></time><span id="liveStateLabel">در حال دریافت داده</span></span>
 </div>
-<div class="chart-tools" aria-label="ابزار نمودار"><label>بازه نمایش<select id="liveLimit"><option value="60">۶۰ کندل</option><option value="120">۱۲۰ کندل</option><option value="240" selected>۲۴۰ کندل</option><option value="480">۴۸۰ کندل</option><option value="1000">۱۰۰۰ کندل</option></select></label><label>تایم‌فریم<select id="chartTF"><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option><option value="60">1h</option></select></label><label>نوع نمودار<select id="chartType"><option value="candles">Candles</option><option value="line">Line</option><option value="ohlc">OHLC</option></select></label><button type="button" id="zoomIn">+</button><button type="button" id="zoomOut">−</button><button type="button" id="panLeft">←</button><button type="button" id="panRight">→</button><button type="button" id="chartAutoScale" aria-pressed="true" title="بازگشت به مقیاس خودکار محور قیمت">مقیاس خودکار</button><button type="button" id="chartLive">زنده</button><button type="button" id="drawLevel">خط افقی</button><button type="button" id="clearLevels">پاک کردن خطوط</button><button type="button" id="chartExpand">تمام صفحه</button></div><div class="replay-toolbar" aria-label="کنترل بازپخش">
+<div class="chart-tools" aria-label="ابزار نمودار"><label>بازه نمایش<select id="liveLimit" data-chart-preference><option value="60">۶۰ کندل</option><option value="120">۱۲۰ کندل</option><option value="240" selected>۲۴۰ کندل</option><option value="480">۴۸۰ کندل</option><option value="1000">۱۰۰۰ کندل</option></select></label><label>تایم‌فریم<select id="chartTF" data-chart-preference><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option><option value="60">1h</option></select></label><label>نوع نمودار<select id="chartType" data-chart-preference><option value="candles">Candles</option><option value="line">Line</option><option value="ohlc">OHLC</option></select></label><button type="button" id="zoomIn">+</button><button type="button" id="zoomOut">−</button><button type="button" id="panLeft">←</button><button type="button" id="panRight">→</button><button type="button" id="chartAutoScale" aria-pressed="true" title="بازگشت به مقیاس خودکار محور قیمت">مقیاس خودکار</button><button type="button" id="chartLive">زنده</button><button type="button" id="drawLevel">خط افقی</button><button type="button" id="clearLevels">پاک کردن خطوط</button><button type="button" id="chartExpand">تمام صفحه</button></div><div class="replay-toolbar" aria-label="کنترل بازپخش">
 <div class="replay-actions"><button id="replayPlay" type="button">▶ پخش</button><button id="replayStep" type="button" class="secondary">گام</button><button id="replayInit" type="button" class="secondary">شروع دوبارهٔ Replay</button><label>سرعت<select id="replaySpeed"><option>1</option><option>2</option><option>5</option><option selected>10</option><option>30</option><option>60</option><option>120</option></select></label></div>
 <details class="settings-panel replay-config"><summary>بازه و منبع داده</summary>
 <div class="replay-fields"><label>شروع (UTC)<input form="form" id="start" type="datetime-local" required></label><label>پایان (UTC)<input form="form" id="end" type="datetime-local"></label>
@@ -14,36 +14,37 @@
 <small class="replay-source-note">منبع «نمونه‌های 10s» فقط برای Replay است. Range Breakout و Backtest از M1 یا حالت ترکیبی استفاده می‌کنند.</small>
 <small id="sampleStatus" role="status"></small></details>
 <details class="settings-panel"><summary>تنظیمات چارت و خطوط</summary>
+<small id="chartPreferencesStatus" class="chart-preferences-status" role="status"></small>
 <div class="settings-form">
 <fieldset><legend>نمایش روی چارت</legend>
-<label>استراتژی سیگنال روی چارت زنده<select id="liveGapStrategy">
+<label>استراتژی سیگنال روی چارت زنده<select id="liveGapStrategy" data-chart-preference>
 <option value="immediate">Immediate</option><option value="pullback">Pullback (Limit)</option>
 <option value="immediate_25pip">Immediate · Pip SL</option><option value="range_breakout">Range Breakout</option></select></label>
-<div class="settings-toggles"><label><input type="checkbox" id="showGaps" checked> سیگنال‌ها</label><label><input type="checkbox" id="showAllGaps"> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" checked> معاملات</label><label><input type="checkbox" id="showSMA"> SMA 20</label><label><input id="chartShift" type="checkbox">Chart Shift</label><label><input id="chartCrosshair" type="checkbox">Crosshair</label><label><input id="showPriceLine" type="checkbox" checked> نمایش</label></div></fieldset>
-<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" checked>Immediate</label><label><input type="checkbox" id="displayPullback" checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" checked>Immediate · Pip SL</label><label><input type="checkbox" id="displayRangeBreakout" checked>Range Breakout</label></div></fieldset>
+<div class="settings-toggles"><label><input type="checkbox" id="showGaps" data-chart-preference checked> سیگنال‌ها</label><label><input type="checkbox" id="showAllGaps" data-chart-preference> گپ‌های نامعتبر</label><label><input type="checkbox" id="showTrades" data-chart-preference checked> معاملات</label><label><input type="checkbox" id="showSMA" data-chart-preference> SMA 20</label><label><input id="chartShift" data-chart-preference type="checkbox">Chart Shift</label><label><input id="chartCrosshair" data-chart-preference type="checkbox">Crosshair</label><label><input id="showPriceLine" data-chart-preference type="checkbox" checked> نمایش</label></div></fieldset>
+<fieldset><legend>نمایش معاملات بر اساس استراتژی</legend><div class="settings-toggles"><label><input type="checkbox" id="displayImmediate" data-chart-preference checked>Immediate</label><label><input type="checkbox" id="displayPullback" data-chart-preference checked>Pullback</label><label><input type="checkbox" id="displayImmediate25" data-chart-preference checked>Immediate · Pip SL</label><label><input type="checkbox" id="displayRangeBreakout" data-chart-preference checked>Range Breakout</label></div></fieldset>
 <div class="line-settings"><fieldset class="line-setting" data-line-style="colorENTRY">
 <legend>ورود (Entry)</legend><span class="line-preview" aria-hidden="true"></span>
-<label>رنگ<input id="colorENTRY" type="color" value="#60a5fa"></label>
-<label>نوع خط<select id="dashENTRY"><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
-<label>ضخامت (px)<input id="widthENTRY" type="number" min="1" max="5" value="1"></label>
+<label>رنگ<input id="colorENTRY" data-chart-preference type="color" value="#60a5fa"></label>
+<label>نوع خط<select id="dashENTRY" data-chart-preference><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
+<label>ضخامت (px)<input id="widthENTRY" data-chart-preference type="number" min="1" max="5" value="1"></label>
 </fieldset>
 <fieldset class="line-setting" data-line-style="colorSL">
 <legend>حد ضرر (SL)</legend><span class="line-preview" aria-hidden="true"></span>
-<label>رنگ<input id="colorSL" type="color" value="#fb7185"></label>
-<label>نوع خط<select id="dashSL"><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
-<label>ضخامت (px)<input id="widthSL" type="number" min="1" max="5" value="1"></label>
+<label>رنگ<input id="colorSL" data-chart-preference type="color" value="#fb7185"></label>
+<label>نوع خط<select id="dashSL" data-chart-preference><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
+<label>ضخامت (px)<input id="widthSL" data-chart-preference type="number" min="1" max="5" value="1"></label>
 </fieldset>
 <fieldset class="line-setting" data-line-style="colorTP">
 <legend>حد سود (TP)</legend><span class="line-preview" aria-hidden="true"></span>
-<label>رنگ<input id="colorTP" type="color" value="#4ade80"></label>
-<label>نوع خط<select id="dashTP"><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
-<label>ضخامت (px)<input id="widthTP" type="number" min="1" max="5" value="1"></label>
+<label>رنگ<input id="colorTP" data-chart-preference type="color" value="#4ade80"></label>
+<label>نوع خط<select id="dashTP" data-chart-preference><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
+<label>ضخامت (px)<input id="widthTP" data-chart-preference type="number" min="1" max="5" value="1"></label>
 </fieldset>
 <fieldset class="line-setting" data-line-style="priceLineColor">
 <legend>قیمت جاری</legend><span class="line-preview" aria-hidden="true"></span>
-<label>رنگ<input id="priceLineColor" type="color" value="#60a5fa"></label>
-<label>نوع خط<select id="priceLineDash"><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
-<label>ضخامت (px)<input id="priceLineWidth" type="number" min="1" max="5" value="1"></label>
+<label>رنگ<input id="priceLineColor" data-chart-preference type="color" value="#60a5fa"></label>
+<label>نوع خط<select id="priceLineDash" data-chart-preference><option value="dash">خط‌چین</option><option value="solid">پیوسته</option><option value="dot">نقطه‌چین</option></select></label>
+<label>ضخامت (px)<input id="priceLineWidth" data-chart-preference type="number" min="1" max="5" value="1"></label>
 </fieldset></div></div></details>
 <span id="replayStatus" role="status"></span><strong id="replayQuote" dir="ltr" hidden></strong></div><canvas id="livePrice" aria-label="نمودار کندل‌های طلا"></canvas><label class="chart-shifter">جابه‌جایی چارت <input id="chartShifter" type="range" min="0" max="0" value="0" dir="ltr" disabled></label><output id="chartMeasure" class="chart-measure" aria-live="polite" dir="ltr" hidden></output><div id="liveDetail" class="muted" role="status">ماوس را روی نمودار حرکت دهید یا کندل را لمس کنید. چرخ ماوس: زوم؛ Shift + چرخ: حرکت تاریخچه. کشیدن عمودی داخل چارت: جابه‌جایی قیمت؛ با Crosshair روشن، Shift را نگه دارید. محور قیمت: کشیدن یا چرخ ماوس برای تنظیم مقیاس، دوبار کلیک برای حالت خودکار. در حالت Crosshair برای اندازه‌گیری کلیک کنید و بکشید.</div><small>UTC · آبی Immediate · نارنجی Pullback · بنفش Immediate Pip SL · زرد Range Breakout · E ورود · X خروج</small><details class="trade-report"><summary>فعالیت همکاران</summary>
 <p id="teamActivityState" role="status"></p>
@@ -133,4 +134,4 @@
 <div class="scroll" hidden><table id="replayOrders" aria-label="تاریخچه سفارش‌ها"></table></div>
 </details></div></section>
 <footer>تحقیق آزمایشی؛ بدون اتصال به بروکر. Live از نوع Shadow Replay است و اصلاح داده‌های گذشته می‌تواند نتایج را تغییر دهد.</footer>
-</main><script src="research/assets/research.js" defer></script><script src="research/assets/chart-core.js" defer></script><script src="research/assets/live-chart.js" defer></script><script src="research/assets/replay.js" defer></script><script src="research/assets/activity.js" defer></script></body></html>
+</main><script src="research/assets/research.js" defer></script><script src="research/assets/chart-core.js" defer></script><script src="research/assets/live-chart.js" defer></script><script src="research/assets/replay.js" defer></script><script src="research/assets/activity.js" defer></script><script src="research/assets/chart-preferences.js" defer></script></body></html>

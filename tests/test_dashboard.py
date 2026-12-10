@@ -197,3 +197,41 @@ def test_each_strategy_has_its_own_visual_guide(tmp_path):
         assert response.status_code == 200
         assert response.headers['content-type'] == 'image/png'
         assert response.content.startswith(b'\x89PNG\r\n\x1a\n')
+
+
+def test_chart_preferences_are_private_persistent_and_patchable(tmp_path):
+    market = tmp_path / 'unused.sqlite3'
+    route = '/research/chart-preferences'
+    user_a = {'x-hpr-user': 'oidc-subject-a'}
+    user_b = {'x-hpr-user': 'oidc-subject-b'}
+    client = TestClient(create_app(market))
+    assert client.get(route).status_code == 401
+    assert client.patch(route, json={'showSMA': True}).status_code == 401
+    first = client.get(route, headers=user_a)
+    assert first.headers['cache-control'] == 'no-store'
+    assert first.json()['settings'] == {}
+    profile_a = first.json()['profile']
+    profile_b = client.get(route, headers=user_b).json()['profile']
+    assert profile_a != profile_b
+    assert client.patch(route, headers={**user_b, 'x-hpr-profile': profile_a},
+                        json={'showSMA': True}).status_code == 409
+
+    def patch(user, profile, changes):
+        return client.patch(route, headers={**user, 'x-hpr-profile': profile}, json=changes)
+
+    assert patch(user_a, profile_a, {'widthTP': 6}).status_code == 422
+    assert patch(user_a, profile_a, {'showSMA': 'true'}).status_code == 422
+    assert patch(user_a, profile_a, {'account': 'oidc-subject-b'}).status_code == 422
+    assert patch(user_a, profile_a, {'colorSL': '#223344', 'widthSL': 3}).status_code == 200
+    assert patch(user_a, profile_a, {'dashSL': 'dot', 'showSMA': True}).status_code == 200
+    assert patch(user_b, profile_b, {'colorSL': '#abcdef', 'chartTF': '15'}).status_code == 200
+
+    restarted = TestClient(create_app(market))
+    assert restarted.get(route, headers=user_a).json()['settings'] == {
+        'colorSL': '#223344', 'widthSL': 3, 'dashSL': 'dot', 'showSMA': True,
+    }
+    assert restarted.get(route, headers=user_b).json()['settings'] == {
+        'colorSL': '#abcdef', 'chartTF': '15',
+    }
+    assert (tmp_path / 'chart-preferences.sqlite3').exists()
+    assert not market.exists()
