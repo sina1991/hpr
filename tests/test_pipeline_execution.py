@@ -33,7 +33,7 @@ def env(tmp_path,monkeypatch):
     job=client.post(PREFIX+"/jobs",json={"name":"Execution test"},headers=ALICE).json()["id"]
     return tmp_path,app,client,job
 
-def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True,strategy_config=None,pattern=False):
+def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True,strategy_config=None,pattern=False,seed_cache=True):
     history=app.state.historical_pipeline.histories[symbol,"dukascopy"]
     for i in range(-3,10):
         day=START+timedelta(days=i)
@@ -45,7 +45,7 @@ def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True,strategy_co
         if pattern=="winning":
             rows=[(t,price+.2,price+1.4,price+.15,price+.7,None,0) if j%12==7 else row
                   for j,row in enumerate(rows) for t in [row[0]]]
-        history.save(rows,[(day.isoformat(),len(rows))])
+        if seed_cache:history.save(rows,[(day.isoformat(),len(rows))])
     data={"symbol":symbol,"source":"dukascopy","start":START.isoformat(),"end_exclusive":END.isoformat()}
     if holdout:data.update(holdout_start="2024-01-12",holdout_end_exclusive=START.isoformat())
     response=client.post(PREFIX+"/jobs/"+job+"/historical/start",json=data,headers=ALICE)

@@ -172,7 +172,7 @@ def main():
                 from test_pipeline_execution import ALICE, PREFIX, handoff
                 client=TestClient(historical)
                 job2=client.post(PREFIX+"/jobs",json={"name":"Selection positive fixture"},headers=ALICE).json()["id"]
-                opt_setup((Path(root),historical,client,job2),"winning")
+                opt_setup((Path(root),historical,client,job2),"winning",config_overrides={"min_weekdays":1})
                 opt_start(client,job2)
                 result=opt_wait(client,job2)["outgoing"][0]
                 assert handoff(client,job2,result["id"],"scenario_selection").status_code==200
@@ -240,9 +240,29 @@ def main():
                 page.wait_for_url("**/stages/final_validation?job=*")
                 page.locator("#incoming .package").wait_for()
                 assert "نامزد قفل‌شده" in page.locator("#incoming").inner_text()
+                page.locator("#fv-form").wait_for()
+                for k,v in {"min_trades":1,"min_pf":0,"max_drawdown_pct":100000,"min_retention_pct":0}.items():page.locator("#fv-"+k).fill(str(v))
+                page.locator("#fv-confirm_unseen").check()
+                page.locator("#fv-start").click()
+                page.get_by_role("button",name="ارسال به Forward / Paper",exact=True).wait_for(timeout=60000)
+                page.locator("#fv-curve svg").wait_for()
+                page.locator("#fv-trades button").first.click()
+                page.locator("#fv-trade-detail pre").wait_for()
+                assert page.locator("#fv-min_trades").is_disabled()
+                page.locator("#fv-start").click()
+                page.locator("#fv-message").get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                page.set_viewport_size({"width":390,"height":844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.set_viewport_size({"width":1280,"height":900})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.reload()
+                page.get_by_role("button",name="ارسال به Forward / Paper",exact=True).click()
+                page.wait_for_url("**/stages/forward_paper?job=*")
+                page.locator("#incoming .package").wait_for()
+                assert "Artifact SHA256" in page.locator("#incoming").inner_text()
                 assert not errors, errors
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 selection 20 methods, positive/negative handoffs and cost details, OOS comparison/curves/locked threshold/Robustness handoff, four robustness diagnostics and locked nomination, Final Validation handoff, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 selection 20 methods, positive/negative handoffs and cost details, OOS comparison/curves/locked threshold/Robustness handoff, four robustness diagnostics and locked nomination, Final Validation handoff, single frozen Holdout run and forward handoff, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)

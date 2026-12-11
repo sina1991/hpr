@@ -16,6 +16,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
 from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
+from .final_validation import FinalValidation, FinalInput, ENGINE as FINAL_ENGINE, STAGE as FINAL_STAGE
 from .robustness import Robustness, RobustnessInput, ENGINE as ROB_ENGINE, STAGE as ROB_STAGE
 from .oos import OutOfSample, OOSInput, ENGINE as OOS_ENGINE, STAGE as OOS_STAGE
 
@@ -74,6 +75,8 @@ def register(app, root, account, render_page, histories):
     app.state.out_of_sample = oos
     robustness = Robustness(root,store,oos)
     app.state.robustness = robustness
+    final_validation = FinalValidation(root,store,robustness)
+    app.state.final_validation = final_validation
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -100,7 +103,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js", "final_validation.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -144,6 +147,8 @@ def register(app, root, account, render_page, histories):
             call(oos.verify_package,owner,job,package)
         if package["stage"]==ROB_STAGE and package["engine_version"]==ROB_ENGINE:
             call(robustness.verify_package,owner,job,package)
+        if package["stage"]==FINAL_STAGE and package["engine_version"]==FINAL_ENGINE:
+            call(final_validation.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -315,3 +320,28 @@ def register(app, root, account, render_page, histories):
     def robust_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(robustness.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Robustness-{run}.{format}"'})
+
+    @app.get(prefix + "/api/jobs/{job}/final-validation/preview")
+    def final_preview(job: str,request: Request):
+        return call(final_validation.preview,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/final-validation/start")
+    def final_start(job: str,body: FinalInput,request: Request):
+        return call(final_validation.start,account(request),job,body)
+
+    @app.post(prefix + "/api/jobs/{job}/final-validation/{run}/action")
+    def final_action(job: str,run: str,body: OptimizationAction,request: Request):
+        return call(final_validation.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/final-validation/{run}/result")
+    def final_result(job: str,run: str,request: Request):
+        return call(final_validation.result,account(request),job,run)
+
+    @app.get(prefix + "/api/jobs/{job}/final-validation/{run}/trades")
+    def final_trades(job: str,run: str,request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200)):
+        return call(final_validation.trades,account(request),job,run,offset,limit)
+
+    @app.get(prefix + "/api/jobs/{job}/final-validation/{run}/export")
+    def final_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(final_validation.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Final-Validation-{run}.{format}"'})

@@ -11,10 +11,11 @@ from hpr.historical import BACKTEST_SLOT
 
 SMALL=dict(range_bars=[5],max_range_pips=[200],breakout_pips=[0],body_ratio=[.5],rr=[1,2])
 
-def setup(env,pattern=True):
+def setup(env,pattern=True,*,config_overrides=None,holdout=True,seed_cache=True):
     root,app,client,job=env
-    dataset,_=prepare(app,client,job,strategy_config=SMALL,pattern=pattern)
+    dataset,_=prepare(app,client,job,strategy_config=SMALL,pattern=pattern,holdout=holdout,seed_cache=seed_cache)
     config=defaults(client,job)
+    config.update(config_overrides or {})
     assert client.post(route(job,"start"),json=config,headers=ALICE).status_code==200
     spec=state(client,job)["stages"][2]["outgoing"][0]
     assert handoff(client,job,spec["id"],"optimization").status_code==200

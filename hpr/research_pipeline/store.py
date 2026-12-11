@@ -131,7 +131,7 @@ class PipelineStore:
         return db.execute("""SELECT 1 FROM handoffs h JOIN packages p ON p.id=h.package_id
                              WHERE h.job_id=? AND p.stage=?""", (job, stage)).fetchone() is not None
 
-    def reserve(self, owner, job, stage, parameters, engine_version):
+    def reserve(self, owner, job, stage, parameters, engine_version, *, on_new=None):
         if stage not in BY_ID or not isinstance(parameters, dict) or not isinstance(engine_version, str) or not engine_version.strip():
             raise PipelineError("Invalid stage, parameters or engine version")
         with self.tx() as db:
@@ -152,6 +152,8 @@ class PipelineStore:
             db.execute("""INSERT INTO runs (id,job_id,stage,fingerprint,parameters,inputs,schema_version,engine_version,status,attempt,created_at,updated_at)
                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                        (run,job,stage,fp,canonical(parameters),canonical(inputs),SCHEMA_VERSION,engine_version,"running",1,now,now))
+            if on_new is not None:
+                on_new(db, run)  # Internal reservation hook; same atomic transaction.
             return {"duplicate": False, "run": self._run(db, owner, job, run)}
 
     def _run(self, db, owner, job, run):
@@ -193,13 +195,15 @@ class PipelineStore:
             db.execute("UPDATE runs SET status='running',attempt=attempt+1,error=NULL,updated_at=? WHERE id=?", (int(time.time()),run))
             return self._run(db, owner, job, run)
 
-    def finish(self, owner, job, run, attempt, payload, decision="not_evaluated"):
+    def finish(self, owner, job, run, attempt, payload, decision="not_evaluated", *, on_finish=None):
         if decision not in DECISIONS or not isinstance(payload, dict):
             raise PipelineError("Invalid package or scientific decision")
         with self.tx() as db:
             row = self._active(db, owner, job, run, attempt)
             if self._sent(db, job, row["stage"]):
                 raise PipelineError("Stage lineage has already been locked")
+            if on_finish is not None:
+                on_finish(db)  # Atomic worker-only guard before publication.
             package = ident()
             now = int(time.time())
             content = dict(type=BY_ID[row["stage"]].output, schema_version=row["schema_version"], engine_version=row["engine_version"],
