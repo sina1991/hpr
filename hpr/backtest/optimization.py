@@ -1,0 +1,176 @@
+"""Range Breakout grid: causal signals, independent portfolios, shared Replay fills."""
+from bisect import bisect_left
+from hashlib import sha256
+from itertools import product
+import struct
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .range_breakout import RangeBreakoutDetector
+from .replay import Replay
+from ..strategy_settings import StrategySettings
+
+MODE = "range_breakout"
+VERSION = 1
+Positive = Annotated[float, Field(gt=0, le=100000)]
+Nonnegative = Annotated[float, Field(ge=0, le=100000)]
+Ratio = Annotated[float, Field(ge=0, le=1)]
+Window = Annotated[int, Field(ge=2, le=120)]
+
+
+class OptimizationConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    range_bars: list[Window] = Field(default_factory=lambda: [5, 6, 10, 20], min_length=1, max_length=30)
+    min_range_pips: Nonnegative = 0
+    max_range_pips: list[Positive] = Field(default_factory=lambda: [200, 300, 500], min_length=1, max_length=30)
+    breakout_pips: list[Nonnegative] = Field(default_factory=lambda: [0, 5, 10, 20], min_length=1, max_length=30)
+    body_ratio: list[Ratio] = Field(default_factory=lambda: [.5, .6, .8], min_length=1, max_length=30)
+    rr: list[Positive] = Field(default_factory=lambda: [.5, 1, 1.5, 2, 2.5, 3, 4, .25, .75, 1.25, 5], min_length=1, max_length=30)
+    sl_mode: Literal["sl_based"] = "sl_based"
+    sl_buffer_ticks: int = Field(1, ge=0, le=100)
+    direction: Literal["both"] = "both"
+    confirmation_bars: Literal[1] = 1
+    trend_filter: Literal[False] = False
+    break_even: Literal[False] = False
+    max_duration: Literal["unlimited"] = "unlimited"
+    capital: float = Field(10000, gt=0, le=1e12)
+    quantity: float = Field(1, gt=0, le=1e6)
+    pip_size: Positive = .01
+    tick_size: Positive = .001
+    spread: Nonnegative = 0
+    slippage: Nonnegative = 0
+    commission: Nonnegative = 0
+
+    @property
+    def total(self):
+        return len(self.range_bars)*len(self.max_range_pips)*len(self.breakout_pips)*len(self.body_ratio)*len(self.rr)
+
+    @model_validator(mode="after")
+    def check_grid(self):
+        if self.end < self.start or self.end-self.start >= 93*86400 or self.start%60 or self.end%60:
+            raise ValueError("Select an aligned UTC M1 interval of at most 93 days")
+        for values in (self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
+            if len(set(values)) != len(values):
+                raise ValueError("Duplicate grid values")
+        if min(self.max_range_pips) < self.min_range_pips or self.total > 5000:
+            raise ValueError("Invalid range heights or grid exceeds 5000 scenarios")
+        return self
+
+    def scenarios(self):
+        for n, height, distance, body, rr in product(self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
+            yield dict(range_bars=n, max_range_pips=height, breakout_pips=distance, body_ratio=body, rr=rr)
+
+
+def snapshot(bars):
+    digest = sha256()
+    gaps = missing = 0
+    for i, b in enumerate(bars):
+        digest.update(struct.pack(">qdddd", b.time,b.open,b.high,b.low,b.close))
+        if i and b.time != bars[i-1].time+60:
+            gaps += 1
+            missing += (b.time-bars[i-1].time)//60-1
+    return dict(count=len(bars), first=bars[0].time, last=bars[-1].time, gaps=gaps,
+                absent_minutes=missing, sha256=digest.hexdigest())
+
+
+def candidates(bars, n, pip_size):
+    detector = RangeBreakoutDetector(n)
+    out = []
+    for i,b in enumerate(bars):
+        event = detector.on_bar(b)
+        if event:
+            height = (event.range_high-event.range_low)/pip_size
+            distance = (b.close-event.range_high if event.direction=="bull" else event.range_low-b.close)/pip_size
+            body = abs(b.close-b.open)/(b.high-b.low) if b.high>b.low else 0
+            out.append((i,event,height,distance,body))
+    return out
+
+
+def qualify(rows, config, scenario):
+    eps = 1e-8
+    return [(i,e) for i,e,h,d,b in rows if
+            config.min_range_pips-eps <= h <= scenario["max_range_pips"]+eps
+            and d+eps >= scenario["breakout_pips"] and b+eps >= scenario["body_ratio"]]
+
+
+def evaluate(bars, config, scenario, signals, *, detail=False):
+    """Skip flat bars; process each exposed bar exactly as the regular M1 replay."""
+    settings = StrategySettings(range_bars=scenario["range_bars"], reward=scenario["rr"],
+        capital=config.capital, quantity=config.quantity, spread=config.spread,
+        slippage=config.slippage, commission=config.commission, pip_size=config.pip_size,
+        tick_size=config.tick_size)
+    r = Replay.__new__(Replay)
+    execution = settings.execution_config()
+    r.initialize(bars[0].time, execution, settings.detector_config(), "m1", 1, settings.reward,
+                 (MODE,), 0, strategy_settings={MODE: settings})
+    indices = [i for i,_ in signals]
+    cursor = 0
+    realized = 0.
+    peak = config.capital
+    dd = dd_pct = 0.
+    counted = 0
+    equity = []
+    offset = config.tick_size*config.sl_buffer_ticks
+
+    def mark(i):
+        nonlocal realized, peak, dd, dd_pct, counted
+        for t in r.trades[counted:]:
+            realized += t["net_profit"]
+        counted = len(r.trades)
+        value = config.capital+realized
+        p = r.positions[MODE]
+        if p:
+            value += (r.fill(MODE,bars[i].close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
+        peak = max(peak,value)
+        dd = max(dd,peak-value)
+        dd_pct = max(dd_pct,(peak-value)/peak*100)
+        if detail:
+            equity.append(dict(time=bars[i].time+60,equity=value))
+
+    while cursor < len(signals):
+        i,event = signals[cursor]
+        direction = 1 if event.direction=="bull" else -1
+        stop = event.range_low-offset if direction==1 else event.range_high+offset
+        r.clock = event.confirmed_at
+        r.orders[MODE] = r.new_order(MODE,direction,"market",bars[i].close,stop,None,event.confirmed_at,event.confirmed_at)
+        r.orders[MODE].update(range_start=event.range_start,range_low=event.range_low,
+                              range_high=event.range_high,signal_bar_time=event.third_time)
+        cursor += 1
+        if i+1 == len(bars):
+            r.finish_order(MODE,"cancelled",rejection="end_of_data")
+            break
+        if detail:
+            mark(i)
+        j = i+1
+        while j < len(bars):
+            b = bars[j]
+            r.clock = b.time
+            r.observe(b.time,b.open,at_open=True)
+            r.clock = b.time+60
+            r.observe_m1_close(b)
+            mark(j)
+            if not r.positions[MODE] and MODE not in r.orders:
+                break
+            j += 1
+        # A new signal at the close of the exit candle may be used.
+        cursor = bisect_left(indices,j,lo=cursor)
+    if r.positions[MODE]:
+        r.clock = bars[-1].time+60
+        r.close_trade(MODE,r.clock,bars[-1].close,"end_of_data")
+        mark(len(bars)-1)
+    wins = [t["net_profit"] for t in r.trades if t["net_profit"]>0]
+    losses = [t["net_profit"] for t in r.trades if t["net_profit"]<0]
+    count = len(r.trades)
+    metrics = dict(signals=len(signals), orders=r.sequence, trades=count, wins=len(wins), losses=len(losses),
+        net_profit=realized, final_equity=config.capital+realized, win_rate=100*len(wins)/count if count else 0,
+        profit_factor=sum(wins)/-sum(losses) if losses else None, max_drawdown=dd, max_drawdown_pct=dd_pct,
+        ambiguous_exits=sum(t["exit_ambiguous"] for t in r.trades),
+        end_of_data_exits=sum(t["reason"]=="end_of_data" for t in r.trades),
+        average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None)
+    result = dict(parameters=scenario,metrics=metrics)
+    if detail:
+        result.update(trades=r.trades,order_history=r.order_history,equity_curve=equity)
+    return result

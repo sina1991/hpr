@@ -8,6 +8,7 @@ def historical_page(page, history, base):
     root = escape(base.rstrip("/") + "/", quote=True)
     panel = f'''<section class="panel" id="historicalPanel" data-market="{symbol}" data-source="{source}" data-root="{root}">
 <h2>HPR Historical Data</h2>
+<p><a href="historical/optimization">Range Breakout Optimization · SL Based</a></p>
 <div class="replay-fields">
 <label>بازار<select id="historicalMarket"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD</option></select></label>
 <label>منبع<select id="historicalSource"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB · M1</option><option value="csv">CSV Upload</option></select></label>

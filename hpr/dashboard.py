@@ -66,7 +66,7 @@ def create_app(path=None, *, root_path="", historical=None, historical_root=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js", "historical.js",
+        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js", "historical.js", "optimization.js",
                         "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "second-pullback-breakout.png", "three-bar-reversal.png", "vwap-reclaim.png", "prior-day-breakout.png", "prior-day-rejection.png", "ema-channel-breakout.png", "bollinger-reentry.png", "trendline-breakout.png", "flag-breakout.png", "failed-outside-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
@@ -516,6 +516,8 @@ def create_app(path=None, *, root_path="", historical=None, historical_root=""):
 
         def historical_account(request):
             return account_id(request) if require_account or account_name(request) else "local"
+        from .optimization_jobs import register
+        register(app, historical, historical_account, render_page)
 
         @app.get("/historical/status")
         def historical_status():
