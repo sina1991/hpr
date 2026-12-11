@@ -29,6 +29,7 @@ function renderPackages(id, packages, incoming) {
  if(p.payload.oos_result_version&&typeof renderOOSPackage==="function")renderOOSPackage(card,p.payload);
  if(p.payload.robustness_result_version&&typeof renderRobustnessPackage==="function")renderRobustnessPackage(card,p.payload);
  if(p.payload.validation_result_version&&typeof renderFinalPackage==="function")renderFinalPackage(card,p.payload);
+ if(p.payload.paper_result_version&&typeof renderPaperPackage==="function")renderPaperPackage(card,p.payload);
  const details=el("details","");details.append(el("summary","مشخصات بسته"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
  if(!incoming && p.status==="ready_to_send"){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
  target.append(card);});
@@ -49,7 +50,9 @@ function render() {
  $("oos-controls").hidden=activeStage!=="oos";
  $("robustness-controls").hidden=activeStage!=="robustness";
  $("final-validation-controls").hidden=activeStage!=="final_validation";
- $("future-notice").hidden=["historical_data","strategy_configuration","backtest_quality","optimization","scenario_selection","oos","robustness","final_validation"].includes(activeStage);
+ $("paper-controls").hidden=activeStage!=="forward_paper";
+ $("future-notice").hidden=["historical_data","strategy_configuration","backtest_quality","optimization","scenario_selection","oos","robustness","final_validation","forward_paper"].includes(activeStage);
+ if(activeStage==="forward_paper")papRender(s);
  if(activeStage==="final_validation")fvRender(s);
  if(activeStage==="robustness")robRender(s);
  if(activeStage==="oos")oosRender(s);

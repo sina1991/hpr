@@ -95,6 +95,9 @@ class FinalValidation:
                        AND (snapshot_sha256=? OR (symbol=? AND start_utc<? AND end_exclusive_utc>?))""",
                        (owner,exclude_run or "",hold["sha256"],symbol,b,a)).fetchone():
             return "holdout_previously_claimed"
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paper_claims'").fetchone() and db.execute(
+            "SELECT 1 FROM paper_claims WHERE owner=? AND symbol=? AND start_utc<? AND end_exclusive_utc>?",(owner,symbol,b,a)).fetchone():
+            return "holdout_overlaps_prior_paper"
         # Include every historical request (even incomplete) to conservatively prevent
         # validation on a range already requested for research in any job/source.
         for r in db.execute("""SELECT r.parameters FROM runs r JOIN jobs j ON j.id=r.job_id

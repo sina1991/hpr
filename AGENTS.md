@@ -20,10 +20,10 @@ git diff --check
 ## HPR Research Pipeline — توسعه مرحله‌ای
 
 - شاخهٔ مستقل `feat/hpr-research-pipeline` بر مبنای نسخهٔ دارای گردش تاریخی `feat/hpr-workflow-stages` ساخته شده؛ برای این مسیر از همین شاخه ادامه بده، نه از hprtest (تا قابلیت‌های تاریخی از دست نروند).
-- قبل از تغییر، [معماری](docs/research-pipeline/ARCHITECTURE.md)، [نقشه مراحل](docs/research-pipeline/ROADMAP.md) و [تحویل مرحله ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) و [تحویل مرحله ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) و [تحویل مرحله ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) و [تحویل مرحله ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) و [تحویل مرحله ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) و [تحویل مرحله ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) و [تحویل مرحله ۷](docs/research-pipeline/STAGE-07-HANDOFF.md) و [تحویل مرحله ۸](docs/research-pipeline/STAGE-08-HANDOFF.md) و [تحویل مرحله ۹](docs/research-pipeline/STAGE-09-HANDOFF.md) را بخوان.
+- قبل از تغییر، [معماری](docs/research-pipeline/ARCHITECTURE.md)، [نقشه مراحل](docs/research-pipeline/ROADMAP.md) و [تحویل مرحله ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) و [تحویل مرحله ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) و [تحویل مرحله ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) و [تحویل مرحله ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) و [تحویل مرحله ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) و [تحویل مرحله ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) و [تحویل مرحله ۷](docs/research-pipeline/STAGE-07-HANDOFF.md) و [تحویل مرحله ۸](docs/research-pipeline/STAGE-08-HANDOFF.md) و [تحویل مرحله ۹](docs/research-pipeline/STAGE-09-HANDOFF.md) و [تحویل مرحله ۱۰](docs/research-pipeline/STAGE-10-HANDOFF.md) را بخوان.
 - هر مرحله یک تحویل مستقل است. در پایان، تست و مستندات و همین فایل را به‌روز کن، SHA را گزارش بده و برای ادامه یا واگذاری به ایجنت جدید از کاربر سؤال کن. بدون تأیید وارد مرحله بعد نشو.
 - بسته‌ها و اجراها را با `PipelineStore` ثبت کن؛ از جعل خروجی، دسترسی مستقیم کاربر به عملیات داخلی worker، تغییر بسته پس از صدور و اجرای دوباره درخواست یکسان پرهیز کن. پیش از ارسال نتیجه، کیفیت علمی و وضعیت فنی را جدا ثبت کن.
-- وضعیت توسعه: مرحله ۹ (Final Validation) پیاده‌سازی شده؛ مرحله بعد فقط با تأیید کاربر Forward / Paper است. سیستم فعلی تاریخی و مسیرهای موجود باید بدون تغییر عملکرد باقی بمانند.
+- وضعیت توسعه: مرحله ۱۰ (Forward / Paper) پیاده‌سازی شده؛ مرحله بعد فقط با تأیید کاربر Final Report است. سیستم فعلی تاریخی و مسیرهای موجود باید بدون تغییر عملکرد باقی بمانند.
 
 - Dataset و Snapshot مرحله ۲ را تغییر نده؛ مصرف مراحل ۳ تا ۸ فقط داده Research و نه Holdout. کنترل علمی کامل و دسترسی مستقل Holdout در فازهای بعد. فایل CSV و Snapshot را در Git ثبت نکن.
 
@@ -40,3 +40,5 @@ git diff --check
 - فاز ۹ فقط robustness_result passed و Robustness.verify_package؛ تنها nominated_id و nominated_parameters قفل‌شده. Holdout مستقل، معیارهای قبل از اجرا، بدون بازتنظیم یا جایگزینی نامزد پس از مشاهده Holdout. قرارداد STAGE-08-HANDOFF.md.
 
 - فاز ۱۰ فقط validation_result passed و FinalValidation.verify_package؛ nominated_id و nominated_parameters و محیط اجرا قفل. بازه پیش‌رونده پس از تمام داده‌های تاریخی، فقط Paper بدون اتصال بروکر/سفارش واقعی؛ قرارداد STAGE-09-HANDOFF.md. holdout_claims را حفظ کن و هیچ ادعای استقلال جهانی نکن.
+
+- فاز ۱۱ بسته ارسال‌شده هر مسیر موفق یا ردشده را با verifier مربوط، lineage/owner/hash کنترل کند؛ paper_result با ForwardPaper.verify_package و شواهد prospective/replay، stop و quality. گزارش واقعی و صریح از مراحل انجام‌نشده؛ قرارداد STAGE-10-HANDOFF.md.

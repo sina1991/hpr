@@ -91,7 +91,7 @@ def test_alternative_and_final_validation_lock(pipeline):
             assert store.resume("alice", job, run["id"])["attempt"] == 2
             break
         package = complete(store, job, stage.id)
-        if stage.id in ("oos","robustness"):
+        if stage.id in ("oos","robustness","forward_paper"):
             with pytest.raises(PipelineError,match="is locked"):
                 complete(store, job, stage.id, parameters={"alternative": True})
             store.send("alice", job, package["id"], target.id)

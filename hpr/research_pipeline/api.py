@@ -16,6 +16,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
 from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
+from .forward_paper import ForwardPaper, PaperInput, ENGINE as PAPER_ENGINE, STAGE as PAPER_STAGE
 from .final_validation import FinalValidation, FinalInput, ENGINE as FINAL_ENGINE, STAGE as FINAL_STAGE
 from .robustness import Robustness, RobustnessInput, ENGINE as ROB_ENGINE, STAGE as ROB_STAGE
 from .oos import OutOfSample, OOSInput, ENGINE as OOS_ENGINE, STAGE as OOS_STAGE
@@ -77,6 +78,8 @@ def register(app, root, account, render_page, histories):
     app.state.robustness = robustness
     final_validation = FinalValidation(root,store,robustness)
     app.state.final_validation = final_validation
+    paper = ForwardPaper(root,store,final_validation,history)
+    app.state.forward_paper = paper
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -103,7 +106,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js", "final_validation.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js", "final_validation.js", "forward_paper.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -149,6 +152,8 @@ def register(app, root, account, render_page, histories):
             call(robustness.verify_package,owner,job,package)
         if package["stage"]==FINAL_STAGE and package["engine_version"]==FINAL_ENGINE:
             call(final_validation.verify_package,owner,job,package)
+        if package["stage"]==PAPER_STAGE and package["engine_version"]==PAPER_ENGINE:
+            call(paper.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -345,3 +350,37 @@ def register(app, root, account, render_page, histories):
     def final_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(final_validation.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Final-Validation-{run}.{format}"'})
+
+    @app.get(prefix + "/api/jobs/{job}/paper/preview")
+    def paper_preview(job: str,request: Request):
+        return call(paper.preview,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/paper/upload")
+    async def paper_upload(job: str,request: Request):
+        owner=account(request)
+        content=bytearray()
+        async for chunk in request.stream():
+            content.extend(chunk)
+            if len(content)>MAX_UPLOAD:raise HTTPException(413,"CSV exceeds 16 MiB")
+        return await run_in_threadpool(call,paper.upload,owner,job,bytes(content))
+
+    @app.post(prefix + "/api/jobs/{job}/paper/start")
+    def paper_start(job: str,body: PaperInput,request: Request):
+        return call(paper.start,account(request),job,body)
+
+    @app.post(prefix + "/api/jobs/{job}/paper/{run}/action")
+    def paper_action(job: str,run: str,body: OptimizationAction,request: Request):
+        return call(paper.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/paper/{run}/result")
+    def paper_result(job: str,run: str,request: Request):
+        return call(paper.result,account(request),job,run)
+
+    @app.get(prefix + "/api/jobs/{job}/paper/{run}/ledger/{kind}")
+    def paper_ledger(job: str,run: str,kind: Literal["trades","orders","signals"],request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200)):
+        return call(paper.ledger,account(request),job,run,kind,offset,limit)
+
+    @app.get(prefix + "/api/jobs/{job}/paper/{run}/export")
+    def paper_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(paper.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Paper-{run}.{format}"'})
