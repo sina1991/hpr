@@ -329,14 +329,19 @@ def create_historical_app(directory, root_path=""):
     from .dashboard import create_app
     root = Path(directory).expanduser().resolve()
 
-    def market_app(symbol, source, suffix):
-        data = HistoricalData(root / f"{symbol.lower()}-{source}" / "candles.sqlite3", symbol, source)
-        return create_app(data.path, historical=data, root_path=root_path.rstrip("/") + suffix,
-                          historical_root=root_path, pipeline_root=root if not suffix else None)
+    markets = (("XAUUSD", "dukascopy", ""), ("XAUUSD", "csv", "/csv"),
+               ("XAUUSD", "forexsb", "/forexsb"), ("EURUSD", "dukascopy", "/eurusd"),
+               ("EURUSD", "forexsb", "/eurusd-forexsb"), ("EURUSD", "csv", "/eurusd-csv"))
+    histories = {(symbol, source): HistoricalData(root / f"{symbol.lower()}-{source}" / "candles.sqlite3", symbol, source)
+                 for symbol, source, _ in markets}
 
-    app = market_app("XAUUSD", "dukascopy", "")
-    for symbol, source, suffix in (("XAUUSD", "csv", "/csv"), ("XAUUSD", "forexsb", "/forexsb"),
-                                   ("EURUSD", "dukascopy", "/eurusd"), ("EURUSD", "forexsb", "/eurusd-forexsb"),
-                                   ("EURUSD", "csv", "/eurusd-csv")):
+    def market_app(symbol, source, suffix):
+        data = histories[symbol, source]
+        return create_app(data.path, historical=data, root_path=root_path.rstrip("/") + suffix,
+                          historical_root=root_path, pipeline_root=root if not suffix else None,
+                          pipeline_histories=histories if not suffix else None)
+
+    app = market_app(*markets[0])
+    for symbol, source, suffix in markets[1:]:
         app.mount(suffix, market_app(symbol, source, suffix))
     return app

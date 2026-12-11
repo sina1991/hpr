@@ -1,5 +1,9 @@
 """Account-scoped read and handoff routes. Workers use PipelineStore directly."""
 from pathlib import Path
+from datetime import date
+from starlette.concurrency import run_in_threadpool
+from ..historical import history_range, MAX_UPLOAD
+from .historical_data import HistoricalPipeline, normalize, utc_today, verified_snapshot, ENGINE, STAGE
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel, ConfigDict
@@ -18,10 +22,28 @@ class HandoffInput(BaseModel):
     destination: str
 
 
-def register(app, root, account, render_page):
+class HistoricalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = "XAUUSD"
+    source: str = "dukascopy"
+    start: date
+    end_exclusive: date
+    holdout_start: date | None = None
+    holdout_end_exclusive: date | None = None
+    csv_sha: str | None = None
+    confirmed: bool = False
+
+    def normalized(self):
+        return normalize(self.symbol,self.source,self.start,self.end_exclusive,
+                         self.holdout_start,self.holdout_end_exclusive,self.csv_sha,self.confirmed)
+
+
+def register(app, root, account, render_page, histories):
     store = PipelineStore(Path(root) / "research-pipeline.sqlite3")
     store.recover_interrupted()
     app.state.research_pipeline = store
+    history = HistoricalPipeline(root,store,histories)
+    app.state.historical_pipeline = history
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -30,7 +52,7 @@ def register(app, root, account, render_page):
             return fn(*args)
         except NotFound as exc:
             raise HTTPException(404, str(exc)) from exc
-        except PipelineError as exc:
+        except (PipelineError, ValueError, UnicodeError) as exc:
             raise HTTPException(409, str(exc)) from exc
 
     @app.get(prefix + "/", response_class=HTMLResponse)
@@ -48,7 +70,7 @@ def register(app, root, account, render_page):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css"}:
+        if name not in {"page.js", "page.css", "historical.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -75,4 +97,45 @@ def register(app, root, account, render_page):
 
     @app.post(prefix + "/api/jobs/{job}/handoff")
     def send(job: str, body: HandoffInput, request: Request):
-        return call(store.send, account(request), job, body.package_id, body.destination)
+        owner = account(request)
+        package = call(store.package,owner,job,body.package_id)
+        if package["stage"]==STAGE and package["engine_version"]==ENGINE:
+            for descriptor in package["payload"]["partitions"].values():
+                call(verified_snapshot,root,job,descriptor)
+        return call(store.send, owner, job, body.package_id, body.destination)
+
+    @app.get(prefix + "/api/historical/defaults")
+    def historical_defaults(request: Request):
+        account(request)
+        today = utc_today()
+        start,end = history_range(3,today)
+        prior,_ = history_range(1,start)
+        one,_ = history_range(1,today)
+        return dict(start=start,end_exclusive=end,holdout_start=prior,holdout_end_exclusive=start,one_month_start=one)
+
+    @app.post(prefix + "/api/jobs/{job}/historical/preview")
+    def historical_preview(job: str, body: HistoricalInput, request: Request):
+        owner = account(request)
+        return call(history.preview,owner,job,call(body.normalized))
+
+    @app.post(prefix + "/api/jobs/{job}/historical/start")
+    def historical_start(job: str, body: HistoricalInput, request: Request):
+        owner = account(request)
+        return call(history.start,owner,job,call(body.normalized))
+
+    @app.post(prefix + "/api/jobs/{job}/historical/{run}/resume")
+    def historical_resume(job: str,run: str,request: Request):
+        return call(history.resume,account(request),job,run)
+
+    @app.post(prefix + "/api/jobs/{job}/historical/upload")
+    async def historical_upload(job: str,request: Request):
+        owner = account(request)
+        call(store.overview,owner,job)
+        if request.headers.get("content-type") != "text/csv":
+            raise HTTPException(415,"CSV content required")
+        data = bytearray()
+        async for part in request.stream():
+            if len(data)+len(part)>MAX_UPLOAD:
+                raise HTTPException(413,"CSV limit is 16 MiB")
+            data.extend(part)
+        return await run_in_threadpool(call,history.upload,owner,job,bytes(data))

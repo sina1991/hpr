@@ -1,6 +1,6 @@
 # HPR Research Pipeline · 1
 
-شاخه مستقل در مخزن HPR، بدون تغییر Collector، Live Trading، سرویس فعلی یا سازوکار SSO. مسیر جدید روی سرویس تاریخی: `/hpr-historical-data/research-pipeline/`، رجیستری یکپارچه برای همه بازارها و منابع. فاز ۱۲ اتصال مستقل به صفحه پروژه‌ها را انجام می‌دهد. هر داشبورد مسیر مستقل `research-pipeline/stages/<stage>` دارد. فاز ۱ فقط پوسته، ثبت Job، وضعیت و انتقال بسته واقعی را ارائه می‌دهد؛ موتور مرحله‌های بعد هنوز وصل نیست.
+شاخه مستقل در مخزن HPR، بدون تغییر Collector، Live Trading، سرویس فعلی یا سازوکار SSO. مسیر جدید روی سرویس تاریخی: `/hpr-historical-data/research-pipeline/`، رجیستری یکپارچه برای همه بازارها و منابع. فاز ۱۲ اتصال مستقل به صفحه پروژه‌ها را انجام می‌دهد. هر داشبورد مسیر مستقل `research-pipeline/stages/<stage>` دارد. فاز ۱ پوسته و رجیستری را ارائه می‌دهد؛ فاز ۲ Historical Data را عملیاتی کرده است. قرارداد Dataset و محدودیت‌ها در [تحویل فاز ۲](STAGE-02-HANDOFF.md)؛ موتور مرحله‌های بعد هنوز وصل نیست.
 
 ## قرارداد پایدار
 
@@ -12,7 +12,7 @@
 - Handoff: مقصد یکتا برای Job و package_id. ورودی مستقیم از بسته ارسال‌شده، ancestry از inputs و run_id قابل پیگیری است.
 - Fingerprint: SHA256 JSON canonical مرتب بر اساس کلید، بدون NaN/Infinity، با ترتیب معنادار آرایه‌ها؛ شامل مرحله، پارامتر دقیق، نسخه schema/engine و ID/hash ورودی. مقادیر عددی 1 و 1.0 فعلاً نمایش JSON متفاوت دارند؛ producer باید پارامترها را با schema خودش نرمال کند. این کلید مختص Job است؛ کش سراسری داده در مرحله ۲.
 - درخواست یکسان: duplicate=true و همان run و وضعیت؛ running پیشرفت فعلی، completed نتیجه ثبت‌شده، paused/failed/stopped فقط با resume. worker با attempt قدیمی نمی‌تواند checkpoint یا finish کند.
-- پارامتر متفاوت: run جدید قبل از ارسال؛ پس از ارسال، lineage قفل می‌شود و تغییر نیازمند Job جدید است. ارسال مجدد همان بسته idempotent است. فاز ۱ هیچ API برای ساخت خروجی از مرورگر ندارد.
+- پارامتر متفاوت: run جدید قبل از ارسال؛ پس از ارسال، lineage قفل می‌شود و تغییر نیازمند Job جدید است. ارسال مجدد همان بسته idempotent است. مرورگر فقط درخواست کار مجاز را ارسال می‌کند؛ API صدور مستقیم خروجی ندارد.
 - Final Validation: یک fingerprint در هر Job، resume همان اجرا مجاز؛ نه تکرار آزمون با پارامتر تازه. این فقط قفل رجیستری است؛ فاز ۹ باید جداسازی داده مستقل و کنترل leakage بین Jobها را تکمیل کند.
 - status فنی: running, paused, failed, stopped, completed. decision علمی: not_evaluated, passed, failed, insufficient_data, no_qualified_strategy. Historical Data، Backtest Quality، Scenario Selection، OOS، Robustness و Final Validation فقط با passed به مرحله عادی می‌روند. تصمیم منفی به Final Report می‌رود (بدون ساخت نامزد جعلی)، Final Report پایان مسیر است. موفقیت فنی لزوماً به معنای استراتژی معتبر نیست.
 - API: GET stages, GET/POST jobs, GET jobs/{id}, GET jobs/{id}/packages/{id}, POST jobs/{id}/handoff. پیشوند research-pipeline/api. کنترل حساب در همه endpointهای جدید. عملیات reserve/checkpoint/interrupt/resume/finish فقط Python worker.

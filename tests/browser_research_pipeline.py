@@ -1,5 +1,6 @@
 """Optional Chromium smoke test. Requires playwright and Chromium executable."""
 import os
+from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 import socket
@@ -11,7 +12,7 @@ from fastapi import FastAPI
 import uvicorn
 from playwright.sync_api import sync_playwright
 
-from hpr.historical import create_historical_app
+from hpr.historical import create_historical_app, day_stamp
 
 
 def main():
@@ -46,10 +47,26 @@ def main():
                 page.locator("#stage").wait_for()
                 assert "هنوز بسته‌ای وجود ندارد" in page.locator("#incoming").inner_text()
                 job = page.locator("#jobs").input_value()
-                owner = sha256(b"alice").hexdigest()
-                store = historical.state.research_pipeline
-                run = store.reserve(owner,job,"historical_data",{"symbol":"XAUUSD"},"browser-test")["run"]
-                package = store.finish(owner,job,run["id"],1,{"count":123},"passed")
+                history=historical.state.historical_pipeline.histories["XAUUSD","dukascopy"]
+                start=date(2024,1,15)
+                for i in range(3):
+                    day=start+timedelta(days=i)
+                    history.save([(day_stamp(day),2000.,2001.,1999.,2000.5,None,0)],[(day.isoformat(),1)])
+                # Wait until preset dates have loaded, then choose exact cached range.
+                page.wait_for_function("document.getElementById('hist-end').value !== ''")
+                page.locator("#hist-holdout").uncheck()
+                page.locator("#hist-period").select_option("custom")
+                page.locator("#hist-start").fill("2024-01-15")
+                page.locator("#hist-end").fill("2024-01-18")
+                page.locator("#hist-preview").click()
+                page.get_by_text("تمام روزها قبلاً دریافت شده‌اند؛ دانلود مجدد انجام نمی‌شود.").wait_for()
+                page.locator("#hist-start-button").click()
+                page.get_by_role("button",name="ارسال به Strategy Configuration").wait_for()
+                page.locator("#hist-start-button").click()
+                page.get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                package=historical.state.research_pipeline.overview(sha256(b"alice").hexdigest(),job)["stages"][0]["outgoing"][0]
+                assert package["payload"]["partitions"]["research"]["count"]==3
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.reload()
                 page.get_by_role("button",name="ارسال به Strategy Configuration").click()
                 page.wait_for_url("**/stages/strategy_configuration?job=*")
@@ -60,7 +77,7 @@ def main():
                 page.set_viewport_size({"width":1280,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, package send, incoming package, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, package send, incoming package, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)

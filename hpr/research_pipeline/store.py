@@ -154,6 +154,10 @@ class PipelineStore:
             raise NotFound("Execution not found")
         return decoded(row)
 
+    def run(self, owner, job, run):
+        with self.tx() as db:
+            return self._run(db, owner, job, run)
+
     def _active(self, db, owner, job, run, attempt):
         row = self._run(db, owner, job, run)
         if row["status"] != "running" or row["attempt"] != attempt:
