@@ -82,7 +82,7 @@ def test_download_job_cache_and_failure(tmp_path, monkeypatch):
     monkeypatch.setattr('hpr.historical.fetch_day', failed_fetch)
     client.post('/historical/download?months=3')
     assert wait_for(client, '/historical/status', 'job')['status'] == 'failed'
-    assert client.get('/research/status').json()['count'] == 2
+    assert client.get('/research/status').json()['count'] == 3
 
 
 def test_dashboard_isolation_and_three_month_range(tmp_path, monkeypatch):
@@ -142,3 +142,73 @@ def test_forexsb_binary_and_source_isolation(tmp_path):
     client = TestClient(create_historical_app(tmp_path))
     assert client.get('/forexsb/historical/status').json()['source'] == 'forexsb'
     assert client.get('/eurusd-forexsb/historical/status').json()['symbol'] == 'EURUSD'
+
+
+def test_rate_limit_recovery_and_resume(tmp_path, monkeypatch):
+    from hpr.historical import retry_delay
+    from email.utils import formatdate
+    start, end = date(2024, 1, 15), date(2024, 1, 18)
+    monkeypatch.setattr('hpr.historical.history_range', lambda months: (start, end))
+    path = tmp_path/'history.sqlite'
+    data = HistoricalData(path, 'XAUUSD', 'dukascopy')
+    requests, waits = [], []
+    def limited(day, header='90'):
+        request = httpx.Request('GET', 'https://example.test/' + str(day))
+        response = httpx.Response(429, request=request, headers={'Retry-After':header})
+        response.raise_for_status()
+    def fetch(client, symbol, day):
+        requests.append(day)
+        if day.day == 16:
+            limited(day)
+        return [(day_stamp(day), 2000, 2001, 1999, 2000, None, 0)]
+    def wait(seconds):
+        job = data.info()['job']
+        assert job['status'] == 'running' and job['phase'] == 'waiting_retry'
+        assert job['http_status'] == 429 and job['retry_day'] == '2024-01-16'
+        assert data.info()['count'] == data.info()['cached_days'] == 1
+        waits.append(seconds)
+    monkeypatch.setattr('hpr.historical.fetch_day', fetch)
+    monkeypatch.setattr(data, 'wait', wait)
+    data.start_download(3)
+    with data.lock:
+        info = data.info()
+    assert waits == [90, 120, 240, 480]
+    assert info['job']['status'] == 'failed' and info['job']['done'] == 1
+    assert info['count'] == info['cached_days'] == 1
+    assert info['empty_days'] == []
+    restored = HistoricalData(path, 'XAUUSD', 'dukascopy')
+    with pytest.raises(ValueError, match='cooldown'):
+        restored.start_download(3, resume=True)
+    restored.set_job(retry_at=0)
+    # The calendar has moved, but resume must use the original requested dates.
+    monkeypatch.setattr('hpr.historical.history_range', lambda months: (date(2024, 2, 1), date(2024, 2, 2)))
+    requests.clear()
+    def success(client, symbol, day):
+        requests.append(day)
+        return [(day_stamp(day), 2000, 2001, 1999, 2000, None, 0)]
+    monkeypatch.setattr('hpr.historical.fetch_day', success)
+    restored.start_download(3, resume=True)
+    with restored.lock:
+        info = restored.info()
+    assert requests == [date(2024, 1, 16), date(2024, 1, 17)]
+    assert info['job']['status'] == 'finished' and info['job']['done'] == 3
+    assert info['count'] == info['cached_days'] == 3
+    with pytest.raises(httpx.HTTPStatusError) as caught:
+        limited(start, formatdate(time.time()+600, usegmt=True))
+    assert 598 <= retry_delay(caught.value, 1) <= 600
+
+
+def test_interrupted_download_state_and_navigation(tmp_path, monkeypatch):
+    monkeypatch.setenv('HPR_REQUIRE_ACCOUNT', '1')
+    data = HistoricalData(tmp_path/'xauusd-dukascopy'/'candles.sqlite3', 'XAUUSD', 'dukascopy')
+    data.set_job(status='running', phase='waiting_retry', start=1705276800, end=1705449540,
+                 retry_at=int(time.time())+60, done=1, total=2, months=3)
+    client = TestClient(create_historical_app(tmp_path, '/hpr-historical-data'))
+    assert client.get('/historical/status').json()['job']['status'] == 'failed'
+    assert client.post('/historical/download?resume=true', headers={'X-HPR-User':'alice'}).status_code == 400
+    for prefix in ('', '/eurusd'):
+        home = client.get(prefix+'/').text
+        assert 'class="historical-nav"' in home and 'href="historical/optimization"' in home
+        opt = client.get(prefix+'/historical/optimization', headers={'X-HPR-User':'alice'})
+        assert opt.status_code == 200 and 'href="./"' in opt.text
+        assert 'class="historical-nav"' in opt.text

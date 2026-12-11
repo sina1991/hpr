@@ -4,6 +4,8 @@ from contextlib import closing
 import csv
 from datetime import date, datetime, time as day_time, timedelta, timezone
 import io
+import json
+from email.utils import parsedate_to_datetime
 import gzip
 import logging
 import lzma
@@ -64,18 +66,32 @@ def decode_day(payload, symbol, day):
 
 def fetch_day(client, symbol, day):
     url = f"https://datafeed.dukascopy.com/datafeed/{symbol}/{day.year}/{day.month - 1:02d}/{day.day:02d}/BID_candles_min_1.bi5"
-    for attempt in range(3):
-        try:
-            response = client.get(url)
-            if response.status_code == 404:
-                return []
-            response.raise_for_status()
-            return decode_day(response.content, symbol, day)
-        except httpx.HTTPError as error:
-            if attempt == 2:
-                raise ValueError(f"Dukascopy load failed for {day}: {error}") from error
-            time.sleep(2 ** attempt)
+    response = client.get(url)
+    if response.status_code == 404:
+        return []
+    response.raise_for_status()
+    return decode_day(response.content, symbol, day)
 
+
+def retry_delay(error, attempt):
+    """Minimum provider cooldown, with bounded exponential retry attempts."""
+    response = error.response if isinstance(error, httpx.HTTPStatusError) else None
+    status = response.status_code if response is not None else None
+    if status is not None and status not in (429, 500, 502, 503, 504):
+        return None
+    if response is None and not isinstance(error, httpx.RequestError):
+        return None
+    delay = (60 if status == 429 else 5) * 2 ** (attempt - 1)
+    if response is not None:
+        value = response.headers.get("Retry-After", "")
+        try:
+            delay = max(delay, int(value))
+        except ValueError:
+            try:
+                delay = max(delay, math.ceil(parsedate_to_datetime(value).timestamp() - time.time()))
+            except (ValueError, TypeError, OverflowError):
+                pass
+    return delay
 
 
 def decode_forexsb(payload, symbol, start, end):
@@ -187,6 +203,41 @@ class HistoricalData:
         self.job = {"status": "idle"}
         with closing(self.store.connect()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS historical_days (day TEXT PRIMARY KEY, bars INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS historical_download_state (id INTEGER PRIMARY KEY CHECK(id=1), job TEXT NOT NULL)")
+            previous = db.execute("SELECT job FROM historical_download_state WHERE id=1").fetchone()
+            if previous:
+                self.job = json.loads(previous[0])
+        if self.job["status"] == "running":
+            self.set_job(status="failed", error="Download interrupted by service restart; resume cached history")
+
+    def set_job(self, **changes):
+        job = dict(self.job, **changes)
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO historical_download_state VALUES(1,?) ON CONFLICT(id) DO UPDATE SET job=excluded.job", (json.dumps(job),))
+        self.job = job
+
+    def wait(self, seconds):
+        time.sleep(seconds)
+
+    def request_with_retry(self, action, label):
+        for attempt in range(1, 6):
+            try:
+                result = action()
+                self.set_job(phase="downloading", retry_at=None, retry_day=None, retry_attempt=None, http_status=None, error=None)
+                return result
+            except httpx.HTTPError as error:
+                delay = retry_delay(error, attempt)
+                if delay is None:
+                    raise
+                status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+                self.set_job(phase="waiting_retry", retry_at=math.ceil(time.time() + delay),
+                             retry_day=label, retry_attempt=attempt, retry_limit=5, http_status=status,
+                             error=str(error))
+                if attempt == 5:
+                    raise
+                self.wait(delay)
+                self.set_job(phase="downloading", retry_at=None)
+
 
     def info(self):
         first, last, count = self.store.bounds()
@@ -206,14 +257,24 @@ class HistoricalData:
                     db.execute("INSERT INTO candles VALUES(?,?,?,?,?,?,?)", row)
             db.executemany("INSERT INTO historical_days VALUES(?,?)", days)
 
-    def start_download(self, months):
+    def start_download(self, months, resume=False):
         start, end = history_range(months)
         if self.source not in ("dukascopy", "forexsb"):
             raise ValueError("Select an automatic data source")
         if not self.lock.acquire(blocking=False):
             raise ValueError("A historical import is already running")
-        self.job = {"status": "running", "start": day_stamp(start), "end": day_stamp(end) - 60, "done": 0, "total": (end-start).days}
         try:
+            if (self.job.get("retry_at") or 0) > time.time():
+                raise ValueError("Provider cooldown is active; wait until retry time")
+            if resume:
+                if self.job.get("status") != "failed" or "start" not in self.job:
+                    raise ValueError("No interrupted download to resume")
+                start = datetime.fromtimestamp(self.job["start"], timezone.utc).date()
+                end = datetime.fromtimestamp(self.job["end"] + 60, timezone.utc).date()
+                months = self.job.get("months", months)
+            self.set_job(status="running", phase="downloading", start=day_stamp(start),
+                         end=day_stamp(end)-60, months=months, done=0, total=(end-start).days,
+                         retry_at=None, retry_day=None, retry_attempt=None, http_status=None, error=None)
             threading.Thread(target=self.download, args=(start, end), daemon=True).start()
         except Exception:
             self.lock.release()
@@ -224,32 +285,30 @@ class HistoricalData:
         try:
             with closing(self.store.connect()) as db:
                 cached = {row[0] for row in db.execute("SELECT day FROM historical_days")}
-            rows, days = [], []
+            pending = [start + timedelta(days=i) for i in range((end-start).days)
+                       if (start + timedelta(days=i)).isoformat() not in cached]
+            self.set_job(done=(end-start).days-len(pending))
             with httpx.Client(timeout=30, follow_redirects=False) as client:
                 forexsb_rows = {}
-                if self.source == "forexsb" and any((start + timedelta(days=i)).isoformat() not in cached for i in range((end-start).days)):
-                    for row in fetch_forexsb(client, self.symbol, start, end):
+                if self.source == "forexsb" and pending:
+                    for row in self.request_with_retry(lambda: fetch_forexsb(client, self.symbol, start, end), "ForexSB"):
                         day = datetime.fromtimestamp(row[0], timezone.utc).date().isoformat()
                         forexsb_rows.setdefault(day, []).append(row)
-                for offset in range((end-start).days):
-                    day = start + timedelta(days=offset)
-                    if day.isoformat() not in cached:
-                        bars = fetch_day(client, self.symbol, day) if self.source == "dukascopy" else forexsb_rows.get(day.isoformat(), [])
-                        rows.extend(bars)
-                        days.append((day.isoformat(), len(bars)))
-                    self.job = dict(self.job, done=offset+1)
-            if not rows:
-                with closing(self.store.connect()) as db:
-                    existing = db.execute("SELECT 1 FROM candles WHERE time>=? AND time<? LIMIT 1", (day_stamp(start), day_stamp(end))).fetchone()
-                if existing is None:
-                    raise ValueError("No historical candles returned in the requested period")
-            self.save(rows, days)
-            self.job = dict(self.job, status="finished")
+                for day in pending:
+                    bars = self.request_with_retry(lambda: fetch_day(client, self.symbol, day), day.isoformat()) if self.source == "dukascopy" else forexsb_rows.get(day.isoformat(), [])
+                    # Commit each completed day and its marker together; failures never mark a day cached.
+                    self.save(bars, [(day.isoformat(), len(bars))])
+                    self.set_job(done=self.job["done"]+1)
+            with closing(self.store.connect()) as db:
+                existing = db.execute("SELECT 1 FROM candles WHERE time>=? AND time<? LIMIT 1", (day_stamp(start), day_stamp(end))).fetchone()
+            if existing is None:
+                raise ValueError("No historical candles returned in the requested period")
+            self.set_job(status="finished", phase="finished", error=None)
         except (ValueError, OSError, sqlite3.Error, lzma.LZMAError, httpx.HTTPError, ImportError) as error:
-            self.job = dict(self.job, status="failed", error=str(error))
+            self.set_job(status="failed", error=str(error))
         except Exception:
             LOGGER.exception("Historical download failed")
-            self.job = dict(self.job, status="failed", error="Download failed; see service log")
+            self.set_job(status="failed", error="Download failed; see service log")
         finally:
             self.lock.release()
 

@@ -8,15 +8,15 @@ def historical_page(page, history, base):
     root = escape(base.rstrip("/") + "/", quote=True)
     panel = f'''<section class="panel" id="historicalPanel" data-market="{symbol}" data-source="{source}" data-root="{root}">
 <h2>HPR Historical Data</h2>
-<p><a href="historical/optimization">Range Breakout Optimization · SL Based</a></p>
+
 <div class="replay-fields">
 <label>بازار<select id="historicalMarket"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD</option></select></label>
 <label>منبع<select id="historicalSource"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB · M1</option><option value="csv">CSV Upload</option></select></label>
 <label>بازه<select id="historicalMonths"><option value="1">یک ماه</option><option value="3" selected>سه ماه</option><option value="4">چهار ماه (Final Validation)</option></select></label>
 <label>تایم‌فریم <strong dir="ltr">M1</strong></label></div>
-<div class="actions"><button type="button" id="historicalLoad">دریافت داده</button><button type="button" id="historicalSelect">انتخاب بازه از دادهٔ موجود</button></div>
+<div class="actions"><button type="button" id="historicalLoad">دریافت داده</button><button type="button" id="historicalResume" hidden>ادامه دریافت روزهای باقیمانده</button><button type="button" id="historicalSelect">انتخاب بازه از دادهٔ موجود</button></div>
 <div id="historicalCsv" hidden><label>فایل M1 مربوط به بازار انتخاب‌شده (UTC)<input id="historicalFile" type="file" accept=".csv,text/csv"></label><label><input id="historicalConfirm" type="checkbox">نماد، M1 و UTC بودن فایل را بررسی کردم.</label><button type="button" id="historicalImport">بارگذاری CSV</button></div>
-<p id="historicalInfo" role="status">در حال بررسی داده...</p><progress id="historicalProgress" hidden></progress>
+<p id="historicalInfo" role="status">در حال بررسی داده...</p><progress id="historicalProgress" hidden></progress><p id="historicalRetry" role="status" hidden></p>
 <small>دادهٔ تاریخی M1 مستقل · بدون Tick Data؛ ترتیب قیمت داخل کندل ممکن است نامعلوم بماند. Replay حداکثر هفت روز. قیمت Bid با هزینه‌های تنظیم‌شدهٔ هر استراتژی شبیه‌سازی می‌شود.</small>
 <details><summary>مقایسهٔ همهٔ استراتژی‌ها</summary><button id="historicalCompare" type="button">اجرای رتبه‌بندی همه</button><span id="historicalCompareStatus" role="status"></span><div class="scroll"><table id="historicalRank"></table></div><button id="historicalCompareExport" type="button" disabled>خروجی JSON رتبه‌بندی</button></details>
 </section>'''
@@ -24,7 +24,7 @@ def historical_page(page, history, base):
     page = page.replace('HPR / Gold Research', 'HPR Historical Data').replace('HPR Research</title>', 'HPR Historical Data</title>')
     source_label = {"dukascopy": "Dukascopy BID", "forexsb": "ForexSB", "csv": "CSV"}[source]
     page = page.replace('XAUUSD · M1 · چارت زنده از Collector؛ دادهٔ پژوهش از کپی آزمایشی', f'{symbol} · M1 · {source_label} · UTC')
-    page = page.replace('</header>', '</header>' + panel, 1)
+    page = page.replace('</header>', '</header><nav class="historical-nav" aria-label="Historical Data navigation"><strong>HPR Historical Data</strong><a href="historical/optimization">Optimization · Range Breakout →</a></nav>' + panel, 1)
     page = page.replace('XAUUSD · <span', f'{symbol} · <span').replace('نمودار کندل‌های طلا', 'نمودار کندل‌های تاریخی')
     page = page.replace('id="chartLive">زنده', 'id="chartLive">آخرین دادهٔ تاریخی')
     page = page.replace('<option value="hybrid">ترکیبی · 10s + M1</option>', '').replace('<option value="samples">نمونه‌های 10s</option>', '')

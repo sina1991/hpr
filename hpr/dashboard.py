@@ -524,10 +524,10 @@ def create_app(path=None, *, root_path="", historical=None, historical_root=""):
             return historical.info()
 
         @app.post("/historical/download")
-        def historical_download(request: Request, months: int = 3):
+        def historical_download(request: Request, months: int = 3, resume: bool = False):
             historical_account(request)
             try:
-                return historical.start_download(months)
+                return historical.start_download(months, resume=resume)
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
 

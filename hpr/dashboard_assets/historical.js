@@ -41,6 +41,33 @@
     for (const id of ['start', 'end']) $(id).dispatchEvent(new Event('input', {bubbles:true}));
     updateSelectedRange();
   }
+  function renderDownload() {
+    if (!dataset) return;
+    const job = dataset.job;
+    const active = job.status === 'running';
+    const remaining = Math.max(0, Math.ceil((job.retry_at || 0) - Date.now()/1000));
+    const resume = source !== 'csv' && job.status === 'failed' && Number.isFinite(job.start);
+    $('historicalLoad').disabled = active || remaining > 0;
+    $('historicalResume').hidden = !resume;
+    $('historicalResume').disabled = active || remaining > 0;
+    $('historicalProgress').hidden = !active && !resume;
+    if (active || resume) {
+      $('historicalProgress').max = job.total;
+      $('historicalProgress').value = job.done;
+    }
+    const retry = $('historicalRetry');
+    retry.hidden = !(remaining || resume || (active && job.phase === 'waiting_retry'));
+    if (remaining || (active && job.phase === 'waiting_retry')) {
+      const countdown = [Math.floor(remaining/3600), Math.floor(remaining/60)%60, remaining%60].map(n => String(n).padStart(2,'0')).join(':');
+      const reason = job.http_status === 429 ? 'محدودیت درخواست منبع (HTTP 429)' : 'اختلال موقت ارتباط با منبع';
+      retry.textContent = reason + ' · ' + (job.retry_day || '') + ' · ' +
+        (active ? 'تلاش خودکار بعدی: ' : 'امکان ادامه پس از: ') + countdown +
+        (active ? ' · تلاش ' + job.retry_attempt + '/' + job.retry_limit : '') + ' · داده‌های قبلی محفوظ‌اند.';
+    } else if (resume) {
+      retry.textContent = 'دریافت متوقف شده است؛ برای ادامهٔ همان بازه ' +
+        dt(job.start) + ' تا ' + dt(job.end) + ' UTC، دکمهٔ ادامه را بزنید. روزهای ذخیره‌شده دوباره دریافت نمی‌شوند.';
+    }
+  }
   async function refreshHistory() {
     if (polling) return;
     polling = true;
@@ -48,15 +75,11 @@
       dataset = await json('historical/status', {cache:'no-store'});
       const job = dataset.job;
       const active = job.status === 'running';
-      $('historicalLoad').disabled = active;
-      $('historicalProgress').hidden = !active;
-      if (active) {
-        $('historicalProgress').max = job.total;
-        $('historicalProgress').value = job.done;
-      }
+      if (lastJob === null && job.months) $('historicalMonths').value = String(job.months);
+      renderDownload();
       let message = dataset.count ? `${num(dataset.count)} کندل بسته · ${dt(dataset.first)} تا ${dt(dataset.last)} UTC` : 'هنوز داده‌ای بارگذاری نشده است.';
       if (dataset.empty_days.length) message += ` · ${dataset.empty_days.length} روز بدون کندل در منبع`;
-      if (active) message += ` · دریافت: ${job.done}/${job.total} روز`;
+      if (active || job.status === 'failed') message += ` · روزهای ذخیره‌شده در بازه: ${job.done}/${job.total}`;
       if (job.status === 'failed') message += ` · خطا: ${job.error}`;
       if (job.status === 'finished' && lastJob === 'running') {
         selectRange(true);
@@ -72,14 +95,17 @@
   }
   $('historicalSelect').onclick = () => selectRange();
   $('historicalMonths').onchange = () => selectRange();
-  $('historicalLoad').onclick = async () => {
+  async function startDownload(resume = false) {
     $('historicalLoad').disabled = true;
+    $('historicalResume').disabled = true;
     try {
-      await json('historical/download?months=' + $('historicalMonths').value, {method:'POST'});
+      await json('historical/download?months=' + $('historicalMonths').value + '&resume=' + resume, {method:'POST'});
       lastJob = 'running';
       await refreshHistory();
-    } catch (error) { $('historicalInfo').textContent = error.message; $('historicalLoad').disabled = false; }
-  };
+    } catch (error) { await refreshHistory(); $('historicalInfo').textContent = error.message; }
+  }
+  $('historicalLoad').onclick = () => startDownload(false);
+  $('historicalResume').onclick = () => startDownload(true);
   $('historicalImport').onclick = async () => {
     const file = $('historicalFile').files[0];
     if (!file || !$('historicalConfirm').checked) {
@@ -129,5 +155,6 @@
   refreshHistory();
   refreshRanking();
   setInterval(refreshHistory, 3000);
+  setInterval(renderDownload, 1000);
   setInterval(refreshRanking, 3000);
 })();
