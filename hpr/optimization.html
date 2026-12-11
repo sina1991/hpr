@@ -4,6 +4,9 @@
 <link rel="stylesheet" href="research/assets/dashboard.css">
 <style>
 body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px} .opt-grid section{padding:16px;border:1px solid #64748b;border-radius:10px} .opt-grid label{display:block;margin:8px 0} .opt-grid input{display:block;width:100%;box-sizing:border-box;direction:ltr} .opt-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:15px 0} .opt-scroll{overflow:auto;max-height:65vh} .opt-scroll table{width:100%;white-space:nowrap;direction:ltr} th,td{padding:8px;text-align:right} progress{width:100%} #status{white-space:pre-wrap} .muted{opacity:.8} h2{font-size:1.15rem}
+
+.report-panel{margin-top:24px;border:1px solid #64748b;border-radius:12px;padding:16px}.report-panel section{border-top:1px solid #64748b55;padding:16px 0}.report-panel .plot{min-height:100px;overflow:auto;direction:ltr}.plot svg{width:100%;min-width:640px;display:block}.report-panel table td,.report-panel table th{border-bottom:1px solid #64748b44;padding:8px}.report-panel table button{min-width:70px}.report-panel input,.report-panel select{max-width:250px}#reportSummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#reportSummary article{border:1px solid #64748b66;padding:12px;border-radius:8px;overflow-wrap:anywhere}#reportSummary .hash{font-family:monospace;direction:ltr;overflow-wrap:anywhere} .report-panel .opt-scroll{direction:ltr} @media(max-width:850px){#reportSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:530px){#reportSummary{grid-template-columns:1fr}}#reportSummary h3{margin:0 0 8px}#reportSummary p{margin:4px 0}#heatTable button{width:100%;border:0;border-radius:4px;padding:10px;white-space:nowrap;color:#111827}#heatTable td{padding:3px}#tradeTable tr[data-selected="true"]{outline:2px solid #ca8a04}
+@page{size:A4 landscape;margin:10mm}@media print{body{max-width:none;color:#111;background:white}body>header,body>form,body>progress,body>p,body>.opt-actions,body>.opt-scroll,button,.opt-actions{display:none!important}.report-panel{border:0;padding:0}.report-panel .opt-scroll{max-height:none;overflow:visible}.report-panel section{break-inside:auto}.plot svg{min-width:0;break-inside:avoid}#tradeTable{font-size:9px}#tradeTable tbody tr:not([data-selected="true"]){display:none}#heatTable button{display:inline-block!important;color:#111;print-color-adjust:exact}#reportSummary article{break-inside:avoid}#validationTable,#topTable{font-size:9px}#validationTable th,#validationTable td,#topTable th,#topTable td{padding:3px;white-space:normal}#reportSummary article{border:1px solid #bbb}}
 </style></head>
 <body>
 <header><a href="./">بازگشت به HPR Historical Data</a><h1>Range Breakout Optimization</h1><p id="dataset" role="status">در حال بررسی داده...</p></header>
@@ -35,11 +38,37 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <label>Slippage هر سمت (واحد قیمت)<input name="slippage" type="number" step="any" min="0" required></label>
 <label>Commission هر سمت (USD)<input name="commission" type="number" step="any" min="0" required></label>
 <p class="muted">M1 · UTC · هزینه‌ها پیش‌فرض صفر و قابل تنظیم هستند؛ دادهٔ BID با مدل هزینهٔ متقارن Replay؛ در برخورد همزمان SL و TP، خروج SL؛ شکاف قیمت با Open اجرا می‌شود؛ بستن نهایی در آخرین Close. بدون مدل مارجین یا Swap.</p>
+<fieldset><legend>Out-of-Sample (UTC)</legend>
+<label><input id="oosEnabled" type="checkbox" checked style="display:inline;width:auto"> آموزش / اعتبارسنجی مستقل</label>
+<label>آغاز بخش اعتبارسنجی <input name="validation_start" type="date"></label>
+<button id="splitDefault" type="button">ماه آخر برای اعتبارسنجی</button>
+<label>حداکثر ترکیب منتخب از آموزش<input name="validation_top" type="number" min="1" max="50" value="10"></label>
+<label>حداقل تعداد معامله در آموزش<input name="validation_min_trades" type="number" min="1" value="20"></label>
+<p class="muted">رتبه‌بندی فقط بر اساس سود خالص آموزش با حداقل تعداد معامله؛ تساوی به ترتیب ID. سرمایه و وضعیت معامله در مرز تقسیم ریست می‌شوند. بازهٔ اعتبارسنجی در انتخاب دخالت ندارد.</p></fieldset>
 </section></div>
 <div class="opt-actions"><strong id="total">—</strong><button id="startRun" type="submit">اجرای Optimization</button><button type="button" id="pause">Pause</button><button type="button" id="resume">Resume</button><button type="button" id="stop">Stop</button></div>
 </form>
 <progress id="progress" value="0" max="1"></progress><p id="status" role="status"></p><p id="coverage"></p>
 <div class="opt-actions"><h2>نتایج</h2><label>رتبه‌بندی <select id="sort"><option value="profit">Net Profit</option><option value="drawdown">Drawdown</option><option value="win_rate">Win Rate</option><option value="trades">Trades</option></select></label><button id="refresh" type="button">به‌روزرسانی</button><button id="export" type="button">Export CSV</button><button id="prev" type="button">قبلی</button><button id="next" type="button">بعدی</button><span id="page"></span></div>
 <div class="opt-scroll"><table><thead><tr><th>ID</th><th>Range</th><th>Max Pip</th><th>Break Pip</th><th>Body %</th><th>R:R</th><th>Trades</th><th>Win %</th><th>Net USD</th><th>PF</th><th>DD USD</th><th>DD %</th><th>Ambig.</th><th>Details</th></tr></thead><tbody id="results"></tbody></table></div>
+<section class="report-panel" id="analysisPanel">
+<h2>گزارش تحلیلی · Optimization Report</h2>
+<p id="reportHint" role="status">پس از توقف یا اتمام تست گزارش قابل بررسی است.</p>
+<div class="opt-actions"><button id="loadReport" type="button">بارگذاری گزارش</button><button id="reportJson" type="button" disabled>گزارش کامل JSON</button><button id="reportPrint" type="button" disabled>چاپ / PDF</button></div>
+<div id="reportBody" hidden>
+<div id="reportSummary"></div>
+<section><h2>Top 20 · رتبه‌بندی سود خالص آموزش / کل دوره</h2><p class="muted">این جدول فقط شامل ترکیب‌های دارای معامله است. خروجی JSON و CSV همه ترکیب‌ها را شامل می‌شود.</p><div class="opt-scroll"><table id="topTable"></table></div></section>
+<section><h2>Out-of-Sample · آموزش در مقابل اعتبارسنجی</h2><p id="validationSummary"></p><div class="opt-scroll"><table id="validationTable"></table></div><button id="validationCsv" type="button">OOS CSV</button></section>
+<section><h2>Optimization Heatmap</h2><p class="muted">میانگین نتایج ترکیب‌های اجراشده در هر خانه؛ سایر پارامترها با فیلتر محدود می‌شوند. N تعداد ترکیب‌های موجود است؛ رنگ نسبت به صفر. برای مشاهده نمونه‌ها روی خانه کلیک کنید.</p>
+<div class="opt-actions"><label>محور افقی <select id="heatX"></select></label><label>محور عمودی <select id="heatY"></select></label><label>معیار <select id="heatMetric"><option value="profit">میانگین سود خالص USD</option><option value="positive">درصد ترکیب سودآور</option><option value="drawdown">میانگین Drawdown USD (کمتر بهتر)</option></select></label></div>
+<div class="opt-actions" id="heatFilters"></div><div class="opt-scroll"><table id="heatTable"></table></div><p id="heatDetail"></p></section>
+<section><h2>Equity Curve · مقایسه تا ۵ ترکیب</h2><p class="muted">انتخاب شناسه‌ها از جدول یا ورود دستی (جدا با ویرگول). نمودار سرمایه در Close کندل‌ها؛ زمان UTC.</p>
+<div class="opt-actions"><label>بازه <select id="chartPhase"><option value="training">آموزش / کل دوره</option><option value="validation">خارج از نمونه</option></select></label><label>Scenario IDs <input id="equityIds" value=""></label><button id="equityLoad" type="button">مقایسه سرمایه</button></div>
+<div id="equityPlot" class="plot"></div><div id="equityLegend"></div>
+</section>
+<section><h2>View Trades on Chart</h2><div class="opt-actions"><label>Scenario ID <input id="tradeScenario" type="number" min="1"></label><button id="tradeLoad" type="button">معاملات</button><label>معامله <select id="tradeSelect"></select></label><button id="rangeJump" type="button">Range / Entry</button><button id="exitJump" type="button">Exit</button><button id="candlePrev" type="button">← 60 کندل</button><button id="candleNext" type="button">60 کندل →</button></div>
+<div id="tradeInfo"></div><div id="candlePlot" class="plot"></div><div class="opt-scroll"><table id="tradeTable"></table></div>
+</section>
+</div></section>
 <p class="muted">رتبه‌بندی فقط نتایج همین بازه است و سود آینده را پیش‌بینی نمی‌کند. برای ارزیابی خارج از نمونه از بازه مستقل استفاده شود.</p>
-<script src="research/assets/optimization.js" defer></script></body></html>
+<script src="research/assets/optimization.js" defer></script><script src="research/assets/optimization-report.js" defer></script></body></html>

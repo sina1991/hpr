@@ -43,6 +43,9 @@ class OptimizationConfig(BaseModel):
     spread: Nonnegative = 0
     slippage: Nonnegative = 0
     commission: Nonnegative = 0
+    validation_start: int | None = Field(None, ge=0)
+    validation_top: int = Field(10, ge=1, le=50)
+    validation_min_trades: int = Field(20, ge=1, le=100000)
 
     @property
     def total(self):
@@ -52,6 +55,8 @@ class OptimizationConfig(BaseModel):
     def check_grid(self):
         if self.end < self.start or self.end-self.start >= 93*86400 or self.start%60 or self.end%60:
             raise ValueError("Select an aligned UTC M1 interval of at most 93 days")
+        if self.validation_start is not None and (self.validation_start%60 or not self.start < self.validation_start <= self.end):
+            raise ValueError("Validation must start strictly inside the selected UTC interval")
         for values in (self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
             if len(set(values)) != len(values):
                 raise ValueError("Duplicate grid values")
@@ -112,7 +117,7 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
     peak = config.capital
     dd = dd_pct = 0.
     counted = 0
-    equity = []
+    equity = [dict(time=bars[0].time,equity=config.capital)] if detail else []
     offset = config.tick_size*config.sl_buffer_ticks
 
     def mark(i):
@@ -172,5 +177,10 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
         average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None)
     result = dict(parameters=scenario,metrics=metrics)
     if detail:
+        final = dict(time=bars[-1].time+60,equity=config.capital+realized)
+        if equity[-1]["time"] == final["time"]:
+            equity[-1] = final
+        else:
+            equity.append(final)
         result.update(trades=r.trades,order_history=r.order_history,equity_curve=equity)
     return result

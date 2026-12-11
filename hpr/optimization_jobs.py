@@ -1,6 +1,8 @@
 """Persistent, account-isolated optimization jobs for the historical dashboard."""
 from contextlib import contextmanager, closing
 from datetime import datetime, timedelta, timezone
+from bisect import bisect_left
+from dataclasses import asdict
 import json
 import logging
 import sqlite3
@@ -31,6 +33,9 @@ class OptimizationJobs:
                   job TEXT NOT NULL, scenario INTEGER NOT NULL, payload TEXT NOT NULL,
                   profit REAL NOT NULL, PRIMARY KEY(job,scenario));
                 CREATE INDEX IF NOT EXISTS ranked ON results(job,profit DESC,scenario);
+                CREATE TABLE IF NOT EXISTS validation_results (
+                  job TEXT NOT NULL, scenario INTEGER NOT NULL, rank INTEGER NOT NULL,
+                  payload TEXT NOT NULL, PRIMARY KEY(job,scenario));
             """)
             db.execute("UPDATE jobs SET status='paused' WHERE status IN ('running','pausing')")
             db.execute("UPDATE jobs SET status='stopped' WHERE status='stopping'")
@@ -64,6 +69,12 @@ class OptimizationJobs:
         result.pop("owner")
         result["config"] = json.loads(result["config"])
         result["data"] = json.loads(result["data"])
+        if result["config"].get("validation_start") is not None:
+            with self.db() as db:
+                eligible = db.execute("SELECT COUNT(*) FROM results WHERE job=? AND json_extract(payload,'$.metrics.trades')>=?",
+                    (result["id"],result["config"]["validation_min_trades"])).fetchone()[0]
+                result["validation_done"] = db.execute("SELECT COUNT(*) FROM validation_results WHERE job=?",(result["id"],)).fetchone()[0]
+            result["validation_total"] = min(eligible,result["config"]["validation_top"]) if result["done"]==result["total"] else None
         return result
 
     def load(self, config):
@@ -73,7 +84,28 @@ class OptimizationJobs:
         data = snapshot(bars)
         data.update(symbol=self.history.symbol,source=self.history.source,period="M1",
                     requested_start=config.start,requested_end=config.end)
+        if config.validation_start is not None:
+            train,validation = self.split(bars,config)
+            if not train or not validation:
+                raise HTTPException(400,"Both training and validation intervals require closed candles")
+            data["training"] = snapshot(train)
+            data["validation"] = snapshot(validation)
         return bars,data
+
+    @staticmethod
+    def split(bars,config):
+        if config.validation_start is None:
+            return bars,[]
+        index = bisect_left([b.time for b in bars],config.validation_start)
+        return bars[:index],bars[index:]
+
+    def checkpoint(self,job):
+        with self.db() as db:
+            status = db.execute("SELECT status FROM jobs WHERE id=?",(job,)).fetchone()[0]
+            if status in ("pausing","stopping"):
+                db.execute("UPDATE jobs SET status=? WHERE id=?",("paused" if status=="pausing" else "stopped",job))
+                return False
+        return True
 
     def start(self, owner, config):
         with self.lock:
@@ -98,14 +130,12 @@ class OptimizationJobs:
         last_window = None
         last_filter = None
         try:
+            bars,validation = self.split(bars,config)
             for index,scenario in enumerate(config.scenarios(),1):
                 if index <= done:
                     continue
-                with self.db() as db:
-                    status = db.execute("SELECT status FROM jobs WHERE id=?",(job,)).fetchone()[0]
-                    if status in ("pausing","stopping"):
-                        db.execute("UPDATE jobs SET status=? WHERE id=?",("paused" if status=="pausing" else "stopped",job))
-                        return
+                if not self.checkpoint(job):
+                    return
                 if scenario["range_bars"] != last_window:
                     last_window = scenario["range_bars"]
                     rows = candidates(bars,last_window,config.pip_size)
@@ -117,6 +147,28 @@ class OptimizationJobs:
                 with self.db() as db:
                     db.execute("INSERT INTO results VALUES(?,?,?,?)",(job,index,json.dumps(result),result["metrics"]["net_profit"]))
                     db.execute("UPDATE jobs SET done=? WHERE id=?",(index,job))
+            if validation:
+                # Selection is derived only from the completed training results.
+                with self.db() as db:
+                    selected = db.execute("""SELECT scenario,payload FROM results WHERE job=?
+                        AND json_extract(payload,'$.metrics.trades')>=?
+                        ORDER BY profit DESC,scenario LIMIT ?""",
+                        (job,config.validation_min_trades,config.validation_top)).fetchall()
+                    completed = {r[0] for r in db.execute("SELECT scenario FROM validation_results WHERE job=?",(job,))}
+                cache = {}
+                for rank,record in enumerate(selected,1):
+                    if record["scenario"] in completed:
+                        continue
+                    if not self.checkpoint(job):
+                        return
+                    scenario = json.loads(record["payload"])["parameters"]
+                    n = scenario["range_bars"]
+                    if n not in cache:
+                        cache[n] = candidates(validation,n,config.pip_size)
+                    result = evaluate(validation,config,scenario,qualify(cache[n],config,scenario))
+                    with self.db() as db:
+                        db.execute("INSERT INTO validation_results VALUES(?,?,?,?)",
+                                   (job,record["scenario"],rank,json.dumps(result)))
             with self.db() as db:
                 db.execute("UPDATE jobs SET status='finished' WHERE id=?",(job,))
         except Exception:
@@ -164,10 +216,20 @@ class OptimizationJobs:
             rows = db.execute(f"SELECT scenario,payload FROM results WHERE job=? ORDER BY {order},scenario LIMIT ? OFFSET ?",(job,limit,offset)).fetchall()
         return [dict(id=row["scenario"],**json.loads(row["payload"])) for row in rows]
 
-    def detail(self,owner,job,scenario):
+    def validation(self,owner,job):
+        self.row(owner,job)
+        with self.db() as db:
+            rows = db.execute("""SELECT v.scenario,v.rank,v.payload,r.payload AS training
+                FROM validation_results v JOIN results r ON r.job=v.job AND r.scenario=v.scenario
+                WHERE v.job=? ORDER BY v.rank""",(job,)).fetchall()
+        return [dict(id=r["scenario"],rank=r["rank"],training=json.loads(r["training"]),
+                     validation=json.loads(r["payload"])) for r in rows]
+
+    def detail(self,owner,job,scenario,phase="training",center=None,limit=120):
         row = self.row(owner,job)
         with self.db() as db:
-            saved = db.execute("SELECT payload FROM results WHERE job=? AND scenario=?",(job,scenario)).fetchone()
+            table = "validation_results" if phase=="validation" else "results"
+            saved = db.execute(f"SELECT payload FROM {table} WHERE job=? AND scenario=?",(job,scenario)).fetchone()
         if not saved:
             raise HTTPException(404,"Result not found")
         if row["version"] != VERSION:
@@ -179,6 +241,14 @@ class OptimizationJobs:
             bars,data = self.load(config)
             if data != row["data"]:
                 raise HTTPException(409,"Historical snapshot changed")
+            training,validation = self.split(bars,config)
+            bars = validation if phase=="validation" else training
+            if center is not None:
+                times = [b.time for b in bars]
+                index = bisect_left(times,center)
+                first = max(0,min(index-limit//2,len(bars)-limit))
+                return dict(candles=[asdict(b) for b in bars[first:first+limit]],
+                            first=bars[0].time,last=bars[-1].time,phase=phase)
             params = json.loads(saved["payload"])["parameters"]
             signals = qualify(candidates(bars,params["range_bars"],config.pip_size),config,params)
             return evaluate(bars,config,params,signals,detail=True)
@@ -214,5 +284,24 @@ def register(app,history,account,render_page):
         return jobs.results(account(request),job,offset,limit,sort)
 
     @app.get("/historical/optimization/{job}/result/{scenario}")
-    def detail(request: Request,job: str,scenario: int):
-        return jobs.detail(account(request),job,scenario)
+    def detail(request: Request,job: str,scenario: int,phase: Literal["training","validation"]="training"):
+        return jobs.detail(account(request),job,scenario,phase)
+
+    @app.get("/historical/optimization/{job}/validation")
+    def validation(request: Request,job: str):
+        return jobs.validation(account(request),job)
+
+    @app.get("/historical/optimization/{job}/candles/{scenario}")
+    def candles(request: Request,job: str,scenario: int,center: int=Query(...,ge=0),
+                limit: int=Query(120,ge=20,le=300),phase: Literal["training","validation"]="training"):
+        return jobs.detail(account(request),job,scenario,phase,center,limit)
+
+    @app.get("/historical/optimization/{job}/report")
+    def report(request: Request,job: str):
+        owner = account(request)
+        with jobs.lock:
+            row = jobs.row(owner,job)
+            if row["status"] in ("running","pausing","stopping"):
+                raise HTTPException(409,"Pause or finish the job for a consistent report")
+            return dict(job=row,training=jobs.results(owner,job,0,5000),
+                        validation=jobs.validation(owner,job))
