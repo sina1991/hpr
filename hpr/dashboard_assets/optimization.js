@@ -12,13 +12,13 @@ async function api(path,options){
   if(!res.ok){const e=await res.json().catch(()=>({detail:res.statusText}));throw Error(typeof e.detail==="string"?e.detail:JSON.stringify(e.detail));}
   return res.json();
 }
-function load(c){
+function load(c, useDefaults=false){
   for(const k of lists)form.elements[k].value=c[k].map(x=>k==="body_ratio"?Math.round(x*10000)/100:x).join(", ");
   for(const k of scalars)form.elements[k].value=c[k]??({contract_size:100,lot_step:.01,min_lot:.01,max_lot:100}[k]);
   for(const cb of form.querySelectorAll('[name=sizing_modes]'))cb.checked=(c.sizing_modes||["fixed_volume"]).includes(cb.value);
   form.elements.risk_percent.value=(c.risk_percent||[1]).join(", ");
   for(const k of ["start","end"])form.elements[k].value=dates(c[k]);
-  $("oosEnabled").checked=c.validation_start!=null || !job.id;
+  $("oosEnabled").checked=c.validation_start!=null || useDefaults || !job.id;
   form.elements.validation_top.value=c.validation_top||10;
   form.elements.validation_min_trades.value=c.validation_min_trades||20;
   if(c.validation_start!=null)form.elements.validation_start.value=dates(c.validation_start);
@@ -60,6 +60,7 @@ function active(){return ["running","pausing","stopping"].includes(job.status);}
 function render(){
   $("progress").max=(job.total||1)+(job.validation_total||0);$("progress").value=(job.done||0)+(job.validation_done||0);
   $("status").textContent=job.status+(job.id?" · "+job.done+" / "+job.total:"")+(job.error?" · "+job.error:"");
+  $("resetDefaults").disabled=busy;
   $("startRun").disabled=busy||active();$("pause").disabled=busy||job.status!=="running";
   $("resume").disabled=busy||job.status!=="paused";$("stop").disabled=busy||!["running","pausing","paused"].includes(job.status);
   if(job.validation_total!=null)$("status").textContent+=" · OOS "+job.validation_done+" / "+job.validation_total;
@@ -94,7 +95,14 @@ async function table(){
 }
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 async function wrap(fn){if(busy)return;busy=true;render();try{await fn();}catch(e){$("status").textContent=e.message;}finally{busy=false;renderButtons();}}
-function renderButtons(){$("loadReport").disabled=active()||!job.done;$("startRun").disabled=active();$("pause").disabled=job.status!=="running";$("resume").disabled=job.status!=="paused";$("stop").disabled=!["running","pausing","paused"].includes(job.status);}
+function renderButtons(){$("resetDefaults").disabled=false;$("loadReport").disabled=active()||!job.done;$("startRun").disabled=active();$("pause").disabled=job.status!=="running";$("resume").disabled=job.status!=="paused";$("stop").disabled=!["running","pausing","paused"].includes(job.status);}
+$("jumpRisk").onclick=()=>{$("riskPerTrade").scrollIntoView({behavior:"smooth",block:"center"});$("riskPerTrade").focus({preventScroll:true});};
+$("resetDefaults").onclick=()=>wrap(async()=>{
+  const r=await api("/status"+(job.id?"?job="+job.id:""));
+  load(r.defaults,true);
+  $("formNotice").textContent="تنظیمات اجرای بعدی بازنشانی شدند؛ داده‌ها، نتایج و اجرای فعلی تغییر نکردند.";
+});
+form.addEventListener("input",()=>{$("formNotice").textContent="";});
 form.addEventListener("submit",e=>{e.preventDefault();wrap(async()=>{window.resetOptimizationReport?.();job=await api("/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(config())});offset=0;await table();render();});});
 for(const a of ["pause","resume","stop"])$(a).onclick=()=>wrap(async()=>{job=await api("/"+job.id+"/"+a,{method:"POST"});if(a==="resume")window.resetOptimizationReport?.();render();});
 $("sort").onchange=()=>wrap(async()=>{offset=0;await table();});

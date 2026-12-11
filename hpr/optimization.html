@@ -11,6 +11,7 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <body>
 <header><a href="./">بازگشت به HPR Historical Data</a><h1>Range Breakout Optimization</h1><p id="dataset" role="status">در حال بررسی داده...</p></header>
 <form id="config">
+<div class="opt-actions"><button type="button" id="jumpRisk">Risk Per Trade (%) ↓</button><button type="button" id="resetDefaults">Reset to Defaults · بازنشانی تنظیمات</button><span id="formNotice" role="status"></span></div>
 <div class="opt-grid">
 <section><h2>01 · Signal / Entry</h2>
 <label>تعداد کندل محدوده<input name="range_bars" required></label>
@@ -31,12 +32,12 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <label>از تاریخ UTC<input name="start" type="date" required></label>
 <label>تا تاریخ UTC (شامل روز آخر)<input name="end" type="date" required></label>
 <label>سرمایه اولیه (USD)<input name="capital" type="number" step="any" min="0" required></label>
-<fieldset><legend>Position Sizing</legend>
+<fieldset id="positionSizing"><legend>Position Sizing</legend>
+<label style="font-weight:bold;border:1px solid #16a34a;border-radius:6px;padding:8px">Risk Per Trade (%) · درصد ریسک هر معامله<input id="riskPerTrade" name="risk_percent" value="1" required><small>مثال: 1 یا 0.5, 1, 2</small></label>
 <label><input name="sizing_modes" type="checkbox" value="fixed_volume" style="display:inline;width:auto"> Fixed Volume</label>
 <label><input name="sizing_modes" type="checkbox" value="initial_risk" checked style="display:inline;width:auto"> Fixed Initial Risk · درصد سرمایه اولیه</label>
 <label><input name="sizing_modes" type="checkbox" value="equity_risk" checked style="display:inline;width:auto"> Dynamic Equity Risk · درصد موجودی لحظه ورود</label>
 <label>حجم ثابت (واحد دارایی؛ طلا = اونس)<input name="quantity" type="number" step="any" min="0" required></label>
-<label>Risk per trade (%) · چند مقدار با ویرگول<input name="risk_percent" value="1" required></label>
 <label>Contract Size (واحد دارایی / لات)<input name="contract_size" type="number" step="any" min="0" required></label>
 <label>Lot Step<input name="lot_step" type="number" step="any" min="0" required></label>
 <label>Min Lot<input name="min_lot" type="number" step="any" min="0" required></label>
