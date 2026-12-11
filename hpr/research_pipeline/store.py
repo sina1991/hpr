@@ -120,6 +120,13 @@ class PipelineStore:
                              WHERE h.job_id=? AND h.destination=?""", (job, stage))
         return [{"id": r["id"], "sha256": self._package(db, job, r["id"])["sha256"]} for r in rows]
 
+    def incoming(self, owner, job, stage):
+        """Read only the already-selected package for a consumer stage."""
+        with self.tx() as db:
+            self._job(db, owner, job)
+            rows = db.execute("SELECT package_id FROM handoffs WHERE job_id=? AND destination=?", (job, stage))
+            return [self._package(db, job, row["package_id"]) for row in rows]
+
     def _sent(self, db, job, stage):
         return db.execute("""SELECT 1 FROM handoffs h JOIN packages p ON p.id=h.package_id
                              WHERE h.job_id=? AND p.stage=?""", (job, stage)).fetchone() is not None

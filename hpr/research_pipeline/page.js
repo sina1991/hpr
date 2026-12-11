@@ -8,7 +8,7 @@ const label = key => labels[key] || key;
 function el(tag, value, cls) { const n = document.createElement(tag); n.textContent = value; if(cls)n.className=cls; return n; }
 async function api(path, body) {
  const response = await fetch(base + path, {method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});
- if(!response.ok) {const error=await response.json().catch(()=>({})); throw Error(error.detail && typeof error.detail==="string"?error.detail:"HTTP "+response.status);}
+ if(!response.ok) {const error=await response.json().catch(()=>({})); throw Error(typeof error.detail==="string"?error.detail:Array.isArray(error.detail)?error.detail.map(d=>(d.loc||[]).slice(1).join(".")+": "+d.msg).join("؛ "):"HTTP "+response.status);}
  return response.json();
 }
 function message(value) {$("message").textContent=value;}
@@ -22,6 +22,7 @@ function renderPackages(id, packages, incoming) {
  packages.forEach(p=>{
  const card=el("article","","package");card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)),el("p","ID: "+p.id+" | Source: "+p.stage+" | Schema: "+p.schema_version+" | Engine: "+p.engine_version,"meta"),el("p","SHA256: "+p.sha256,"meta"));
  if(p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload);
+ if(p.payload.strategy_spec_version&&typeof renderStrategyPackage==="function")renderStrategyPackage(card,p.payload);
  const details=el("details","");details.append(el("summary","مشخصات بسته"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
  if(!incoming && p.status==="ready_to_send"){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
  target.append(card);});
@@ -33,9 +34,11 @@ function render() {
  if(s.outgoing.some(p=>p.status==="ready_to_send"))$("stage-status").textContent+=" · اجرای فنی با موفقیت پایان یافت؛ بسته آماده ارسال است."
  renderPackages("incoming",s.incoming,true);renderPackages("outgoing",s.outgoing,false);
  $("runs").replaceChildren();if(!s.runs.length)$("runs").append(el("p","هنوز درخواستی ثبت نشده است"));
- s.runs.forEach(r=>{const box=el("div",label(r.status)+" · Attempt "+r.attempt+" · "+r.id+(r.error?" · "+r.error:""),"run");if(activeStage==="historical_data"&&typeof renderHistoricalRun==="function")renderHistoricalRun(box,r,s);$("runs").append(box);});
+ s.runs.forEach(r=>{const box=el("div",label(r.status)+" · Attempt "+r.attempt+" · "+r.id+(r.error?" · "+r.error:""),"run");if(activeStage==="historical_data"&&typeof renderHistoricalRun==="function")renderHistoricalRun(box,r,s);if(activeStage==="strategy_configuration"&&typeof renderStrategyRun==="function")renderStrategyRun(box,r,s);$("runs").append(box);});
  $("historical-controls").hidden=activeStage!=="historical_data";
- $("future-notice").hidden=activeStage==="historical_data";
+ $("strategy-controls").hidden=activeStage!=="strategy_configuration";
+ $("future-notice").hidden=["historical_data","strategy_configuration"].includes(activeStage);
+ if(activeStage==="strategy_configuration"&&typeof strategyRender==="function")strategyRender(s);
  if(activeStage==="historical_data"&&typeof historicalRender==="function")historicalRender(s);
 }
 async function load(id) {const seq=++loadSequence;current=null;render();$("job-id").textContent="";if(!id)return;const data=await api("jobs/"+encodeURIComponent(id));if(seq!==loadSequence)return;current=data;$("job-id").textContent="Job: "+id;render();}

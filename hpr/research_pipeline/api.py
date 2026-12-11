@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel, ConfigDict
 from .stages import BY_ID, registry
+from .strategy_configuration import StrategyConfiguration, StrategyInput, defaults as strategy_defaults, ENGINE as STRATEGY_ENGINE, STAGE as STRATEGY_STAGE
 from .store import PipelineStore, PipelineError, NotFound
 
 
@@ -44,6 +45,8 @@ def register(app, root, account, render_page, histories):
     app.state.research_pipeline = store
     history = HistoricalPipeline(root,store,histories)
     app.state.historical_pipeline = history
+    strategy = StrategyConfiguration(root, store)
+    app.state.strategy_configuration = strategy
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -70,7 +73,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -102,6 +105,8 @@ def register(app, root, account, render_page, histories):
         if package["stage"]==STAGE and package["engine_version"]==ENGINE:
             for descriptor in package["payload"]["partitions"].values():
                 call(verified_snapshot,root,job,descriptor)
+        if package["stage"]==STRATEGY_STAGE and package["engine_version"]==STRATEGY_ENGINE:
+            call(strategy.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -139,3 +144,21 @@ def register(app, root, account, render_page, histories):
                 raise HTTPException(413,"CSV limit is 16 MiB")
             data.extend(part)
         return await run_in_threadpool(call,history.upload,owner,job,bytes(data))
+
+
+    @app.get(prefix + "/api/strategy/defaults")
+    def strategy_default_settings(request: Request):
+        account(request)
+        return strategy_defaults()
+
+    @app.post(prefix + "/api/jobs/{job}/strategy/preview")
+    def strategy_preview(job: str, body: StrategyInput, request: Request):
+        return call(strategy.preview,account(request),job,body.normalized())
+
+    @app.post(prefix + "/api/jobs/{job}/strategy/start")
+    def strategy_start(job: str, body: StrategyInput, request: Request):
+        return call(strategy.start,account(request),job,body.normalized())
+
+    @app.post(prefix + "/api/jobs/{job}/strategy/{run}/resume")
+    def strategy_resume(job: str, run: str, request: Request):
+        return call(strategy.resume,account(request),job,run)

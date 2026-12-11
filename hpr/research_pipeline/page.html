@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script></head>
 <body><main>
-<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۲ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
+<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۳ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
@@ -27,6 +27,36 @@
 <p id="hist-message" role="status" aria-live="polite"></p>
 <div id="hist-preview-result"></div>
 <p class="notice">روزهای تعطیل و شکاف‌های کندلی گزارش می‌شوند. روز کاری کاملاً خالی، پوشش ناقص یا داده صفر مانع ارسال به مرحله بعد است؛ صحت کامل بازار و هزینه‌ها در Backtest Quality بررسی خواهد شد.</p>
+</section>
+<section id="strategy-controls" hidden>
+<h3>Strategy Configuration · مشخصات استراتژی</h3>
+<p id="strategy-wait" class="notice" hidden>ابتدا بسته تأییدشده Dataset را از Historical Data ارسال کنید.</p>
+<form id="strategy-form" hidden>
+<div class="field-grid"><label>استراتژی<select id="strategy-choice"><option value="range_breakout">Range Breakout</option></select></label><label>داده پژوهش<input id="strategy-market" readonly></label></div>
+<p class="notice">فعلاً تنها Range Breakout در این Pipeline پیاده‌سازی شده؛ سایر استراتژی‌ها پس از تأیید ساختار اضافه می‌شوند. مقادیر چندگانه را با ویرگول جدا کنید؛ مقدار تکراری مجاز نیست.</p>
+<fieldset id="strategy-signal"><legend>01 · Signal &amp; Entry Parameters</legend>
+<div class="field-grid">
+<label>تعداد کندل‌های محدوده<input id="strat-range_bars" required inputmode="numeric" dir="ltr"></label>
+<label>حداقل ارتفاع (Pip)<input id="strat-min_range_pips" required inputmode="decimal" dir="ltr"></label>
+<label>حداکثر ارتفاع (Pip)<input id="strat-max_range_pips" required inputmode="decimal" dir="ltr"></label>
+<label>حداقل فاصله شکست (Pip)<input id="strat-breakout_pips" required inputmode="decimal" dir="ltr"></label>
+<label>حداقل بدنه کندل شکست (%)<input id="strat-body_ratio" required inputmode="decimal" dir="ltr"></label>
+<label>تعداد کندل تأیید<input readonly value="1"></label>
+<label>جهت<input readonly value="Both"></label>
+<label>فیلتر روند<input readonly value="Off"></label>
+<label>ورود<input readonly value="Next M1 Open"></label>
+</div><p>شکست فقط با Close بیرون از سقف یا کف محدودهٔ کندل‌های بسته قبلی تأیید می‌شود. در صورت نبود Open دقیق کندل بعدی، سفارش منقضی می‌شود.</p>
+</fieldset>
+<fieldset id="strategy-sl"><legend>02 · SL Based / TP / R:R</legend>
+<div class="field-grid"><label>روش تعیین حد ضرر<input readonly value="SL Based · Range Boundary"></label><label>SL Buffer (Tick)<input id="strat-sl_buffer_ticks" required inputmode="numeric" dir="ltr"></label><label>R:R (Reward / Risk)<input id="strat-rr" required inputmode="decimal" dir="ltr"></label></div>
+<p>خرید: SL پشت کف محدوده؛ فروش: SL پشت سقف محدوده. فاصله ریسک از قیمت واقعی ورود تا SL محاسبه می‌شود؛ TP با R:R تعیین می‌شود. اگر SL در سمت نادرست قیمت ورود باشد سفارش رد می‌شود.</p>
+<p class="meta">TP = Entry + RR × (Entry − SL)</p>
+</fieldset>
+<fieldset><legend>03 · Trade Management</legend><div class="field-grid"><label>Break Even<input readonly value="Off"></label><label>Max Duration<input readonly value="Unlimited"></label><label>تعداد پوزیشن<input readonly value="One per scenario"></label></div><p>اندازه پوزیشن، درصد ریسک، Pip/Tick Size، Spread، Slippage و Commission در مرحلهٔ Backtest Quality &amp; Execution تعیین می‌شوند.</p></fieldset>
+<section class="strategy-count" aria-live="polite"><h3>تعداد ترکیب‌های استراتژی</h3><strong id="strategy-count">—</strong><p id="strategy-formula"></p><p id="strategy-count-note"></p></section>
+<div class="hist-actions"><button type="button" id="strategy-reset">بازنشانی پیش‌فرض‌ها</button><button type="button" id="strategy-preview">بررسی و پیش‌نمایش</button><button type="submit" id="strategy-save" disabled>تولید بسته Strategy Specification</button></div>
+</form>
+<p id="strategy-message" role="status" aria-live="polite"></p><div id="strategy-preview-result"></div>
 </section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

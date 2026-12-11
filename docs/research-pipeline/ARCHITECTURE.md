@@ -1,6 +1,6 @@
 # HPR Research Pipeline · 1
 
-شاخه مستقل در مخزن HPR، بدون تغییر Collector، Live Trading، سرویس فعلی یا سازوکار SSO. مسیر جدید روی سرویس تاریخی: `/hpr-historical-data/research-pipeline/`، رجیستری یکپارچه برای همه بازارها و منابع. فاز ۱۲ اتصال مستقل به صفحه پروژه‌ها را انجام می‌دهد. هر داشبورد مسیر مستقل `research-pipeline/stages/<stage>` دارد. فاز ۱ پوسته و رجیستری را ارائه می‌دهد؛ فاز ۲ Historical Data را عملیاتی کرده است. قرارداد Dataset و محدودیت‌ها در [تحویل فاز ۲](STAGE-02-HANDOFF.md)؛ موتور مرحله‌های بعد هنوز وصل نیست.
+شاخه مستقل در مخزن HPR، بدون تغییر Collector، Live Trading، سرویس فعلی یا سازوکار SSO. مسیر جدید روی سرویس تاریخی: `/hpr-historical-data/research-pipeline/`، رجیستری یکپارچه برای همه بازارها و منابع. فاز ۱۲ اتصال مستقل به صفحه پروژه‌ها را انجام می‌دهد. هر داشبورد مسیر مستقل `research-pipeline/stages/<stage>` دارد. فاز ۱ پوسته و رجیستری را ارائه می‌دهد؛ فاز ۲ Historical Data را عملیاتی کرده است. قرارداد Dataset و محدودیت‌ها در [تحویل فاز ۲](STAGE-02-HANDOFF.md)؛ فاز ۳ [Strategy Configuration](STAGE-03-HANDOFF.md) را فعال کرده است؛ فاز ۳ فقط مشخصات فنی grid، نه Backtest. موتور مرحله‌های بعد هنوز وصل نیست.
 
 ## قرارداد پایدار
 

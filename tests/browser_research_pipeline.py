@@ -73,11 +73,38 @@ def main():
                 page.locator("#incoming .package").wait_for()
                 assert package["id"] in page.locator("#incoming").inner_text()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                # Stage 3 receives the actual Dataset; no backtest engine is run.
+                page.wait_for_function("document.getElementById('strategy-formula').textContent.includes('1584')")
+                assert page.locator("#strategy-save").is_disabled()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.locator("#strategy-preview").click()
+                page.locator("#strategy-preview-result .strategy-table").wait_for()
+                assert page.locator("#strategy-preview-result tbody tr, #strategy-preview-result table > tr").count() >= 5
+                page.locator("#strat-rr").fill("2")
+                assert page.locator("#strategy-save").is_disabled()
+                assert "144" in page.locator("#strategy-formula").inner_text()
+                page.locator("#strategy-reset").click()
+                assert "1584" in page.locator("#strategy-formula").inner_text()
+                page.locator("#strategy-preview").click()
+                page.locator("#strategy-save").click()
+                page.get_by_role("button",name="ارسال به Backtest Quality & Execution").wait_for()
+                page.locator("#strategy-save").click()
+                page.locator("#strategy-message").get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                strategy=historical.state.research_pipeline.overview(sha256(b"alice").hexdigest(),job)["stages"][1]["outgoing"][0]
+                assert strategy["payload"]["grid"]["combination_count"]==1584
+                assert strategy["decision"]=="not_evaluated"
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.reload()
+                page.get_by_role("button",name="ارسال به Backtest Quality & Execution").click()
+                page.wait_for_url("**/stages/backtest_quality?job=*")
+                page.locator("#incoming .package").wait_for()
+                assert strategy["id"] in page.locator("#incoming").inner_text()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 assert not errors, errors
                 page.set_viewport_size({"width":1280,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, package send, incoming package, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 handoff, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)
