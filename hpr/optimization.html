@@ -52,7 +52,7 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <fieldset><legend>Out-of-Sample (UTC)</legend>
 <label><input id="oosEnabled" type="checkbox" checked style="display:inline;width:auto"> آموزش / اعتبارسنجی مستقل</label>
 <label>آغاز بخش اعتبارسنجی <input name="validation_start" type="date"></label>
-<button id="splitDefault" type="button">ماه آخر برای اعتبارسنجی</button>
+<button id="splitDefault" type="button">ماه آخر برای OOS</button><button id="reserveFinal" type="button">تقسیم ۴ ماه: ۲ آموزش + ۱ انتخاب + ۱ نهایی</button><p class="muted" id="reserveHint">برای تقسیم ۴ ماه ابتدا داده ۴ ماهه را در صفحه Historical Data دانلود کنید.</p>
 <label>حداکثر ترکیب منتخب از آموزش<input name="validation_top" type="number" min="1" max="50" value="10"></label>
 <label>حداقل تعداد معامله در آموزش<input name="validation_min_trades" type="number" min="1" value="20"></label>
 <p class="muted">رتبه‌بندی فقط بر اساس سود خالص آموزش با حداقل تعداد معامله؛ تساوی به ترتیب ID. سرمایه و وضعیت معامله در مرز تقسیم ریست می‌شوند. بازهٔ اعتبارسنجی در انتخاب دخالت ندارد.</p></fieldset>
@@ -68,6 +68,16 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <div class="opt-actions"><button id="loadReport" type="button">بارگذاری گزارش</button><button id="reportJson" type="button" disabled>گزارش کامل JSON</button><button id="reportPrint" type="button" disabled>چاپ / PDF</button></div>
 <div id="reportBody" hidden>
 <div id="reportSummary"></div>
+<section id="bestScenario">
+<h2>Best Scenario Analysis · انتخاب بهترین ترکیب</h2>
+<p>فیلترهای آموزش: فقط ترکیب سودآور. رتبه‌بندی با صدک‌های نسبی در میان ترکیب‌های واجد شرایط؛ امتیاز ۱۰۰ تضمین عملکرد نیست.</p>
+<div class="opt-actions"><label>حداقل معاملات <input id="rankMinTrades" type="number" min="1" value="100"></label><label>حداقل Profit Factor <input id="rankMinPF" type="number" min="0" step=".1" value="1.2"></label><label>حداکثر Drawdown % <input id="rankMaxDD" type="number" min="0" step=".1" value="15"></label><label><input id="rankRequireOOS" type="checkbox" checked> OOS سودآور الزامی</label><label>حداقل معاملات OOS <input id="rankMinOOS" type="number" min="1" value="1"></label><button id="rankRun" type="button">استخراج بهترین‌ها</button><button id="rankExport" type="button" disabled>Ranking JSON</button></div>
+<p id="rankStatus" role="status"></p><p id="rankWeights"></p><div id="winnerCards" class="opt-grid"></div><div class="opt-scroll"><table id="rankTable"></table></div>
+<h2>Final Validation · آزمون نهایی مستقل</h2>
+<p class="muted">پس از انتخاب، یک ترکیب را روی تاریخ کاملاً بعد از پایان دوره Optimization اجرا کنید. پارامترها و سرمایه اولیه ثابت می‌مانند. نتیجه برای این Job قفل می‌شود. انتخاب مجدد با داده نهایی استقلال آزمون را از بین می‌برد.</p>
+<div class="opt-actions"><label>Scenario ID <select id="finalScenario"></select></label><label>آغاز UTC <input id="finalStart" type="date"></label><label>پایان UTC <input id="finalEnd" type="date"></label><button id="finalRun" type="button" disabled>قفل انتخاب و اجرای نهایی</button><button id="finalExport" type="button" disabled>Final JSON</button></div>
+<p id="finalStatus" role="status"></p><div id="finalSummary" class="opt-grid"></div><div id="finalPlot" class="plot"></div>
+</section>
 <section><h2>Top 20 · رتبه‌بندی سود خالص آموزش / کل دوره</h2><p class="muted">این جدول فقط شامل ترکیب‌های دارای معامله است. خروجی JSON و CSV همه ترکیب‌ها را شامل می‌شود.</p><div class="opt-scroll"><table id="topTable"></table></div></section>
 <section><h2>Out-of-Sample · آموزش در مقابل اعتبارسنجی</h2><p id="validationSummary"></p><div class="opt-scroll"><table id="validationTable"></table></div><button id="validationCsv" type="button">OOS CSV</button></section>
 <section><h2>Optimization Heatmap</h2><p class="muted">میانگین نتایج ترکیب‌های اجراشده در هر خانه؛ سایر پارامترها با فیلتر محدود می‌شوند. N تعداد ترکیب‌های موجود است؛ رنگ نسبت به صفر. برای مشاهده نمونه‌ها روی خانه کلیک کنید.</p>
@@ -82,4 +92,4 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 </section>
 </div></section>
 <p class="muted">رتبه‌بندی فقط نتایج همین بازه است و سود آینده را پیش‌بینی نمی‌کند. برای ارزیابی خارج از نمونه از بازه مستقل استفاده شود.</p>
-<script src="research/assets/optimization.js" defer></script><script src="research/assets/optimization-report.js" defer></script></body></html>
+<script src="research/assets/optimization.js" defer></script><script src="research/assets/optimization-report.js" defer></script><script src="research/assets/optimization-best.js" defer></script></body></html>

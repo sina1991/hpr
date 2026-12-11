@@ -166,3 +166,55 @@ def test_sizing_grid_defaults_and_rejection():
     assert c.total==14256
     s=next(s for s in c.scenarios() if s["sizing_mode"]=="initial_risk")
     assert position_size(c,s,10000,5000,1000,1)["rejection"]=="below_minimum_lot"
+
+
+def test_rank_filters_and_stability():
+    from hpr.backtest.scenario_ranking import RankingFilters, rank_scenarios
+    def r(i,profit,dd,pf,stability=80,trades=120):
+        return dict(id=i,parameters={},metrics=dict(net_profit=profit,max_drawdown_pct=dd,profit_factor=pf,equity_stability=stability,trades=trades))
+    train=[r(1,100,5,1.5),r(2,200,12,2),r(3,300,30,3),r(4,100,3,2,trades=10)]
+    val=[dict(id=1,validation={"metrics":{"net_profit":50,"trades":10}}),
+         dict(id=2,validation={"metrics":{"net_profit":-10,"trades":10}})]
+    rank=rank_scenarios(train,val,RankingFilters())
+    assert rank["eligible"]==1 and rank["winners"]["overall"]==1
+    assert rank["rejected"]==dict(trades=1,profit=0,pf=0,drawdown=1,oos=1)
+    rank=rank_scenarios(train,val,RankingFilters(require_oos=False))
+    assert rank["eligible"]==2 and rank["winners"]["profit"]==2 and rank["winners"]["low_drawdown"]==1
+    assert "oos" in rank["omitted"]
+    train[0]["metrics"].pop("equity_stability")
+    rank=rank_scenarios(train,val,RankingFilters())
+    assert "stability" in rank["omitted"] and rank["winners"]["stability"] is None
+
+
+def test_final_holdout_locked_and_disjoint(tmp_path,monkeypatch):
+    monkeypatch.setenv("HPR_REQUIRE_ACCOUNT","1")
+    history=HistoricalData(tmp_path/"xauusd-dukascopy"/"candles.sqlite3","XAUUSD","dukascopy")
+    base=bars()[:3]+[Candle(180,103,112,102,108),Candle(240,108,109,107,108)]
+    full=base+[Candle(b.time+600,b.open,b.high,b.low,b.close) for b in base]+[Candle(b.time+1200,b.open,b.high,b.low,b.close) for b in base]
+    history.save([(b.time,b.open,b.high,b.low,b.close,None,0) for b in full])
+    client=TestClient(create_historical_app(tmp_path));a={"X-HPR-User":"alice"};b={"X-HPR-User":"bob"};url="/historical/optimization"
+    response=client.post(url+"/start",headers=a,json=dict(start=0,end=840,validation_start=600,validation_top=2,validation_min_trades=1,
+             range_bars=[2],max_range_pips=[200],breakout_pips=[0],body_ratio=[.5],rr=[1,2]))
+    assert response.status_code==200,response.text
+    job=response.json()["id"]; path=url+"/"+job
+    for _ in range(500):
+        row=client.get(url+"/status",headers=a).json()["job"]
+        if row["status"]=="finished":break
+        time.sleep(.01)
+    filters=dict(min_trades=1,min_pf=1.2,max_drawdown_pct=15,require_oos=True,min_oos_trades=1)
+    ranked=client.post(path+"/ranking",headers=a,json=filters)
+    assert ranked.status_code==200,ranked.text
+    sid=ranked.json()["winners"]["overall"]
+    assert sid is not None
+    request=dict(scenario=sid,start=1200,end=1440,filters=filters)
+    assert client.post(path+"/final",headers=a,json={**request,"start":840}).status_code==400
+    assert client.post(path+"/final",headers=b,json=request).status_code==404
+    response=client.post(path+"/final",headers=a,json=request)
+    assert response.status_code==200,response.text
+    result=response.json()
+    assert result["data"]["first"]==1200 and result["result"]["trades"][0]["entry_time"]==1380
+    assert result["result"]["parameters"]==result["parameters"]
+    assert client.post(path+"/final",headers=a,json=request).status_code==409
+    assert client.get(path+"/final",headers=b).status_code==404
+    client=TestClient(create_historical_app(tmp_path))
+    assert client.get(path+"/final",headers=a).json()==result

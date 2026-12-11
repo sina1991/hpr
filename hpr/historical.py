@@ -29,8 +29,8 @@ LOGGER = logging.getLogger(__name__)
 
 
 def history_range(months, today=None):
-    if months not in (1, 3):
-        raise ValueError("Choose one or three months")
+    if months not in (1, 3, 4):
+        raise ValueError("Choose one, three or four months")
     today = today or datetime.now(timezone.utc).date()
     year, month = divmod(today.year * 12 + today.month - 1 - months, 12)
     return date(year, month + 1, min(today.day, monthrange(year, month + 1)[1])), today

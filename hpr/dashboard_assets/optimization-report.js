@@ -153,12 +153,12 @@ async function candles(center){
 async function loadReport(){
   if(!job.id)throw Error("ابتدا Optimization را اجرا کنید");
   const loaded=await api("/"+job.id+"/report");window.resetOptimizationReport();report=loaded;$("reportBody").hidden=false;$("reportJson").disabled=false;$("reportPrint").disabled=false;
-  summary();heatControls();$("equityIds").value=report.training.filter(r=>r.metrics.trades>0).slice(0,3).map(r=>r.id).join(",");$("tradeScenario").value=report.training.find(r=>r.metrics.trades>0)?.id||report.training[0]?.id||"";
+  summary();heatControls();await window.loadBestScenario?.(report);$("equityIds").value=report.training.filter(r=>r.metrics.trades>0).slice(0,3).map(r=>r.id).join(",");$("tradeScenario").value=report.training.find(r=>r.metrics.trades>0)?.id||report.training[0]?.id||"";
   hint("گزارش "+report.job.id+" · "+report.job.status+" · "+report.training.length+" ترکیب");
   if($("equityIds").value){try{await equity();await tradeLoad();}catch(e){hint("خلاصه گزارش آماده است؛ جزئیات نمودار: "+e.message);}}
   else {clear("equityPlot");$("equityPlot").textContent="ترکیب دارای معامله یافت نشد.";clear("candlePlot");}
 }
-window.resetOptimizationReport=()=>{report=null;tradeDetail=null;candlePage=null;$("reportBody").hidden=true;$("reportJson").disabled=true;$("reportPrint").disabled=true;clear("equityPlot");clear("equityLegend");clear("candlePlot");clear("tradeTable");clear("tradeSelect");$("tradeInfo").textContent="";hint("پس از توقف یا اتمام تست گزارش قابل بررسی است.");};
+window.resetOptimizationReport=()=>{window.resetBestScenario?.();report=null;tradeDetail=null;candlePage=null;$("reportBody").hidden=true;$("reportJson").disabled=true;$("reportPrint").disabled=true;clear("equityPlot");clear("equityLegend");clear("candlePlot");clear("tradeTable");clear("tradeSelect");$("tradeInfo").textContent="";hint("پس از توقف یا اتمام تست گزارش قابل بررسی است.");};
 window.selectOptimizationResult=(id,phase="training")=>wrap(async()=>{if(!report||report.job.id!==job.id)await loadReport();$("chartPhase").value=phase;$("tradeScenario").value=id;$("equityIds").value=id;await equity();await tradeLoad();$("analysisPanel").scrollIntoView({behavior:"smooth"});});
 $("loadReport").onclick=()=>wrap(loadReport);
 $("heatX").onchange=$("heatY").onchange=heatFilters;$("heatMetric").onchange=heat;

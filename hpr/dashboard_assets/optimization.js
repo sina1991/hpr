@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const form=$("config"), base="historical/optimization";
 const lists=["range_bars","max_range_pips","breakout_pips","body_ratio","rr"];
 const scalars=["min_range_pips","sl_buffer_ticks","capital","quantity","pip_size","tick_size","spread","slippage","commission","contract_size","lot_step","min_lot","max_lot"];
+let datasetInfo=null;
 let job={status:"idle"}, offset=0, initialized=false, busy=false;
 const fmt=n=>n==null?"—":Number(n).toFixed(2);
 const stamp=n=>n===null?"—":new Date(n*1000).toISOString();
@@ -52,6 +53,16 @@ function defaultSplit(){
   end.setUTCDate(Math.min(day,max));
   form.elements.validation_start.value=end.toISOString().slice(0,10);
 }
+$("reserveFinal").onclick=()=>{
+  if(datasetInfo?.last==null){$("reserveHint").textContent="ابتدا داده تاریخی را دریافت کنید.";return;}
+  const exclusive=new Date((datasetInfo.last+86400)*1000);exclusive.setUTCHours(0,0,0,0);
+  const shift=(months)=>{const d=new Date(exclusive);const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d;};
+  const start=shift(4),selectionEnd=shift(1),validation=shift(2),previous=new Date(selectionEnd);previous.setUTCDate(previous.getUTCDate()-1);
+  if(datasetInfo.first>start.getTime()/1000+3*86400){$("reserveHint").textContent="پوشش چهار ماه کافی نیست؛ داده ۴ ماهه را دانلود کنید.";return;}
+  form.elements.start.value=start.toISOString().slice(0,10);form.elements.end.value=previous.toISOString().slice(0,10);
+  form.elements.validation_start.value=validation.toISOString().slice(0,10);$("oosEnabled").checked=true;
+  $("reserveHint").textContent="ماه نهایی محفوظ: "+selectionEnd.toISOString().slice(0,10)+" تا "+dates(datasetInfo.last);count();
+};
 $("splitDefault").onclick=()=>{defaultSplit();count();};
 form.elements.end.addEventListener("change",()=>{defaultSplit();count();});
 function count(){try{$("total").textContent=(()=>{const c=config();return lists.reduce((n,k)=>n*c[k].length,1)*c.sizing_modes.reduce((n,m)=>n+(m==="fixed_volume"?1:c.risk_percent.length),0);})().toLocaleString()+" ترکیب";}catch(e){$("total").textContent=e.message;}}
@@ -72,7 +83,7 @@ function render(){
 async function poll(){
   const previous=job.done;
   const r=await api("/status"+(job.id?"?job="+job.id:""));
-  job=r.job;
+  job=r.job;datasetInfo=r.dataset;
   $("dataset").textContent=r.dataset.symbol+" · "+r.dataset.source+" · M1 · "+r.dataset.count+" candles · "+stamp(r.dataset.first)+" → "+stamp(r.dataset.last);
   if(!initialized){load(job.config||r.defaults);initialized=true;}
   render();

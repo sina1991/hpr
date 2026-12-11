@@ -216,8 +216,17 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
     wins = [t["net_profit"] for t in r.trades if t["net_profit"]>0]
     losses = [t["net_profit"] for t in r.trades if t["net_profit"]<0]
     count = len(r.trades)
+    # Signed R² of realized equity vs trade number; flat/downward trends score zero.
+    # No extra candle scan and no fabricated equity observations.
+    sx=sy=sxx=syy=sxy=balance=0.
+    for i,trade in enumerate(r.trades,1):
+        balance+=trade["net_profit"]
+        sx+=i; sy+=balance; sxx+=i*i; syy+=balance*balance; sxy+=i*balance
+    cov=count*sxy-sx*sy
+    varx=count*sxx-sx*sx; vary=count*syy-sy*sy
+    stability=min(1.,cov*cov/(varx*vary))*100 if count>=3 and cov>0 and varx>0 and vary>0 else 0.
     metrics = dict(signals=len(signals), orders=r.sequence, trades=count, wins=len(wins), losses=len(losses),
-        net_profit=realized, final_equity=config.capital+realized, win_rate=100*len(wins)/count if count else 0,
+        equity_stability=stability, net_profit=realized, final_equity=config.capital+realized, win_rate=100*len(wins)/count if count else 0,
         profit_factor=sum(wins)/-sum(losses) if losses else None, max_drawdown=dd, max_drawdown_pct=dd_pct,
         ambiguous_exits=sum(t["exit_ambiguous"] for t in r.trades),
         end_of_data_exits=sum(t["reason"]=="end_of_data" for t in r.trades),

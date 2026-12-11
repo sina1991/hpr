@@ -11,11 +11,21 @@ import uuid
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict, Field
+from .backtest.scenario_ranking import RankingFilters, rank_scenarios
 from .backtest.reader import read_bars
 from .backtest.optimization import OptimizationConfig, VERSION, MAX_SCENARIOS, candidates, qualify, evaluate, snapshot
 from .historical import BACKTEST_SLOT, day_stamp
 
 logger = logging.getLogger(__name__)
+
+class FinalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: int = Field(ge=1)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    filters: RankingFilters = Field(default_factory=RankingFilters)
+
 
 
 class OptimizationJobs:
@@ -33,6 +43,8 @@ class OptimizationJobs:
                   job TEXT NOT NULL, scenario INTEGER NOT NULL, payload TEXT NOT NULL,
                   profit REAL NOT NULL, PRIMARY KEY(job,scenario));
                 CREATE INDEX IF NOT EXISTS ranked ON results(job,profit DESC,scenario);
+                CREATE TABLE IF NOT EXISTS final_validation (
+                  job TEXT PRIMARY KEY, payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS validation_results (
                   job TEXT NOT NULL, scenario INTEGER NOT NULL, rank INTEGER NOT NULL,
                   payload TEXT NOT NULL, PRIMARY KEY(job,scenario));
@@ -227,6 +239,58 @@ class OptimizationJobs:
         return [dict(id=r["scenario"],rank=r["rank"],training=json.loads(r["training"]),
                      validation=json.loads(r["payload"])) for r in rows]
 
+    def ranking(self,owner,job,filters):
+        row=self.row(owner,job)
+        if row["status"]!="finished":
+            raise HTTPException(409,"Finish the full optimization before ranking")
+        return rank_scenarios(self.results(owner,job,0,MAX_SCENARIOS),self.validation(owner,job),filters)
+
+    def final_result(self,owner,job):
+        self.row(owner,job)
+        with self.db() as db:
+            saved=db.execute("SELECT payload FROM final_validation WHERE job=?",(job,)).fetchone()
+        return json.loads(saved["payload"]) if saved else None
+
+    def final_test(self,owner,job,request):
+        with self.lock:
+            row=self.row(owner,job)
+            if self.final_result(owner,job) is not None:
+                raise HTTPException(409,"Final validation is locked for this job")
+            if row["status"]!="finished" or row["version"] not in (1,VERSION):
+                raise HTTPException(409,"Finish a compatible optimization first")
+            if request.start<=row["config"]["end"] or request.end<request.start or request.start%60 or request.end%60 or request.end-request.start>=32*86400:
+                raise HTTPException(400,"Final interval must be strictly after selection, aligned to M1, at most 32 days")
+            ranking=self.ranking(owner,job,request.filters)
+            selected=next((r for r in ranking["rows"] if r["id"]==request.scenario),None)
+            if selected is None:
+                raise HTTPException(400,"Select an eligible ranked scenario")
+            if not BACKTEST_SLOT.acquire(blocking=False):
+                raise HTTPException(409,"Another historical backtest is running")
+            try:
+                config=OptimizationConfig.model_validate(row["config"])
+                _,data=self.load(config)
+                if data!=row["data"]:
+                    raise HTTPException(409,"Original historical snapshot changed")
+                if request.end >= day_stamp(datetime.now(timezone.utc).date()):
+                    raise HTTPException(400,"Final interval must contain only completed UTC days")
+                bars=read_bars(self.history.path,request.start,request.end)
+                # Refuse an unavailable or obviously partial interval. Weekends may
+                # leave boundary gaps; expose actual coverage and require endpoints
+                # within three calendar days of the requested bounds.
+                if not bars or bars[0].time-request.start>3*86400 or request.end-bars[-1].time>3*86400:
+                    raise HTTPException(400,"Final data unavailable or incomplete; download the requested dates first")
+                params=selected["parameters"]
+                result=evaluate(bars,config,params,qualify(candidates(bars,params["range_bars"],config.pip_size),config,params),detail=True)
+                payload=dict(scenario=request.scenario,filters=request.filters.model_dump(),score=selected["score"],
+                    selection_training=selected["metrics"],selection_oos=selected["oos"],parameters=params,
+                    start=request.start,end=request.end,data=snapshot(bars),version=VERSION,result=result,
+                    warning="Final holdout used once for this job; choosing another scenario after observing it invalidates independence.")
+                with self.db() as db:
+                    db.execute("INSERT INTO final_validation VALUES(?,?)",(job,json.dumps(payload)))
+                return payload
+            finally:
+                BACKTEST_SLOT.release()
+
     def detail(self,owner,job,scenario,phase="training",center=None,limit=120):
         row = self.row(owner,job)
         with self.db() as db:
@@ -276,10 +340,6 @@ def register(app,history,account,render_page):
     def start(request: Request,config: OptimizationConfig):
         return jobs.start(account(request),config)
 
-    @app.post("/historical/optimization/{job}/{action}")
-    def action(request: Request,job: str,action: Literal["pause","resume","stop"]):
-        return jobs.action(account(request),job,action)
-
     @app.get("/historical/optimization/{job}/results")
     def results(request: Request,job: str,offset: int=Query(0,ge=0),limit: int=Query(100,ge=1,le=MAX_SCENARIOS),
                 sort: Literal["profit","drawdown","win_rate","trades"]="profit"):
@@ -298,6 +358,18 @@ def register(app,history,account,render_page):
                 limit: int=Query(120,ge=20,le=300),phase: Literal["training","validation"]="training"):
         return jobs.detail(account(request),job,scenario,phase,center,limit)
 
+    @app.post("/historical/optimization/{job}/ranking")
+    def ranking(request: Request,job: str,filters: RankingFilters):
+        return jobs.ranking(account(request),job,filters)
+
+    @app.get("/historical/optimization/{job}/final")
+    def final_result(request: Request,job: str):
+        return jobs.final_result(account(request),job)
+
+    @app.post("/historical/optimization/{job}/final")
+    def final_test(request: Request,job: str,params: FinalRequest):
+        return jobs.final_test(account(request),job,params)
+
     @app.get("/historical/optimization/{job}/report")
     def report(request: Request,job: str):
         owner = account(request)
@@ -306,4 +378,8 @@ def register(app,history,account,render_page):
             if row["status"] in ("running","pausing","stopping"):
                 raise HTTPException(409,"Pause or finish the job for a consistent report")
             return dict(job=row,training=jobs.results(owner,job,0,MAX_SCENARIOS),
-                        validation=jobs.validation(owner,job))
+                        validation=jobs.validation(owner,job),final=jobs.final_result(owner,job))
+
+    @app.post("/historical/optimization/{job}/{action}")
+    def action(request: Request,job: str,action: Literal["pause","resume","stop"]):
+        return jobs.action(account(request),job,action)

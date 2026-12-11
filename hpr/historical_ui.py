@@ -12,7 +12,7 @@ def historical_page(page, history, base):
 <div class="replay-fields">
 <label>بازار<select id="historicalMarket"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD</option></select></label>
 <label>منبع<select id="historicalSource"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB · M1</option><option value="csv">CSV Upload</option></select></label>
-<label>بازه<select id="historicalMonths"><option value="1">یک ماه</option><option value="3" selected>سه ماه</option></select></label>
+<label>بازه<select id="historicalMonths"><option value="1">یک ماه</option><option value="3" selected>سه ماه</option><option value="4">چهار ماه (Final Validation)</option></select></label>
 <label>تایم‌فریم <strong dir="ltr">M1</strong></label></div>
 <div class="actions"><button type="button" id="historicalLoad">دریافت داده</button><button type="button" id="historicalSelect">انتخاب بازه از دادهٔ موجود</button></div>
 <div id="historicalCsv" hidden><label>فایل M1 مربوط به بازار انتخاب‌شده (UTC)<input id="historicalFile" type="file" accept=".csv,text/csv"></label><label><input id="historicalConfirm" type="checkbox">نماد، M1 و UTC بودن فایل را بررسی کردم.</label><button type="button" id="historicalImport">بارگذاری CSV</button></div>
