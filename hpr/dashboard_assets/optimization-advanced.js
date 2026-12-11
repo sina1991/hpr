@@ -55,6 +55,10 @@
     $("advFinalId").replaceChildren();
     $("advFinalCosts").replaceChildren();
     $("advFinalPick").disabled = !state?.report?.selected.length;
+    $("advHandoff").hidden = state?.status !== "finished";
+    $("advHandoff").textContent = state?.report?.selected.length
+      ? "Advanced OOS با موفقیت تکمیل شد. سناریو و هزینه را انتخاب کنید تا به Final Validation ارسال شوند."
+      : "Advanced OOS تکمیل شد. سناریویی برای ارسال به آزمون نهایی وجود ندارد.";
     $("advRobustness").textContent = "";
     if (!state?.report) return;
     function append(values, heading=false) {
@@ -83,13 +87,14 @@
     }
   }
   $("advFinalId").onchange = fillCosts;
-  $("advFinalPick").onclick = async () => {
-    try { await window.selectAdvancedFinal(Number($("advFinalId").value), current.id, JSON.parse($("advFinalCosts").value)); }
-    catch (error) {$("advStatus").textContent=error.message;}
+  $("advFinalPick").onclick = () => {
+    location.assign(stageLink("final",job.id,{
+      run:current.id,scenario:$("advFinalId").value,costs:$("advFinalCosts").value
+    }));
   };
   const path = () => "/" + job.id + "/advanced";
   async function update() {
-    if (pending) return;
+    if (pending || stage!=="advanced") return;
     if (ownerJob !== job.id) {ownerJob = job.id; show(null);}
     if (job.status !== "finished") {show(null); return;}
     const requested = job.id;

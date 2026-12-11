@@ -362,6 +362,29 @@ def register(app,history,account,render_page):
         account(request)
         return render_page("optimization.html")
 
+    @app.get("/historical/workflow/{stage}", response_class=HTMLResponse)
+    def workflow(request: Request, stage: Literal["advanced","final","reports"]):
+        account(request)
+        titles = {"advanced": "Advanced Scenario Selection", "final": "Final Validation", "reports": "Reports"}
+        page = render_page("optimization.html").replace('data-stage="optimization"', f'data-stage="{stage}"', 1)
+        return page.replace("Range Breakout Optimization</", titles[stage] + "</")
+
+    @app.get("/historical/workflow/{stage}/jobs")
+    def workflow_jobs(request: Request, stage: Literal["advanced","final","reports"]):
+        owner = account(request)
+        conditions = {
+            "advanced": "j.status='finished' AND json_extract(j.config,'$.validation_start') IS NOT NULL",
+            "final": """j.status='finished' AND EXISTS (
+                SELECT 1 FROM advanced_runs a WHERE a.job=j.id AND a.status='finished'
+                AND json_array_length(a.report,'$.selected')>0)""",
+            "reports": "j.done>0 AND j.status NOT IN ('running','pausing','stopping')",
+        }
+        with jobs.db() as db:
+            rows = db.execute(f"""SELECT j.id,j.status,json_extract(j.config,'$.start') AS start,
+                json_extract(j.config,'$.end') AS end FROM jobs j WHERE j.owner=? AND {conditions[stage]}
+                ORDER BY j.rowid DESC""", (owner,)).fetchall()
+        return [dict(row) for row in rows]
+
     @app.get("/historical/optimization/status")
     def status(request: Request,job: str|None=None):
         return dict(job=jobs.row(account(request),job),defaults=jobs.defaults(),dataset=history.info())

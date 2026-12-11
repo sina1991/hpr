@@ -366,6 +366,19 @@ def register_advanced(app, jobs, account):
     def start(request: Request, job: str, spec: Selection):
         return advanced.start(account(request), job, spec)
 
+    @app.get("/historical/optimization/{job}/advanced/{run}")
+    def saved(request: Request, job: str, run: str):
+        owner = account(request)
+        jobs.row(owner, job)
+        if run == "latest-finished":
+            with jobs.db() as db:
+                row = db.execute("""SELECT id FROM advanced_runs WHERE job=? AND status='finished'
+                    AND json_array_length(report,'$.selected')>0 ORDER BY rowid DESC LIMIT 1""", (job,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "Completed selection run not found")
+            run = row["id"]
+        return advanced.state(owner, job, run)
+
     @app.post("/historical/optimization/{job}/advanced/{run}/{action}")
     def action(request: Request, job: str, run: str, action: Literal["pause", "resume", "stop"]):
         return advanced.action(account(request), job, run, action)

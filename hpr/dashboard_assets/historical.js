@@ -81,6 +81,8 @@
       if (dataset.empty_days.length) message += ` · ${dataset.empty_days.length} روز بدون کندل در منبع`;
       if (active || job.status === 'failed') message += ` · روزهای ذخیره‌شده در بازه: ${job.done}/${job.total}`;
       if (job.status === 'failed') message += ` · خطا: ${job.error}`;
+      $('historicalHandoff').hidden = !(dataset.count && ['finished','idle'].includes(job.status));
+      $('historicalHandoffText').textContent = job.status === 'finished' ? 'دریافت داده با موفقیت تکمیل شد. داده‌ها آمادهٔ Optimization هستند.' : 'دادهٔ تاریخی ذخیره‌شده آمادهٔ Optimization است.';
       if (job.status === 'finished' && lastJob === 'running') {
         selectRange(true);
         window.dispatchEvent(new Event('hpr-historical-loaded'));

@@ -17,6 +17,7 @@ def historical_page(page, history, base):
 <div class="actions"><button type="button" id="historicalLoad">دریافت داده</button><button type="button" id="historicalResume" hidden>ادامه دریافت روزهای باقیمانده</button><button type="button" id="historicalSelect">انتخاب بازه از دادهٔ موجود</button></div>
 <div id="historicalCsv" hidden><label>فایل M1 مربوط به بازار انتخاب‌شده (UTC)<input id="historicalFile" type="file" accept=".csv,text/csv"></label><label><input id="historicalConfirm" type="checkbox">نماد، M1 و UTC بودن فایل را بررسی کردم.</label><button type="button" id="historicalImport">بارگذاری CSV</button></div>
 <p id="historicalInfo" role="status">در حال بررسی داده...</p><progress id="historicalProgress" hidden></progress><p id="historicalRetry" role="status" hidden></p>
+<p id="historicalHandoff" class="green" role="status" hidden><span id="historicalHandoffText"></span> <a href="historical/optimization">ورود به Optimization</a></p>
 <small>دادهٔ تاریخی M1 مستقل · بدون Tick Data؛ ترتیب قیمت داخل کندل ممکن است نامعلوم بماند. Replay حداکثر هفت روز. قیمت Bid با هزینه‌های تنظیم‌شدهٔ هر استراتژی شبیه‌سازی می‌شود.</small>
 <details><summary>مقایسهٔ همهٔ استراتژی‌ها</summary><button id="historicalCompare" type="button">اجرای رتبه‌بندی همه</button><span id="historicalCompareStatus" role="status"></span><div class="scroll"><table id="historicalRank"></table></div><button id="historicalCompareExport" type="button" disabled>خروجی JSON رتبه‌بندی</button></details>
 </section>'''

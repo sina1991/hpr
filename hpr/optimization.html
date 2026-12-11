@@ -7,9 +7,21 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 
 .report-panel{margin-top:24px;border:1px solid #64748b;border-radius:12px;padding:16px}.report-panel section{border-top:1px solid #64748b55;padding:16px 0}.report-panel .plot{min-height:100px;overflow:auto;direction:ltr}.plot svg{width:100%;min-width:640px;display:block}.report-panel table td,.report-panel table th{border-bottom:1px solid #64748b44;padding:8px}.report-panel table button{min-width:70px}.report-panel input,.report-panel select{max-width:250px}#reportSummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#reportSummary article{border:1px solid #64748b66;padding:12px;border-radius:8px;overflow-wrap:anywhere}#reportSummary .hash{font-family:monospace;direction:ltr;overflow-wrap:anywhere} .report-panel .opt-scroll{direction:ltr} @media(max-width:850px){#reportSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:530px){#reportSummary{grid-template-columns:1fr}}#reportSummary h3{margin:0 0 8px}#reportSummary p{margin:4px 0}#heatTable button{width:100%;border:0;border-radius:4px;padding:10px;white-space:nowrap;color:#111827}#heatTable td{padding:3px}#tradeTable tr[data-selected="true"]{outline:2px solid #ca8a04}
 @page{size:A4 landscape;margin:10mm}@media print{body{max-width:none;color:#111;background:white}body>header,body>form,body>progress,body>p,body>.opt-actions,body>.opt-scroll,button,.opt-actions{display:none!important}.report-panel{border:0;padding:0}.report-panel .opt-scroll{max-height:none;overflow:visible}.report-panel section{break-inside:auto}.plot svg{min-width:0;break-inside:avoid}#tradeTable{font-size:9px}#tradeTable tbody tr:not([data-selected="true"]){display:none}#heatTable button{display:inline-block!important;color:#111;print-color-adjust:exact}#reportSummary article{break-inside:avoid}#validationTable,#topTable{font-size:9px}#validationTable th,#validationTable td,#topTable th,#topTable td{padding:3px;white-space:normal}#reportSummary article{border:1px solid #bbb}}
+
+body:not([data-stage="optimization"]) #optimizationStage,
+body:not([data-stage="advanced"]) #advancedPanel,
+body:is([data-stage="optimization"],[data-stage="advanced"]) #analysisPanel,
+body[data-stage="final"] .report-only,
+body[data-stage="final"] .rank-only,
+body[data-stage="reports"] .rank-only{display:none!important}
+.stage-success{border:1px solid #22c55e;background:#14532d;color:#fff;padding:12px;border-radius:8px}
+.stage-success a{color:inherit;font-weight:bold}
 </style></head>
-<body>
-<nav class="historical-nav" aria-label="Historical Data navigation"><a href="./">← بازگشت به HPR Historical Data</a><strong>Optimization</strong></nav><header><h1>Range Breakout Optimization</h1><p id="dataset" role="status">در حال بررسی داده...</p></header>
+<body data-stage="optimization">
+<nav class="historical-nav" aria-label="Historical Data navigation"><a href="./">← بازگشت به HPR Historical Data</a><strong>Optimization</strong></nav><header><h1 id="stageTitle">Range Breakout Optimization</h1><p id="dataset" role="status">در حال بررسی داده...</p></header>
+<div class="opt-actions" id="stageJobs" hidden><label>اجرای ذخیره‌شده <select id="stageJob"></select></label><p id="stageNotice" role="status"></p></div>
+<div><a id="stageBack" hidden>بازگشت به مرحلهٔ قبلی</a></div>
+<div id="optimizationStage">
 <form id="config">
 <div class="opt-actions"><button type="button" id="jumpRisk">Risk Per Trade (%) ↓</button><button type="button" id="resetDefaults">Reset to Defaults · بازنشانی تنظیمات</button><span id="formNotice" role="status"></span></div>
 <div class="opt-grid">
@@ -62,6 +74,9 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <progress id="progress" value="0" max="1"></progress><p id="status" role="status"></p><p id="coverage"></p>
 <div class="opt-actions"><h2>نتایج</h2><label>رتبه‌بندی <select id="sort"><option value="profit">Net Profit</option><option value="drawdown">Drawdown</option><option value="win_rate">Win Rate</option><option value="trades">Trades</option></select></label><button id="refresh" type="button">به‌روزرسانی</button><button id="export" type="button">Export CSV</button><button id="prev" type="button">قبلی</button><button id="next" type="button">بعدی</button><span id="page"></span></div>
 <div class="opt-scroll"><table><thead><tr><th>ID</th><th>Range</th><th>Max Pip</th><th>Break Pip</th><th>Body %</th><th>R:R</th><th>Sizing</th><th>Risk %</th><th>Sizing rejects</th><th>Trades</th><th>Win %</th><th>Net USD</th><th>PF</th><th>DD USD</th><th>DD %</th><th>Ambig.</th><th>Details</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="optHandoff" class="stage-success" role="status" hidden>Optimization با موفقیت تکمیل شد و آمادهٔ ارسال است.
+<a id="optNext">ارسال به Advanced Scenario Selection</a></p><p><a id="optReport" hidden>مشاهدهٔ گزارش Optimization</a></p>
+</div>
 <section class="report-panel" id="advancedPanel">
 <h2>Advanced Scenario Selection</h2>
 <p class="muted">نتایج آموزش همین Job مبنای رتبه‌بندی است. OOS برای مقایسهٔ روش‌های انتخاب استفاده می‌شود و آزمون نهایی باید در بازهٔ مستقل انجام شود.</p>
@@ -89,7 +104,7 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <div class="opt-actions"><button type="button" id="advStart">اجرای انتخاب و OOS</button><button type="button" id="advPause">Pause</button><button type="button" id="advResume">Resume</button><button type="button" id="advStop">Stop</button>
 <button type="button" id="advJson">JSON</button><button type="button" id="advCsv">CSV</button><button type="button" id="advPrint">چاپ / PDF</button></div>
 <p id="advStatus" role="status"></p><progress id="advProgress" hidden></progress>
-<p id="advRobustness"></p>
+<p id="advRobustness"></p><p id="advHandoff" class="stage-success" role="status" hidden></p>
 <div class="opt-actions"><label>سناریوی OOS <select id="advFinalId"></select></label>
 <label>هزینهٔ آزمون نهایی <select id="advFinalCosts"></select></label>
 <button type="button" id="advFinalPick" disabled>انتخاب برای آزمون نهایی</button></div><div class="opt-scroll"><table id="advCompare"></table></div>
@@ -99,18 +114,19 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <p id="reportHint" role="status">پس از توقف یا اتمام تست گزارش قابل بررسی است.</p>
 <div class="opt-actions"><button id="loadReport" type="button">بارگذاری گزارش</button><button id="reportJson" type="button" disabled>گزارش کامل JSON</button><button id="reportPrint" type="button" disabled>چاپ / PDF</button></div>
 <div id="reportBody" hidden>
-<div id="reportSummary"></div>
+<div id="reportSummary" class="report-only"></div>
 <section id="bestScenario">
-<h2>Best Scenario Analysis · انتخاب بهترین ترکیب</h2>
+<div class="rank-only"><h2>Best Scenario Analysis · انتخاب بهترین ترکیب</h2>
 <p>فیلترهای آموزش: فقط ترکیب سودآور. رتبه‌بندی با صدک‌های نسبی در میان ترکیب‌های واجد شرایط؛ امتیاز ۱۰۰ تضمین عملکرد نیست.</p>
 <div class="opt-actions"><label>حداقل معاملات <input id="rankMinTrades" type="number" min="1" value="100"></label><label>حداقل Profit Factor <input id="rankMinPF" type="number" min="0" step=".1" value="1.2"></label><label>حداکثر Drawdown % <input id="rankMaxDD" type="number" min="0" step=".1" value="15"></label><label><input id="rankRequireOOS" type="checkbox" checked> OOS سودآور الزامی</label><label>حداقل معاملات OOS <input id="rankMinOOS" type="number" min="1" value="1"></label><button id="rankRun" type="button">استخراج بهترین‌ها</button><button id="rankExport" type="button" disabled>Ranking JSON</button></div>
 <p id="rankStatus" role="status"></p><p id="rankWeights"></p><div id="winnerCards" class="opt-grid"></div><div class="opt-scroll"><table id="rankTable"></table></div>
-<h2>Final Validation · آزمون نهایی مستقل</h2>
+</div><h2>Final Validation · آزمون نهایی مستقل</h2>
 <p class="muted">پس از انتخاب، یک ترکیب را روی تاریخ کاملاً بعد از پایان دوره Optimization اجرا کنید. پارامترها و سرمایه اولیه ثابت می‌مانند. نتیجه برای این Job قفل می‌شود. انتخاب مجدد با داده نهایی استقلال آزمون را از بین می‌برد.</p>
+<div class="opt-actions"><label>هزینهٔ OOS <select id="finalCosts"></select></label></div>
 <div class="opt-actions"><label>Scenario ID <select id="finalScenario"></select></label><label>آغاز UTC <input id="finalStart" type="date"></label><label>پایان UTC <input id="finalEnd" type="date"></label><button id="finalRun" type="button" disabled>قفل انتخاب و اجرای نهایی</button><button id="finalExport" type="button" disabled>Final JSON</button></div>
-<p id="finalStatus" role="status"></p><div id="finalSummary" class="opt-grid"></div><div id="finalPlot" class="plot"></div>
+<p id="finalStatus" role="status"></p><p id="finalHandoff" class="stage-success" role="status" hidden>آزمون نهایی با موفقیت اجرا و نتیجه ذخیره شد. <a id="finalNext">ورود به گزارش نهایی</a></p><div id="finalSummary" class="opt-grid"></div><div id="finalPlot" class="plot"></div>
 </section>
-<section><h2>Top 20 · رتبه‌بندی سود خالص آموزش / کل دوره</h2><p class="muted">این جدول فقط شامل ترکیب‌های دارای معامله است. خروجی JSON و CSV همه ترکیب‌ها را شامل می‌شود.</p><div class="opt-scroll"><table id="topTable"></table></div></section>
+<div class="report-only"><section><h2>Top 20 · رتبه‌بندی سود خالص آموزش / کل دوره</h2><p class="muted">این جدول فقط شامل ترکیب‌های دارای معامله است. خروجی JSON و CSV همه ترکیب‌ها را شامل می‌شود.</p><div class="opt-scroll"><table id="topTable"></table></div></section>
 <section><h2>Out-of-Sample · آموزش در مقابل اعتبارسنجی</h2><p id="validationSummary"></p><div class="opt-scroll"><table id="validationTable"></table></div><button id="validationCsv" type="button">OOS CSV</button></section>
 <section><h2>Optimization Heatmap</h2><p class="muted">میانگین نتایج ترکیب‌های اجراشده در هر خانه؛ سایر پارامترها با فیلتر محدود می‌شوند. N تعداد ترکیب‌های موجود است؛ رنگ نسبت به صفر. برای مشاهده نمونه‌ها روی خانه کلیک کنید.</p>
 <div class="opt-actions"><label>محور افقی <select id="heatX"></select></label><label>محور عمودی <select id="heatY"></select></label><label>معیار <select id="heatMetric"><option value="profit">میانگین سود خالص USD</option><option value="positive">درصد ترکیب سودآور</option><option value="drawdown">میانگین Drawdown USD (کمتر بهتر)</option></select></label></div>
@@ -122,6 +138,6 @@ body{max-width:1450px;margin:auto;padding:16px;line-height:1.6} .opt-grid{displa
 <section><h2>View Trades on Chart</h2><div class="opt-actions"><label>Scenario ID <input id="tradeScenario" type="number" min="1"></label><button id="tradeLoad" type="button">معاملات</button><label>معامله <select id="tradeSelect"></select></label><button id="rangeJump" type="button">Range / Entry</button><button id="exitJump" type="button">Exit</button><button id="candlePrev" type="button">← 60 کندل</button><button id="candleNext" type="button">60 کندل →</button></div>
 <div id="tradeInfo"></div><div id="candlePlot" class="plot"></div><div class="opt-scroll"><table id="tradeTable"></table></div>
 </section>
-</div></section>
+</div></div></section>
 <p class="muted">رتبه‌بندی فقط نتایج همین بازه است و سود آینده را پیش‌بینی نمی‌کند. برای ارزیابی خارج از نمونه از بازه مستقل استفاده شود.</p>
 <script src="research/assets/optimization.js" defer></script><script src="research/assets/optimization-report.js" defer></script><script src="research/assets/optimization-best.js" defer></script><script src="research/assets/optimization-advanced.js" defer></script></body></html>

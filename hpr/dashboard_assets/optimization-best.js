@@ -42,6 +42,8 @@ function plot(points){
 }
 function showFinal(){
  $("finalSummary").replaceChildren();$("finalRun").disabled=!!final||(!ranking?.eligible&&!advancedChoice);$("finalExport").disabled=!final;
+ $("finalHandoff").hidden=!final;
+ $("finalNext").href=stageLink("reports");
  if(!final){$("finalStatus").textContent="هنوز آزمون نهایی اجرا نشده است.";return;}
  $("finalStatus").textContent="قفل شده · Scenario #"+final.scenario+" · "+dates(final.start)+" تا "+dates(final.end)+" · هیچ انتخاب مجددی برای این Job مجاز نیست.";
  card($("finalSummary"),"Training", [metric(final.selection_training)]);
@@ -58,16 +60,29 @@ window.loadBestScenario=async report=>{
  final=await api("/"+report.job.id+"/final");showFinal();
  status(report.job.status==="finished"?"فیلترها را تعیین و استخراج را اجرا کنید.":"ابتدا همه تست‌ها را کامل کنید.");
 };
-window.selectAdvancedFinal=async (scenario, run, costs)=>{
- if(current?.job.id!==job.id) await $("loadReport").onclick();
- if(current?.job.id!==job.id) throw Error("ابتدا گزارش Optimization را بارگذاری کنید.");
- if(final) throw Error("آزمون نهایی قبلاً برای این Job قفل شده است.");
- advancedChoice={advanced_run:run,costs};
- const option=el("option","#"+scenario+" · Advanced Selection");
- option.value=scenario;
- $("finalScenario").replaceChildren(option);
- $("finalRun").disabled=false;
- $("finalStart").focus();
+window.loadFinalHandoff=async ()=>{
+ if(final) return;
+ const run=await api("/"+job.id+"/advanced"+(stageQuery.get("run")?"/"+encodeURIComponent(stageQuery.get("run")):"/latest-finished"));
+ if(run.status!=="finished"||!run.report?.selected.length) throw Error("نتیجهٔ آمادهٔ Advanced OOS در دسترس نیست.");
+ const select=$("finalScenario"), costs=$("finalCosts"), sid=Number(stageQuery.get("scenario"));
+ for(const id of run.report.selected) select.add(new Option("#"+id,id));
+ if(run.report.selected.includes(sid)) select.value=sid;
+ function updateChoice(){
+   advancedChoice={advanced_run:run.id,costs:JSON.parse(costs.value)};
+   $("finalRun").disabled=false;
+ }
+ function fillEnvironments(){
+   costs.replaceChildren();
+   for(const row of run.report.results){
+     if(row.id===Number(select.value)) costs.add(new Option(row.costs.join(" / "),JSON.stringify(row.costs)));
+   }
+   if([...costs.options].some(option=>option.value===stageQuery.get("costs"))) costs.value=stageQuery.get("costs");
+   updateChoice();
+ }
+ select.onchange=fillEnvironments;
+ costs.onchange=updateChoice;
+ fillEnvironments();
+ $("finalStatus").textContent="سناریو و هزینهٔ OOS آماده‌اند. بازهٔ مستقل را انتخاب کنید.";
 };
 $("rankRun").onclick=()=>wrap(async()=>{try{ranking=await api("/"+current.job.id+"/ranking",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(filters())});viewRanking();}catch(e){status(e.message);}});
 for(const id of ["rankMinTrades","rankMinPF","rankMaxDD","rankRequireOOS","rankMinOOS"])$(id).onchange=()=>{ranking=null;$("finalRun").disabled=true;$("rankExport").disabled=true;status("فیلترها تغییر کرده‌اند؛ استخراج را دوباره اجرا کنید.");};

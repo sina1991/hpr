@@ -4,7 +4,12 @@ const form=$("config"), base="historical/optimization";
 const lists=["range_bars","max_range_pips","breakout_pips","body_ratio","rr"];
 const scalars=["min_range_pips","sl_buffer_ticks","capital","quantity","pip_size","tick_size","spread","slippage","commission","contract_size","lot_step","min_lot","max_lot"];
 let datasetInfo=null;
-let job={status:"idle"}, offset=0, initialized=false, busy=false;
+const stage=document.body.dataset.stage;
+const stageQuery=new URLSearchParams(location.search);
+const stageLink=(target, id=job.id, extra={})=>(
+  (target==="optimization" ? base : "historical/workflow/"+target)+"?"+new URLSearchParams({...extra,job:id||""})
+);
+let job={status:"idle",id:stageQuery.get("job")||undefined}, offset=0, initialized=false, busy=false;
 const fmt=n=>n==null?"—":Number(n).toFixed(2);
 const stamp=n=>n===null?"—":new Date(n*1000).toISOString();
 function dates(n){return stamp(n).slice(0,10);}
@@ -69,6 +74,14 @@ function count(){try{$("total").textContent=(()=>{const c=config();return lists.
 form.addEventListener("input",count);
 function active(){return ["running","pausing","stopping"].includes(job.status);}
 function render(){
+  const ready=job.status==="finished" && job.config?.validation_start!=null;
+  $("optHandoff").hidden=!ready;
+  $("optNext").href=stageLink("advanced");
+  $("optReport").hidden=!job.done||active();
+  $("optReport").href=stageLink("reports");
+  $("stageBack").hidden=stage==="optimization";
+  $("stageBack").href=stageLink({advanced:"optimization",final:"advanced",reports:"final"}[stage]);
+
   $("progress").max=(job.total||1)+(job.validation_total||0);$("progress").value=(job.done||0)+(job.validation_done||0);
   $("status").textContent=job.status+(job.id?" · "+job.done+" / "+job.total:"")+(job.error?" · "+job.error:"");
   $("resetDefaults").disabled=busy;
@@ -87,7 +100,7 @@ async function poll(){
   $("dataset").textContent=r.dataset.symbol+" · "+r.dataset.source+" · M1 · "+r.dataset.count+" candles · "+stamp(r.dataset.first)+" → "+stamp(r.dataset.last);
   if(!initialized){load(job.config||r.defaults);initialized=true;}
   render();
-  if(previous!==job.done&&job.done)await table();
+  if(stage==="optimization"&&previous!==job.done&&job.done)await table();
 }
 function record(r){const p=r.parameters,m=r.metrics;return [r.id,p.range_bars,p.max_range_pips,p.breakout_pips,p.body_ratio*100,p.rr,p.sizing_mode||"fixed_volume",p.risk_percent??"",m.sizing_rejections??0,m.trades,fmt(m.win_rate),fmt(m.net_profit),fmt(m.profit_factor),fmt(m.max_drawdown),fmt(m.max_drawdown_pct),m.ambiguous_exits];}
 async function table(){
@@ -121,4 +134,25 @@ $("prev").onclick=()=>wrap(async()=>{offset=Math.max(0,offset-100);await table()
 $("next").onclick=()=>wrap(async()=>{offset+=100;await table();});
 $("refresh").onclick=()=>wrap(table);
 $("export").onclick=()=>wrap(async()=>{const rows=await api("/"+job.id+"/results?limit=20000&sort="+$("sort").value);download("HPR-range-optimization-"+job.id+".csv","id,range_bars,max_range_pips,breakout_pips,body_percent,rr,sizing_mode,risk_percent,sizing_rejections,trades,win_rate,net_profit,profit_factor,max_drawdown,max_drawdown_pct,ambiguous_exits\n"+rows.map(r=>record(r).join(",")).join("\n"),"text/csv");download("HPR-range-optimization-"+job.id+"-metadata.json",JSON.stringify(job,null,2),"application/json");});
-(async function loop(){if(!busy){try{await poll();}catch(e){$("status").textContent=e.message;}}setTimeout(loop,2000);})();
+async function initializeStage(){
+  if(stage==="optimization") return;
+  const titles={advanced:"Advanced Scenario Selection",final:"Final Validation",reports:"Reports"};
+  $("stageTitle").textContent=titles[stage];
+  document.title="HPR · "+titles[stage];
+  $("stageJobs").removeAttribute("hidden");
+  const response=await fetch("historical/workflow/"+stage+"/jobs");
+  if(!response.ok) throw Error("فهرست اجراها در دسترس نیست.");
+  const jobs=await response.json();
+  for(const entry of jobs) $("stageJob").add(new Option(dates(entry.start)+" تا "+dates(entry.end)+" · "+entry.id,entry.id));
+  $("stageJob").onchange=()=>location.assign(stageLink(stage,$("stageJob").value));
+  if(!jobs.length){$("stageNotice").textContent="هنوز هیچ Job آمادهٔ این مرحله نیست.";return;}
+  if(job.id&&!jobs.some(entry=>entry.id===job.id)){$("stageNotice").textContent="Job درخواستی آمادهٔ این مرحله نیست.";return;}
+  job.id ||= jobs[0].id;
+  $("stageJob").value=job.id;
+  await poll();
+  if(stage==="reports"||stage==="final") await $("loadReport").onclick();
+  if(stage==="final") await window.loadFinalHandoff?.();
+}
+(async function loop(){if(!busy&&(stage==="optimization"||initialized)){try{await poll();}catch(e){$("status").textContent=e.message;}}setTimeout(loop,2000);})();
+
+initializeStage().catch(error=>{$("stageNotice").textContent=error.message;});
