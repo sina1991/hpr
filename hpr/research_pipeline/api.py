@@ -16,6 +16,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
 from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
+from .robustness import Robustness, RobustnessInput, ENGINE as ROB_ENGINE, STAGE as ROB_STAGE
 from .oos import OutOfSample, OOSInput, ENGINE as OOS_ENGINE, STAGE as OOS_STAGE
 
 
@@ -71,6 +72,8 @@ def register(app, root, account, render_page, histories):
     app.state.scenario_selection = selection
     oos = OutOfSample(root,store,selection,optimization)
     app.state.out_of_sample = oos
+    robustness = Robustness(root,store,oos)
+    app.state.robustness = robustness
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -97,7 +100,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -139,6 +142,8 @@ def register(app, root, account, render_page, histories):
             call(selection.verify_package,owner,job,package)
         if package["stage"]==OOS_STAGE and package["engine_version"]==OOS_ENGINE:
             call(oos.verify_package,owner,job,package)
+        if package["stage"]==ROB_STAGE and package["engine_version"]==ROB_ENGINE:
+            call(robustness.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -285,3 +290,28 @@ def register(app, root, account, render_page, histories):
     def oos_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(oos.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-OOS-{run}.{format}"'})
+
+    @app.get(prefix + "/api/jobs/{job}/robustness/preview")
+    def robust_preview(job: str,request: Request):
+        return call(robustness.preview,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/robustness/start")
+    def robust_start(job: str,body: RobustnessInput,request: Request):
+        return call(robustness.start,account(request),job,body)
+
+    @app.post(prefix + "/api/jobs/{job}/robustness/{run}/action")
+    def robust_action(job: str,run: str,body: OptimizationAction,request: Request):
+        return call(robustness.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/robustness/{run}/results")
+    def robust_results(job: str,run: str,request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200),view: Literal["all","passed","failed"]="all"):
+        return call(robustness.page,account(request),job,run,offset,limit,view)
+
+    @app.get(prefix + "/api/jobs/{job}/robustness/{run}/details/{scenario}")
+    def robust_detail(job: str,run: str,scenario: int,request: Request):
+        return call(robustness.detail,account(request),job,run,scenario)
+
+    @app.get(prefix + "/api/jobs/{job}/robustness/{run}/export")
+    def robust_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(robustness.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Robustness-{run}.{format}"'})
