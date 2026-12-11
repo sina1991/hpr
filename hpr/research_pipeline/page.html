@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script></head>
 <body><main>
-<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۳ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
+<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۴ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
@@ -58,5 +58,36 @@
 </form>
 <p id="strategy-message" role="status" aria-live="polite"></p><div id="strategy-preview-result"></div>
 </section>
+<section id="execution-controls" hidden>
+<h3>Backtest Quality &amp; Execution</h3><p id="execution-wait" class="notice" hidden>ابتدا بسته Strategy Specification را از مرحله قبل ارسال کنید.</p>
+<form id="execution-form" hidden>
+<fieldset><legend>01 · تقسیم زمانی پژوهش</legend><p id="exec-range-info"></p><div class="field-grid">
+<label>شروع Research (UTC)<input type="date" id="exec-start" required></label>
+<label>پایان Research (غیرشامل)<input type="date" id="exec-end_exclusive" required></label>
+<label>شروع OOS (UTC)<input type="datetime-local" id="exec-oos_start" required></label></div>
+<p class="notice">Training پیش از شروع OOS است؛ OOS از این مرز تا پایان انتخاب‌شده. دو بخش غیرهمپوشان، بدون انتقال پوزیشن و بدون Holdout. سقف موتور فعلی ۹۳ روز؛ پیش‌فرض تقریباً دو سوم / یک سوم.</p>
+<div id="exec-split-chart" class="split-summary" aria-live="polite"></div></fieldset>
+<fieldset><legend>02 · Capital &amp; Position Sizing</legend>
+<div class="field-grid"><label>Initial Capital (USD)<input id="exec-capital" inputmode="decimal" dir="ltr"></label><label>Risk per trade (%)<input id="exec-risk_percent" inputmode="decimal" dir="ltr"></label><label>Fixed Volume (Lots)<input id="exec-fixed_lots" inputmode="decimal" dir="ltr"></label></div>
+<div class="execution-modes">
+<label class="check"><input type="checkbox" id="exec-mode-initial_risk"> Fixed Initial Risk · درصد از سرمایه اولیه</label>
+<label class="check"><input type="checkbox" id="exec-mode-equity_risk"> Dynamic Equity Risk · درصد از موجودی واقعی در ورود (در حالت بدون پوزیشن)</label>
+<label class="check"><input type="checkbox" id="exec-mode-fixed_volume"> Fixed Volume · لات ثابت در هر معامله</label></div>
+<p>مقادیر درصد را با ویرگول جدا کنید. بودجه ریسک، هزینه رفت‌وبرگشت را لحاظ می‌کند؛ شکاف قیمت می‌تواند زیان واقعی را بالاتر ببرد. حجم به سمت پایین گرد می‌شود.</p>
+</fieldset>
+<fieldset><legend>03 · Instrument &amp; Execution Costs</legend><div class="field-grid">
+<label>Contract Size (Units / Lot)<input id="exec-contract_size" inputmode="decimal" dir="ltr"></label>
+<label>Lot Step<input id="exec-lot_step" inputmode="decimal" dir="ltr"></label><label>Min Lot<input id="exec-min_lot" inputmode="decimal" dir="ltr"></label><label>Max Lot<input id="exec-max_lot" inputmode="decimal" dir="ltr"></label>
+<label>Pip Size (واحد قیمت)<input id="exec-pip_size" inputmode="decimal" dir="ltr"></label><label>Tick Size (واحد قیمت)<input id="exec-tick_size" inputmode="decimal" dir="ltr"></label>
+<label>Spread (واحد قیمت)<input id="exec-spread" inputmode="decimal" dir="ltr"></label><label>Slippage / Side (واحد قیمت)<input id="exec-slippage" inputmode="decimal" dir="ltr"></label><label>Commission / Side (USD ثابت)<input id="exec-commission" inputmode="decimal" dir="ltr"></label></div>
+<p class="notice">Pip، Tick و Contract پیش‌فرض‌اند، نه مشخصات تأییدشده بروکر. قیمت منبع مرجع است و هزینه‌ها به صورت Half Spread + Slippage اعمال می‌شوند؛ Commission دلار ثابت هر سمت، نه دلار بر لات. هزینه صفر می‌تواند خوش‌بینانه باشد. Swap، Margin و نقدشوندگی شبیه‌سازی نمی‌شوند.</p></fieldset>
+<fieldset><legend>04 · Quality Gate · برای هر بخش مستقل</legend><div class="field-grid">
+<label>حداقل کندل بسته<input id="exec-min_candles" inputmode="numeric" dir="ltr"></label><label>حداقل روز کاری UTC<input id="exec-min_weekdays" inputmode="numeric" dir="ltr"></label><label>حداقل پوشش هر روز کاری (%)<input id="exec-min_daily_coverage_pct" inputmode="decimal" dir="ltr"></label><label>بیشترین شکاف در هر روز کاری (دقیقه)<input id="exec-max_daily_gap_minutes" inputmode="numeric" dir="ltr"></label><label>حداقل پنجره پیوسته N+2<input id="exec-min_eligible_windows" inputmode="numeric" dir="ltr"></label></div>
+<p>تقویم تقریبی دوشنبه تا جمعه UTC است؛ تعطیلی و توقف رسمی از منبع قابل تأیید نیست. شنبه و یکشنبه در پوشش الزامی نیستند. بررسی روزانه شامل ابتدا و انتهای روز و بازه‌های ناقص در مرز OOS است.</p></fieldset>
+<fieldset><legend>05 · قوانین ثابت شبیه‌سازی</legend><ul><li>ورود فقط در Open دقیق بعد از کندل تأیید؛ بدون Look-ahead در قرارداد</li><li>SL first در برخورد مبهم M1؛ شکاف بازگشایی با قیمت Open</li><li>یک پوزیشن، تسویه انتهای هر بخش، سرمایه مستقل؛ Drawdown از Close</li><li>Optimization فقط Training؛ OOS در مرحله ۷؛ Holdout در مرحله ۹</li></ul></fieldset>
+<section class="strategy-count" aria-live="polite"><h3>ترکیب‌های اجرایی</h3><strong id="execution-count">—</strong><p id="execution-formula"></p></section>
+<div class="hist-actions"><button type="button" id="execution-reset">بازنشانی پیش‌فرض‌ها</button><button type="button" id="execution-preview">کنترل کیفیت و پیش‌نمایش</button><button type="submit" id="execution-save" disabled>ثبت بسته Execution Specification</button></div>
+</form>
+<p id="execution-message" role="status" aria-live="polite"></p><div id="execution-preview-result"></div></section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

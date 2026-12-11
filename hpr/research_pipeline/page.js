@@ -21,8 +21,9 @@ function renderPackages(id, packages, incoming) {
  const target=$(id);target.replaceChildren();if(!packages.length){target.append(el("p","هنوز بسته‌ای وجود ندارد"));return;}
  packages.forEach(p=>{
  const card=el("article","","package");card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)),el("p","ID: "+p.id+" | Source: "+p.stage+" | Schema: "+p.schema_version+" | Engine: "+p.engine_version,"meta"),el("p","SHA256: "+p.sha256,"meta"));
- if(p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload);
+ if(p.payload.dataset_version&&p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload);
  if(p.payload.strategy_spec_version&&typeof renderStrategyPackage==="function")renderStrategyPackage(card,p.payload);
+ if(p.payload.execution_spec_version&&typeof renderExecutionPackage==="function")renderExecutionPackage(card,p.payload);
  const details=el("details","");details.append(el("summary","مشخصات بسته"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
  if(!incoming && p.status==="ready_to_send"){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
  target.append(card);});
@@ -34,10 +35,12 @@ function render() {
  if(s.outgoing.some(p=>p.status==="ready_to_send"))$("stage-status").textContent+=" · اجرای فنی با موفقیت پایان یافت؛ بسته آماده ارسال است."
  renderPackages("incoming",s.incoming,true);renderPackages("outgoing",s.outgoing,false);
  $("runs").replaceChildren();if(!s.runs.length)$("runs").append(el("p","هنوز درخواستی ثبت نشده است"));
- s.runs.forEach(r=>{const box=el("div",label(r.status)+" · Attempt "+r.attempt+" · "+r.id+(r.error?" · "+r.error:""),"run");if(activeStage==="historical_data"&&typeof renderHistoricalRun==="function")renderHistoricalRun(box,r,s);if(activeStage==="strategy_configuration"&&typeof renderStrategyRun==="function")renderStrategyRun(box,r,s);$("runs").append(box);});
+ s.runs.forEach(r=>{const box=el("div",label(r.status)+" · Attempt "+r.attempt+" · "+r.id+(r.error?" · "+r.error:""),"run");if(activeStage==="historical_data"&&typeof renderHistoricalRun==="function")renderHistoricalRun(box,r,s);if(activeStage==="strategy_configuration"&&typeof renderStrategyRun==="function")renderStrategyRun(box,r,s);if(activeStage==="backtest_quality"&&typeof renderExecutionRun==="function")renderExecutionRun(box,r,s);$("runs").append(box);});
  $("historical-controls").hidden=activeStage!=="historical_data";
  $("strategy-controls").hidden=activeStage!=="strategy_configuration";
- $("future-notice").hidden=["historical_data","strategy_configuration"].includes(activeStage);
+ $("execution-controls").hidden=activeStage!=="backtest_quality";
+ $("future-notice").hidden=["historical_data","strategy_configuration","backtest_quality"].includes(activeStage);
+ if(activeStage==="backtest_quality"&&typeof executionRender==="function")executionRender(s);
  if(activeStage==="strategy_configuration"&&typeof strategyRender==="function")strategyRender(s);
  if(activeStage==="historical_data"&&typeof historicalRender==="function")historicalRender(s);
 }

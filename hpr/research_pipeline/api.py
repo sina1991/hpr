@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from .stages import BY_ID, registry
 from .strategy_configuration import StrategyConfiguration, StrategyInput, defaults as strategy_defaults, ENGINE as STRATEGY_ENGINE, STAGE as STRATEGY_STAGE
 from .store import PipelineStore, PipelineError, NotFound
+from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTION_ENGINE, STAGE as EXECUTION_STAGE
 
 
 class JobInput(BaseModel):
@@ -47,6 +48,8 @@ def register(app, root, account, render_page, histories):
     app.state.historical_pipeline = history
     strategy = StrategyConfiguration(root, store)
     app.state.strategy_configuration = strategy
+    execution = ExecutionConfiguration(root, store, strategy)
+    app.state.execution_configuration = execution
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -73,7 +76,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -107,6 +110,8 @@ def register(app, root, account, render_page, histories):
                 call(verified_snapshot,root,job,descriptor)
         if package["stage"]==STRATEGY_STAGE and package["engine_version"]==STRATEGY_ENGINE:
             call(strategy.verify_package,owner,job,package)
+        if package["stage"]==EXECUTION_STAGE and package["engine_version"]==EXECUTION_ENGINE:
+            call(execution.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -162,3 +167,20 @@ def register(app, root, account, render_page, histories):
     @app.post(prefix + "/api/jobs/{job}/strategy/{run}/resume")
     def strategy_resume(job: str, run: str, request: Request):
         return call(strategy.resume,account(request),job,run)
+
+
+    @app.get(prefix + "/api/jobs/{job}/execution/defaults")
+    def execution_defaults(job: str, request: Request):
+        return call(execution.defaults,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/execution/preview")
+    def execution_preview(job: str, body: ExecutionInput, request: Request):
+        return call(execution.preview,account(request),job,body.normalized())
+
+    @app.post(prefix + "/api/jobs/{job}/execution/start")
+    def execution_start(job: str, body: ExecutionInput, request: Request):
+        return call(execution.start,account(request),job,body.normalized())
+
+    @app.post(prefix + "/api/jobs/{job}/execution/{run}/resume")
+    def execution_resume(job: str, run: str, request: Request):
+        return call(execution.resume,account(request),job,run)
