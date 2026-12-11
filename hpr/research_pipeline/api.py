@@ -1,16 +1,29 @@
 """Account-scoped read and handoff routes. Workers use PipelineStore directly."""
 from pathlib import Path
+from typing import Literal
 from datetime import date
 from starlette.concurrency import run_in_threadpool
 from ..historical import history_range, MAX_UPLOAD
 from .historical_data import HistoricalPipeline, normalize, utc_today, verified_snapshot, ENGINE, STAGE
-from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import HTTPException, Request, Query
+from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from .stages import BY_ID, registry
 from .strategy_configuration import StrategyConfiguration, StrategyInput, defaults as strategy_defaults, ENGINE as STRATEGY_ENGINE, STAGE as STRATEGY_STAGE
 from .store import PipelineStore, PipelineError, NotFound
 from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTION_ENGINE, STAGE as EXECUTION_STAGE
+
+
+from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
+
+
+class OptimizationStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class OptimizationAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["pause","resume","stop"]
 
 
 class JobInput(BaseModel):
@@ -50,6 +63,8 @@ def register(app, root, account, render_page, histories):
     app.state.strategy_configuration = strategy
     execution = ExecutionConfiguration(root, store, strategy)
     app.state.execution_configuration = execution
+    optimization = TrainingOptimization(root, store)
+    app.state.training_optimization = optimization
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -76,7 +91,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -112,6 +127,8 @@ def register(app, root, account, render_page, histories):
             call(strategy.verify_package,owner,job,package)
         if package["stage"]==EXECUTION_STAGE and package["engine_version"]==EXECUTION_ENGINE:
             call(execution.verify_package,owner,job,package)
+        if package["stage"]==OPT_STAGE and package["engine_version"]==OPT_ENGINE:
+            call(optimization.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -184,3 +201,28 @@ def register(app, root, account, render_page, histories):
     @app.post(prefix + "/api/jobs/{job}/execution/{run}/resume")
     def execution_resume(job: str, run: str, request: Request):
         return call(execution.resume,account(request),job,run)
+
+    @app.post(prefix + "/api/jobs/{job}/optimization/start")
+    def optimization_start(job: str, body: OptimizationStart, request: Request):
+        return call(optimization.start,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/optimization/{run}/action")
+    def optimization_action(job: str, run: str, body: OptimizationAction, request: Request):
+        return call(optimization.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/optimization/{run}/results")
+    def optimization_results(job: str,run: str,request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200),sort: str="id"):
+        return call(optimization.results,account(request),job,run,offset,limit,sort)
+
+    @app.get(prefix + "/api/jobs/{job}/optimization/{run}/details/{scenario}")
+    def optimization_detail(job: str,run: str,scenario: int,request: Request):
+        return call(optimization.detail,account(request),job,run,scenario)
+
+    @app.get(prefix + "/api/jobs/{job}/optimization/{run}/report")
+    def optimization_report(job: str,run: str,request: Request):
+        return call(optimization.report,account(request),job,run)
+
+    @app.get(prefix + "/api/jobs/{job}/optimization/{run}/export")
+    def optimization_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(optimization.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-optimization-{run}.{format}"'})

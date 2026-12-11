@@ -33,13 +33,15 @@ def env(tmp_path,monkeypatch):
     job=client.post(PREFIX+"/jobs",json={"name":"Execution test"},headers=ALICE).json()["id"]
     return tmp_path,app,client,job
 
-def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True):
+def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True,strategy_config=None,pattern=False):
     history=app.state.historical_pipeline.histories[symbol,"dukascopy"]
     for i in range(-3,10):
         day=START+timedelta(days=i)
         count=30 if sparse else 1440
         price=2000. if symbol=="XAUUSD" else 1.1
         rows=[(day_stamp(day)+60*j,price,price+.0001,price-.0001,price,None,0) for j in range(count)] if day.weekday()<5 else []
+        if pattern:
+            rows=[(t,price,price+.8,price-.1,price+.7,None,0) if j%12==6 else (t,price,price+.1,price-.1,price,None,0) for j,(t,*_) in enumerate(rows)]
         history.save(rows,[(day.isoformat(),len(rows))])
     data={"symbol":symbol,"source":"dukascopy","start":START.isoformat(),"end_exclusive":END.isoformat()}
     if holdout:data.update(holdout_start="2024-01-12",holdout_end_exclusive=START.isoformat())
@@ -54,7 +56,7 @@ def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True):
     dataset=stage["outgoing"][0]
     assert dataset["decision"]=="passed"
     assert handoff(client,job,dataset["id"],"strategy_configuration").status_code==200
-    response=client.post(PREFIX+"/jobs/"+job+"/strategy/start",json={},headers=ALICE)
+    response=client.post(PREFIX+"/jobs/"+job+"/strategy/start",json=strategy_config or {},headers=ALICE)
     assert response.status_code==200,response.text
     strategy=state(client,job)["stages"][1]["outgoing"][0]
     assert handoff(client,job,strategy["id"],STAGE).status_code==200

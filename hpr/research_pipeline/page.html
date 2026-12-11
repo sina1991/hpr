@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script></head>
 <body><main>
-<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۴ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
+<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۵ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
@@ -89,5 +89,19 @@
 <div class="hist-actions"><button type="button" id="execution-reset">بازنشانی پیش‌فرض‌ها</button><button type="button" id="execution-preview">کنترل کیفیت و پیش‌نمایش</button><button type="submit" id="execution-save" disabled>ثبت بسته Execution Specification</button></div>
 </form>
 <p id="execution-message" role="status" aria-live="polite"></p><div id="execution-preview-result"></div></section>
+<section id="optimization-controls" hidden>
+<h3>Optimization · فقط Training</h3>
+<p id="opt-info" class="notice"></p>
+<div id="opt-config"></div>
+<div class="hist-actions"><button id="opt-start">اجرای همه ترکیب‌ها</button><button id="opt-pause">Pause</button><button id="opt-resume">Resume</button><button id="opt-stop">Stop</button></div>
+<p id="opt-message" role="status" aria-live="polite"></p>
+<div id="opt-progress"></div><div id="opt-summary"></div>
+<section id="opt-results" hidden>
+<h3>جدول نتایج آموزش</h3><p>تا پنج ترکیب برای مقایسه انتخاب کنید. مرتب‌سازی جدول به معنی انتخاب نامزد نهایی نیست؛ OOS هنوز اجرا نشده است.</p>
+<div class="hist-actions"><label>ترتیب<select id="opt-sort"><option value="id">Scenario ID</option><option value="net_profit">Net Profit ↓</option><option value="max_drawdown_pct">Drawdown ↑</option><option value="trades">Trades ↓</option><option value="win_rate">Win Rate ↓</option><option value="profit_factor">Profit Factor ↓</option></select></label><button id="opt-prev">صفحه قبل</button><button id="opt-next">صفحه بعد</button><span id="opt-page"></span></div>
+<div class="opt-table-wrap"><table id="opt-table" dir="ltr"></table></div>
+<h3>Equity Curve · مقایسه تا ۵ ترکیب</h3><p>نمونه‌برداری در آخرین Close مشاهده‌شده هر روز UTC؛ Drawdown جدول از Closeهای M1 محاسبه شده است.</p><div id="opt-curves"></div><button id="opt-clear">پاک کردن مقایسه</button>
+<div id="opt-exports" class="hist-actions" hidden><a id="opt-json">گزارش کامل JSON</a><a id="opt-csv">تمام ترکیب‌ها CSV</a><button id="opt-print">چاپ / PDF صفحه</button></div>
+</section></section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

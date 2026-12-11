@@ -128,12 +128,27 @@ def main():
                 page.wait_for_url("**/stages/optimization?job=*")
                 page.locator("#incoming .package").wait_for()
                 assert execution["id"] in page.locator("#incoming").inner_text()
+                page.locator("#opt-start").click()
+                page.get_by_role("button",name="ارسال به Advanced Scenario Selection",exact=True).wait_for(timeout=180000)
+                page.locator("#opt-table tr").nth(1).wait_for()
+                page.locator("#opt-table input").first.check()
+                page.locator("#opt-curves svg").wait_for()
+                page.locator("#opt-start").click()
+                page.locator("#opt-message").get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                page.locator("#opt-json").wait_for()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                opt=historical.state.research_pipeline.overview(sha256(b"alice").hexdigest(),job)["stages"][3]["outgoing"][0]
+                assert opt["payload"]["results"]["count"]==3168
+                page.reload()
+                page.get_by_role("button",name="ارسال به Advanced Scenario Selection",exact=True).click()
+                page.wait_for_url("**/stages/scenario_selection?job=*")
+                page.locator("#incoming .package").wait_for()
+                assert opt["id"] in page.locator("#incoming").inner_text()
                 assert not errors, errors
                 page.set_viewport_size({"width":1280,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 handoff, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 handoff, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)
