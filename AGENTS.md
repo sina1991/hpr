@@ -20,10 +20,10 @@ git diff --check
 ## HPR Research Pipeline — توسعه مرحله‌ای
 
 - شاخهٔ مستقل `feat/hpr-research-pipeline` بر مبنای نسخهٔ دارای گردش تاریخی `feat/hpr-workflow-stages` ساخته شده؛ برای این مسیر از همین شاخه ادامه بده، نه از hprtest (تا قابلیت‌های تاریخی از دست نروند).
-- قبل از تغییر، [معماری](docs/research-pipeline/ARCHITECTURE.md)، [نقشه مراحل](docs/research-pipeline/ROADMAP.md) و [تحویل مرحله ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) و [تحویل مرحله ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) و [تحویل مرحله ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) و [تحویل مرحله ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) و [تحویل مرحله ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) و [تحویل مرحله ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) را بخوان.
+- قبل از تغییر، [معماری](docs/research-pipeline/ARCHITECTURE.md)، [نقشه مراحل](docs/research-pipeline/ROADMAP.md) و [تحویل مرحله ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) و [تحویل مرحله ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) و [تحویل مرحله ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) و [تحویل مرحله ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) و [تحویل مرحله ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) و [تحویل مرحله ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) و [تحویل مرحله ۷](docs/research-pipeline/STAGE-07-HANDOFF.md) را بخوان.
 - هر مرحله یک تحویل مستقل است. در پایان، تست و مستندات و همین فایل را به‌روز کن، SHA را گزارش بده و برای ادامه یا واگذاری به ایجنت جدید از کاربر سؤال کن. بدون تأیید وارد مرحله بعد نشو.
 - بسته‌ها و اجراها را با `PipelineStore` ثبت کن؛ از جعل خروجی، دسترسی مستقیم کاربر به عملیات داخلی worker، تغییر بسته پس از صدور و اجرای دوباره درخواست یکسان پرهیز کن. پیش از ارسال نتیجه، کیفیت علمی و وضعیت فنی را جدا ثبت کن.
-- وضعیت توسعه: مرحله ۶ (Advanced Scenario Selection) پیاده‌سازی شده؛ مرحله بعد فقط با تأیید کاربر Out-of-Sample است. سیستم فعلی تاریخی و مسیرهای موجود باید بدون تغییر عملکرد باقی بمانند.
+- وضعیت توسعه: مرحله ۷ (Out-of-Sample) پیاده‌سازی شده؛ مرحله بعد فقط با تأیید کاربر Robustness است. سیستم فعلی تاریخی و مسیرهای موجود باید بدون تغییر عملکرد باقی بمانند.
 
 - Dataset و Snapshot مرحله ۲ را تغییر نده؛ مصرف مراحل ۳ تا ۸ فقط داده Research و نه Holdout. کنترل علمی کامل و دسترسی مستقل Holdout در فازهای بعد. فایل CSV و Snapshot را در Git ثبت نکن.
 
@@ -34,3 +34,5 @@ git diff --check
 - فاز ۶ صرفاً optimization_result کامل و manifest کنترل‌شده و شاخص‌های آموزش/Training را مصرف کند؛ OOS تا فاز ۷ و Holdout تا فاز ۹ دست‌نخورده. رتبه‌بندی و انتخاب مستقل از Optimization است؛ قرارداد و تعاریف شاخص‌ها در STAGE-05-HANDOFF.md.
 
 - فاز ۷ فقط candidate_set passed ارسال‌شده را با ScenarioSelection.verify_package و lineage بررسی کند؛ OOS مجدداً روی Snapshot مستقل همان مشخصات مرحله ۴ و شناسه‌های نامزد اجرا شود؛ Holdout هرگز باز نشود. دامنه exploratory و qualified flag حفظ شود. قرارداد در STAGE-06-HANDOFF.md.
+
+- فاز ۸ فقط oos_result passed، verify_package و advance_ids؛ آزمون هزینه/حساسیت/Walk Forward/Monte Carlo روی داده Research مجاز و بدون Holdout؛ قرارداد STAGE-07-HANDOFF.md. معیارهای OOS پس از اولین درخواست همان Job قفل‌اند؛ انتخاب OOS اعتبار نهایی نیست.

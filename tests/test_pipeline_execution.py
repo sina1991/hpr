@@ -42,6 +42,9 @@ def prepare(app,client,job,sparse=False,symbol="XAUUSD",holdout=True,strategy_co
         rows=[(day_stamp(day)+60*j,price,price+.0001,price-.0001,price,None,0) for j in range(count)] if day.weekday()<5 else []
         if pattern:
             rows=[(t,price,price+.8,price-.1,price+.7,None,0) if j%12==6 else (t,price,price+.1,price-.1,price,None,0) for j,(t,*_) in enumerate(rows)]
+        if pattern=="winning":
+            rows=[(t,price+.2,price+1.4,price+.15,price+.7,None,0) if j%12==7 else row
+                  for j,row in enumerate(rows) for t in [row[0]]]
         history.save(rows,[(day.isoformat(),len(rows))])
     data={"symbol":symbol,"source":"dukascopy","start":START.isoformat(),"end_exclusive":END.isoformat()}
     if holdout:data.update(holdout_start="2024-01-12",holdout_end_exclusive=START.isoformat())

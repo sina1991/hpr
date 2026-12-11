@@ -172,7 +172,7 @@ def main():
                 from test_pipeline_execution import ALICE, PREFIX, handoff
                 client=TestClient(historical)
                 job2=client.post(PREFIX+"/jobs",json={"name":"Selection positive fixture"},headers=ALICE).json()["id"]
-                opt_setup((Path(root),historical,client,job2),True)
+                opt_setup((Path(root),historical,client,job2),"winning")
                 opt_start(client,job2)
                 result=opt_wait(client,job2)["outgoing"][0]
                 assert handoff(client,job2,result["id"],"scenario_selection").status_code==200
@@ -196,9 +196,31 @@ def main():
                 page.get_by_role("button",name="ارسال به Out-of-Sample",exact=True).click()
                 page.wait_for_url("**/stages/oos?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#oos-form").wait_for()
+                page.locator("#oos-min_trades").fill("1")
+                page.locator("#oos-min_pf").fill("0")
+                page.locator("#oos-max_drawdown_pct").fill("100000")
+                page.locator("#oos-start").click()
+                page.get_by_role("button",name="ارسال به Robustness",exact=True).wait_for(timeout=60000)
+                assert page.locator("#oos-min_trades").is_disabled()
+                page.locator("#oos-table tr").nth(1).wait_for()
+                page.locator("#oos-table button").first.click()
+                page.locator("#oos-detail svg").nth(1).wait_for()
+                page.locator("#oos-view").select_option("passed")
+                page.locator("#oos-method").select_option("profit")
+                page.locator("#oos-start").click()
+                page.locator("#oos-message").get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                page.set_viewport_size({"width":390,"height":844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.set_viewport_size({"width":1280,"height":900})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.reload()
+                page.get_by_role("button",name="ارسال به Robustness",exact=True).click()
+                page.wait_for_url("**/stages/robustness?job=*")
+                page.locator("#incoming .package").wait_for()
                 assert not errors, errors
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 selection 20 methods, positive/negative handoffs and cost details, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 selection 20 methods, positive/negative handoffs and cost details, OOS comparison/curves/locked threshold/Robustness handoff, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)

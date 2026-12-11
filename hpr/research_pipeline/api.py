@@ -16,6 +16,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
 from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
+from .oos import OutOfSample, OOSInput, ENGINE as OOS_ENGINE, STAGE as OOS_STAGE
 
 
 class OptimizationStart(BaseModel):
@@ -68,6 +69,8 @@ def register(app, root, account, render_page, histories):
     app.state.training_optimization = optimization
     selection = ScenarioSelection(root,store,optimization)
     app.state.scenario_selection = selection
+    oos = OutOfSample(root,store,selection,optimization)
+    app.state.out_of_sample = oos
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -94,7 +97,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -134,6 +137,8 @@ def register(app, root, account, render_page, histories):
             call(optimization.verify_package,owner,job,package)
         if package["stage"]==SEL_STAGE and package["engine_version"]==SEL_ENGINE:
             call(selection.verify_package,owner,job,package)
+        if package["stage"]==OOS_STAGE and package["engine_version"]==OOS_ENGINE:
+            call(oos.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -253,3 +258,30 @@ def register(app, root, account, render_page, histories):
     def selection_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(selection.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-selection-{run}.{format}"'})
+
+    @app.get(prefix + "/api/jobs/{job}/oos/preview")
+    def oos_preview(job: str,request: Request):
+        return call(oos.preview,account(request),job)
+
+    @app.post(prefix + "/api/jobs/{job}/oos/start")
+    def oos_start(job: str,body: OOSInput,request: Request):
+        return call(oos.start,account(request),job,body)
+
+    @app.post(prefix + "/api/jobs/{job}/oos/{run}/action")
+    def oos_action(job: str,run: str,body: OptimizationAction,request: Request):
+        return call(oos.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/oos/{run}/results")
+    def oos_results(job: str,run: str,request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200),
+                    view: Literal["all","passed","failed","exploratory"]="all",method: str="",mode: Literal["","initial_risk","equity_risk","fixed_volume"]=""):
+        if method and method not in METHODS:raise HTTPException(422,"Unknown method")
+        return call(oos.page,account(request),job,run,offset,limit,view,method,mode)
+
+    @app.get(prefix + "/api/jobs/{job}/oos/{run}/details/{scenario}")
+    def oos_detail(job: str,run: str,scenario: int,request: Request):
+        return call(oos.detail,account(request),job,run,scenario)
+
+    @app.get(prefix + "/api/jobs/{job}/oos/{run}/export")
+    def oos_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(oos.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-OOS-{run}.{format}"'})

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script><script defer src="research-pipeline/assets/oos.js"></script></head>
 <body><main>
-<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۶ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
+<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۷ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
@@ -126,6 +126,20 @@
 <div id="sel-method-summary"></div><div class="hist-actions"><label>نمایش<select id="sel-view"></select></label><label>روش حجم<select id="sel-view-mode"></select></label><button id="sel-prev">صفحه قبل</button><button id="sel-next">صفحه بعد</button><span id="sel-page"></span></div>
 <div class="opt-table-wrap"><table id="sel-table" dir="ltr"></table></div><div id="sel-detail"></div>
 <div class="hist-actions"><a id="sel-json">JSON کامل</a><a id="sel-csv">CSV رتبه‌بندی</a><button id="sel-print">چاپ / PDF صفحه</button></div></section>
+</section>
+<section id="oos-controls" hidden>
+<h3>Out-of-Sample · آزمون خارج نمونه</h3>
+<p id="oos-info" class="notice"></p><div id="oos-config"></div>
+<form id="oos-form" hidden>
+<fieldset><legend>01 · معیارهای پذیرش قبل از مشاهده OOS</legend><p>همه نامزدهای بسته ورودی با پارامترها و هزینه پایه ثابت، سرمایه اولیه مستقل، بدون انتقال پوزیشن از آموزش اجرا می‌شوند. سود خالص مثبت الزامی است. معیارها پس از اولین درخواست قفل می‌شوند تا تنظیم مجدد بر اساس نتیجه ممکن نباشد.</p>
+<div class="field-grid"><label>حداقل معاملات OOS<input id="oos-min_trades" type="number" min="1" required></label><label>حداقل Profit Factor<input id="oos-min_pf" type="number" min="0" step="any" required></label><label>حداکثر Drawdown (%)<input id="oos-max_drawdown_pct" type="number" min="0" step="any" required></label><label class="check"><input id="oos-allow_lossless" type="checkbox"> پذیرش سود مثبت بدون زیان (PF نامعین)</label></div>
+<p class="notice">نامزدهای اکتشافی ردشده در Training نیز آزمایش می‌شوند ولی حتی با عملکرد مثبت OOS، مجاز به انتقال به Robustness نیستند. انتخاب براساس OOS نیازمند تأیید مستقل Holdout است.</p>
+<div class="hist-actions"><button type="button" id="oos-reset">بازنشانی پیش‌فرض‌ها</button><button type="submit" id="oos-start">اجرای OOS و قفل معیارها</button><button type="button" id="oos-pause">Pause</button><button type="button" id="oos-resume">Resume</button><button type="button" id="oos-stop">Stop</button></div></fieldset></form>
+<p id="oos-message" role="status" aria-live="polite"></p><div id="oos-progress"></div><div id="oos-summary"></div>
+<section id="oos-results" hidden><p id="oos-partial" class="notice" hidden>نتایج فعلی ناقص‌اند؛ گزارش نهایی و ارسال بسته تنها پس از پایان تمام نامزدها فعال می‌شوند.</p><h3>01 · مقایسه روش‌های انتخاب</h3><p>هر روش با عضویت و رتبه اصلی Training ارزیابی می‌شود؛ بدون رتبه‌بندی مجدد. یک نامزد می‌تواند عضو چند روش باشد.</p><div class="opt-table-wrap"><table id="oos-methods" dir="ltr"></table></div>
+<h3>02 · نتایج هر سناریو</h3><div class="hist-actions"><label>وضعیت<select id="oos-view"><option value="all">همه نامزدها</option><option value="passed">آماده Robustness</option><option value="failed">رد شده OOS</option><option value="exploratory">اکتشافی (رد شده Training)</option></select></label><label>متد<select id="oos-method"></select></label><label>روش حجم<select id="oos-mode"><option value="">همه</option><option value="initial_risk">Fixed Initial Risk</option><option value="equity_risk">Dynamic Equity Risk</option><option value="fixed_volume">Fixed Volume</option></select></label><button id="oos-prev">صفحه قبل</button><button id="oos-next">صفحه بعد</button><span id="oos-page"></span></div>
+<div class="opt-table-wrap"><table id="oos-table" dir="ltr"></table></div>
+<div id="oos-detail"></div><div id="oos-exports" class="hist-actions" hidden><a id="oos-json">JSON کامل</a><a id="oos-csv">CSV کامل</a><button type="button" id="oos-print">چاپ / PDF صفحه</button></div></section>
 </section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

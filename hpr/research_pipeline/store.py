@@ -145,8 +145,8 @@ class PipelineStore:
                 return {"duplicate": True, "run": decoded(old)}
             if self._sent(db, job, stage):
                 raise PipelineError("Stage lineage is locked; create a new research job")
-            if stage == "final_validation" and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=?", (job,stage)).fetchone():
-                raise PipelineError("Final validation is locked to the original request")
+            if stage in {"oos","final_validation"} and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=?", (job,stage)).fetchone():
+                raise PipelineError(("OOS" if stage=="oos" else "Final validation")+" is locked to the original request")
             now = int(time.time())
             run = ident()
             db.execute("""INSERT INTO runs (id,job_id,stage,fingerprint,parameters,inputs,schema_version,engine_version,status,attempt,created_at,updated_at)

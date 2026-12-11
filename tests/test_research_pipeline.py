@@ -91,10 +91,15 @@ def test_alternative_and_final_validation_lock(pipeline):
             assert store.resume("alice", job, run["id"])["attempt"] == 2
             break
         package = complete(store, job, stage.id)
-        alt = complete(store, job, stage.id, parameters={"alternative": True})
-        store.send("alice", job, package["id"], target.id)
-        with pytest.raises(PipelineError):
-            store.send("alice", job, alt["id"], target.id)
+        if stage.id=="oos":
+            with pytest.raises(PipelineError,match="OOS is locked"):
+                complete(store, job, stage.id, parameters={"alternative": True})
+            store.send("alice", job, package["id"], target.id)
+        else:
+            alt = complete(store, job, stage.id, parameters={"alternative": True})
+            store.send("alice", job, package["id"], target.id)
+            with pytest.raises(PipelineError):
+                store.send("alice", job, alt["id"], target.id)
 
 
 def test_pass_required_and_hash_integrity(pipeline):
