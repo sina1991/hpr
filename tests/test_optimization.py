@@ -256,7 +256,7 @@ def test_advanced_exhaustive_oos_with_costs_and_saved_results(tmp_path, monkeypa
     for stage in ("advanced", "final", "reports"):
         url = f"/historical/workflow/{stage}"
         assert client.get(url).status_code == 401
-        assert f'data-stage="{stage}"' in client.get(url, headers=alice).text
+        assert f'<body data-stage="{stage}">' in client.get(url, headers=alice).text
         assert client.get(url+"/jobs", headers=alice).json()[0]["id"] == job_id
         assert client.get(url+"/jobs", headers={"X-HPR-User":"bob"}).json() == []
     assert client.get(path+"/latest-finished", headers=alice).json()["id"] == state["id"]

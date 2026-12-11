@@ -366,7 +366,7 @@ def register(app,history,account,render_page):
     def workflow(request: Request, stage: Literal["advanced","final","reports"]):
         account(request)
         titles = {"advanced": "Advanced Scenario Selection", "final": "Final Validation", "reports": "Reports"}
-        page = render_page("optimization.html").replace('data-stage="optimization"', f'data-stage="{stage}"', 1)
+        page = render_page("optimization.html").replace('<body data-stage="optimization">', f'<body data-stage="{stage}">', 1)
         return page.replace("Range Breakout Optimization</", titles[stage] + "</")
 
     @app.get("/historical/workflow/{stage}/jobs")
