@@ -3,6 +3,7 @@ from bisect import bisect_left
 from hashlib import sha256
 from itertools import product
 import struct
+from decimal import Decimal, ROUND_FLOOR
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -12,7 +13,9 @@ from .replay import Replay
 from ..strategy_settings import StrategySettings
 
 MODE = "range_breakout"
-VERSION = 1
+MAX_SCENARIOS = 20000
+SizingMode = Literal["fixed_volume","initial_risk","equity_risk"]
+VERSION = 2
 Positive = Annotated[float, Field(gt=0, le=100000)]
 Nonnegative = Annotated[float, Field(ge=0, le=100000)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
@@ -43,13 +46,19 @@ class OptimizationConfig(BaseModel):
     spread: Nonnegative = 0
     slippage: Nonnegative = 0
     commission: Nonnegative = 0
+    sizing_modes: list[SizingMode] = Field(default_factory=lambda: ["fixed_volume"], min_length=1,max_length=3)
+    risk_percent: list[Annotated[float, Field(gt=0,le=100)]] = Field(default_factory=lambda:[1.],min_length=1,max_length=20)
+    contract_size: Positive = 100
+    lot_step: Positive = .01
+    min_lot: Positive = .01
+    max_lot: Positive = 100
     validation_start: int | None = Field(None, ge=0)
     validation_top: int = Field(10, ge=1, le=50)
     validation_min_trades: int = Field(20, ge=1, le=100000)
 
     @property
     def total(self):
-        return len(self.range_bars)*len(self.max_range_pips)*len(self.breakout_pips)*len(self.body_ratio)*len(self.rr)
+        return len(self.range_bars)*len(self.max_range_pips)*len(self.breakout_pips)*len(self.body_ratio)*len(self.rr)*sum(1 if m=="fixed_volume" else len(self.risk_percent) for m in self.sizing_modes)
 
     @model_validator(mode="after")
     def check_grid(self):
@@ -57,16 +66,21 @@ class OptimizationConfig(BaseModel):
             raise ValueError("Select an aligned UTC M1 interval of at most 93 days")
         if self.validation_start is not None and (self.validation_start%60 or not self.start < self.validation_start <= self.end):
             raise ValueError("Validation must start strictly inside the selected UTC interval")
-        for values in (self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
+        for values in (self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr, self.sizing_modes, self.risk_percent):
             if len(set(values)) != len(values):
                 raise ValueError("Duplicate grid values")
-        if min(self.max_range_pips) < self.min_range_pips or self.total > 5000:
-            raise ValueError("Invalid range heights or grid exceeds 5000 scenarios")
+        if self.min_lot > self.max_lot or self.lot_step > self.max_lot:
+            raise ValueError("Invalid lot limits")
+        if min(self.max_range_pips) < self.min_range_pips or self.total > MAX_SCENARIOS:
+            raise ValueError(f"Invalid range heights or grid exceeds {MAX_SCENARIOS} scenarios")
         return self
 
     def scenarios(self):
         for n, height, distance, body, rr in product(self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
-            yield dict(range_bars=n, max_range_pips=height, breakout_pips=distance, body_ratio=body, rr=rr)
+            for mode in self.sizing_modes:
+                for risk in ([None] if mode=="fixed_volume" else self.risk_percent):
+                    yield dict(range_bars=n, max_range_pips=height, breakout_pips=distance, body_ratio=body, rr=rr,
+                               sizing_mode=mode,risk_percent=risk)
 
 
 def snapshot(bars):
@@ -101,6 +115,37 @@ def qualify(rows, config, scenario):
             and d+eps >= scenario["breakout_pips"] and b+eps >= scenario["body_ratio"]]
 
 
+def position_size(config, scenario, balance, entry, stop, direction):
+    """Risk budget includes execution costs and fixed round-trip commission.
+    Price gaps may still exceed the planned stop risk. Quantities are asset units.
+    """
+    mode = scenario.get("sizing_mode","fixed_volume")
+    risk = scenario.get("risk_percent")
+    cost = config.spread/2 + config.slippage
+    unit_loss = (entry-(stop-direction*cost))*direction
+    fees = 2*config.commission
+    if mode=="fixed_volume":
+        quantity = config.quantity
+        return dict(quantity=quantity,lots=quantity/config.contract_size,sizing_mode=mode,
+                    risk_percent=None,risk_basis=None,risk_target=None,balance_at_entry=balance,
+                    planned_stop_loss=quantity*unit_loss+fees)
+    basis = config.capital if mode=="initial_risk" else balance
+    target = basis*risk/100
+    if balance<=0 or target<=fees or unit_loss<=0:
+        return dict(rejection="insufficient_risk_budget")
+    # Round down, never increase risk to satisfy minimum lot.
+    step = Decimal(str(config.lot_step))
+    per_lot = Decimal(str(unit_loss))*Decimal(str(config.contract_size))
+    raw = min((Decimal(str(target))-Decimal(str(fees)))/per_lot,Decimal(str(config.max_lot)))
+    lots = (raw/step).to_integral_value(rounding=ROUND_FLOOR)*step
+    if lots < Decimal(str(config.min_lot)):
+        return dict(rejection="below_minimum_lot")
+    quantity = float(lots*Decimal(str(config.contract_size)))
+    return dict(quantity=quantity,lots=float(lots),sizing_mode=mode,risk_percent=risk,
+                risk_basis=basis,risk_target=target,balance_at_entry=balance,
+                planned_stop_loss=quantity*unit_loss+fees)
+
+
 def evaluate(bars, config, scenario, signals, *, detail=False):
     """Skip flat bars; process each exposed bar exactly as the regular M1 replay."""
     settings = StrategySettings(range_bars=scenario["range_bars"], reward=scenario["rr"],
@@ -119,6 +164,8 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
     counted = 0
     equity = [dict(time=bars[0].time,equity=config.capital)] if detail else []
     offset = config.tick_size*config.sl_buffer_ticks
+    r.position_sizer = lambda mode,order,entry: position_size(
+        config,scenario,config.capital+realized,entry,order["sl"],order["direction"])
 
     def mark(i):
         nonlocal realized, peak, dd, dd_pct, counted
@@ -128,7 +175,7 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
         value = config.capital+realized
         p = r.positions[MODE]
         if p:
-            value += (r.fill(MODE,bars[i].close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
+            value += (r.fill(MODE,bars[i].close,-p["direction"])-p["entry_price"])*p["direction"]*p["quantity"]-2*config.commission
         peak = max(peak,value)
         dd = max(dd,peak-value)
         dd_pct = max(dd_pct,(peak-value)/peak*100)
@@ -174,6 +221,7 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
         profit_factor=sum(wins)/-sum(losses) if losses else None, max_drawdown=dd, max_drawdown_pct=dd_pct,
         ambiguous_exits=sum(t["exit_ambiguous"] for t in r.trades),
         end_of_data_exits=sum(t["reason"]=="end_of_data" for t in r.trades),
+        sizing_rejections=sum(o.get("rejection") in ("insufficient_risk_budget","below_minimum_lot") for o in r.order_history),
         average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None)
     result = dict(parameters=scenario,metrics=metrics)
     if detail:

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const form=$("config"), base="historical/optimization";
 const lists=["range_bars","max_range_pips","breakout_pips","body_ratio","rr"];
-const scalars=["min_range_pips","sl_buffer_ticks","capital","quantity","pip_size","tick_size","spread","slippage","commission"];
+const scalars=["min_range_pips","sl_buffer_ticks","capital","quantity","pip_size","tick_size","spread","slippage","commission","contract_size","lot_step","min_lot","max_lot"];
 let job={status:"idle"}, offset=0, initialized=false, busy=false;
 const fmt=n=>n==null?"—":Number(n).toFixed(2);
 const stamp=n=>n===null?"—":new Date(n*1000).toISOString();
@@ -14,7 +14,9 @@ async function api(path,options){
 }
 function load(c){
   for(const k of lists)form.elements[k].value=c[k].map(x=>k==="body_ratio"?Math.round(x*10000)/100:x).join(", ");
-  for(const k of scalars)form.elements[k].value=c[k];
+  for(const k of scalars)form.elements[k].value=c[k]??({contract_size:100,lot_step:.01,min_lot:.01,max_lot:100}[k]);
+  for(const cb of form.querySelectorAll('[name=sizing_modes]'))cb.checked=(c.sizing_modes||["fixed_volume"]).includes(cb.value);
+  form.elements.risk_percent.value=(c.risk_percent||[1]).join(", ");
   for(const k of ["start","end"])form.elements[k].value=dates(c[k]);
   $("oosEnabled").checked=c.validation_start!=null || !job.id;
   form.elements.validation_top.value=c.validation_top||10;
@@ -31,6 +33,9 @@ function config(){
     c[k]=tokens.map(x=>Number(x)/(k==="body_ratio"?100:1));
   }
   for(const k of scalars)c[k]=Number(form.elements[k].value);
+  c.sizing_modes=Array.from(form.querySelectorAll('[name=sizing_modes]:checked'),x=>x.value);
+  c.risk_percent=form.elements.risk_percent.value.split(",").map(x=>Number(x.trim()));
+  if(!c.sizing_modes.length||c.risk_percent.some(x=>!Number.isFinite(x)||x<=0||x>100))throw Error("Select sizing modes and valid risk percentages");
   for(const k of ["start","end"])c[k]=Date.parse(form.elements[k].value+"T00:00:00Z")/1000+(k==="end"?86340:0);
   c.validation_start=$("oosEnabled").checked?Date.parse(form.elements.validation_start.value+"T00:00:00Z")/1000:null;
   c.validation_top=Number(form.elements.validation_top.value);
@@ -49,7 +54,7 @@ function defaultSplit(){
 }
 $("splitDefault").onclick=()=>{defaultSplit();count();};
 form.elements.end.addEventListener("change",()=>{defaultSplit();count();});
-function count(){try{$("total").textContent=lists.reduce((n,k)=>n*config()[k].length,1).toLocaleString()+" ترکیب";}catch(e){$("total").textContent=e.message;}}
+function count(){try{$("total").textContent=(()=>{const c=config();return lists.reduce((n,k)=>n*c[k].length,1)*c.sizing_modes.reduce((n,m)=>n+(m==="fixed_volume"?1:c.risk_percent.length),0);})().toLocaleString()+" ترکیب";}catch(e){$("total").textContent=e.message;}}
 form.addEventListener("input",count);
 function active(){return ["running","pausing","stopping"].includes(job.status);}
 function render(){
@@ -72,7 +77,7 @@ async function poll(){
   render();
   if(previous!==job.done&&job.done)await table();
 }
-function record(r){const p=r.parameters,m=r.metrics;return [r.id,p.range_bars,p.max_range_pips,p.breakout_pips,p.body_ratio*100,p.rr,m.trades,fmt(m.win_rate),fmt(m.net_profit),fmt(m.profit_factor),fmt(m.max_drawdown),fmt(m.max_drawdown_pct),m.ambiguous_exits];}
+function record(r){const p=r.parameters,m=r.metrics;return [r.id,p.range_bars,p.max_range_pips,p.breakout_pips,p.body_ratio*100,p.rr,p.sizing_mode||"fixed_volume",p.risk_percent??"",m.sizing_rejections??0,m.trades,fmt(m.win_rate),fmt(m.net_profit),fmt(m.profit_factor),fmt(m.max_drawdown),fmt(m.max_drawdown_pct),m.ambiguous_exits];}
 async function table(){
   if(!job.id)return;
   const rows=await api("/"+job.id+"/results?offset="+offset+"&sort="+$("sort").value);
@@ -96,5 +101,5 @@ $("sort").onchange=()=>wrap(async()=>{offset=0;await table();});
 $("prev").onclick=()=>wrap(async()=>{offset=Math.max(0,offset-100);await table();});
 $("next").onclick=()=>wrap(async()=>{offset+=100;await table();});
 $("refresh").onclick=()=>wrap(table);
-$("export").onclick=()=>wrap(async()=>{const rows=await api("/"+job.id+"/results?limit=5000&sort="+$("sort").value);download("HPR-range-optimization-"+job.id+".csv","id,range_bars,max_range_pips,breakout_pips,body_percent,rr,trades,win_rate,net_profit,profit_factor,max_drawdown,max_drawdown_pct,ambiguous_exits\n"+rows.map(r=>record(r).join(",")).join("\n"),"text/csv");download("HPR-range-optimization-"+job.id+"-metadata.json",JSON.stringify(job,null,2),"application/json");});
+$("export").onclick=()=>wrap(async()=>{const rows=await api("/"+job.id+"/results?limit=20000&sort="+$("sort").value);download("HPR-range-optimization-"+job.id+".csv","id,range_bars,max_range_pips,breakout_pips,body_percent,rr,sizing_mode,risk_percent,sizing_rejections,trades,win_rate,net_profit,profit_factor,max_drawdown,max_drawdown_pct,ambiguous_exits\n"+rows.map(r=>record(r).join(",")).join("\n"),"text/csv");download("HPR-range-optimization-"+job.id+"-metadata.json",JSON.stringify(job,null,2),"application/json");});
 (async function loop(){if(!busy){try{await poll();}catch(e){$("status").textContent=e.message;}}setTimeout(loop,2000);})();

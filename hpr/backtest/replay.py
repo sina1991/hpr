@@ -146,15 +146,22 @@ class Replay:
         if validate and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
+        sizing = {}
+        if getattr(self,"position_sizer",None):
+            sizing = self.position_sizer(mode,order,entry)
+            if sizing.get("rejection"):
+                self.finish_order(mode,"rejected",rejection=sizing["rejection"])
+                return
+            order.update(sizing)
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
-                                  quantity=self.configs[mode].quantity,side="long" if d==1 else "short")
+                                  quantity=sizing.get("quantity",self.configs[mode].quantity),side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
     def close_trade(self, mode, stamp, price, reason, *, evidence="observed", ambiguous=False):
         p=self.positions[mode]
         if not p: return
         exit_price=self.fill(mode,price,-p["direction"])
-        gross=(exit_price-p["entry_price"])*p["direction"]*self.configs[mode].quantity
+        gross=(exit_price-p["entry_price"])*p["direction"]*p["quantity"]
         self.trades.append(dict(p,status="closed",exit_time=stamp,exit_price=exit_price,
                                 duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.configs[mode].commission,
                                 net_profit=gross-2*self.configs[mode].commission,reason=reason,

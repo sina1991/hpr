@@ -2,6 +2,7 @@
 // Report data comes only from the selected, account-scoped persisted job.
 (() => {
 const colors=["#38bdf8","#34d399","#f59e0b","#c084fc","#f472b6"];
+const sizing=p=>(p.sizing_mode||"fixed_volume")+(p.risk_percent!=null?" · "+p.risk_percent+"%":"");
 const fields={range_bars:"Range candles",max_range_pips:"Max range pip",breakout_pips:"Breakout pip",body_ratio:"Body %",rr:"R:R"};
 let report=null, tradeDetail=null, candlePage=null, chartCenter=null;
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
@@ -31,7 +32,7 @@ function summary(){
     "ترکیب بدون معامله: "+rs.filter(r=>r.metrics.trades===0).length,
     "بازه درخواستی: "+time(c.start)+" → "+time(c.end)]);
   block("کیفیت داده",[d.symbol+" · "+d.source+" · "+d.period,...coverage(d,c.start,c.end),"شکاف‌ها شامل تعطیلی بازار نیز هستند؛ به‌تنهایی نشانه خطای داده نیستند."]);
-  block("محیط اجرا",["Capital: $"+c.capital+" · Quantity: "+c.quantity,"Pip: "+c.pip_size+" · Tick: "+c.tick_size+" · Buffer: "+c.sl_buffer_ticks,
+  block("محیط اجرا",["Capital: $"+c.capital+" · Fixed Quantity: "+c.quantity,"Sizing: "+(c.sizing_modes||["fixed_volume"]).join(", ")+" · Risk %: "+(c.risk_percent||[1]).join(", "),"Contract / step / min / max: "+[c.contract_size??100,c.lot_step??.01,c.min_lot??.01,c.max_lot??100].join(" / "),"Pip: "+c.pip_size+" · Tick: "+c.tick_size+" · Buffer: "+c.sl_buffer_ticks,
     "Spread: "+c.spread+" · Slippage: "+c.slippage+" · Commission/side: $"+c.commission,"SL Based · یک معامله · بدون Swap/Margin","SL مقدم بر TP در برخورد مبهم M1. Drawdown بر مبنای Close؛ قیمت Ask واقعی نداریم."]);
   if(c.validation_start!=null){
     block("آموزش",["تا "+time(c.validation_start-60),...coverage(d.training,c.start,c.validation_start-60)]);
@@ -40,11 +41,11 @@ function summary(){
   }
   block("ملاحظات",["نتایج شبیه‌سازی تاریخی هستند، نه پیش‌بینی آینده.","هزینه صفر عملکرد واقعی بروکر را نشان نمی‌دهد.","نتایج بدون معامله یا تعداد معاملات کم قابل اتکا نیستند.","بستن اجباری در پایان هر بخش جداگانه گزارش می‌شود."]);
   $("validationSummary").textContent=c.validation_start==null?"این آزمایش تقسیم خارج از نمونه ندارد؛ برای OOS یک آزمایش جدید با تقسیم تاریخ اجرا کنید.":j.done!==j.total?"آموزش کامل نشده؛ هنوز انتخاب نهایی معتبر نیست.":`OOS: ${vs.length}/${j.validation_total??0} · ترکیب سودآور در اعتبارسنجی: ${vs.filter(r=>r.validation.metrics.net_profit>0).length}/${vs.length} · رتبه ثابت آموزش`;
-  cells($("validationTable"),["Rank","ID","Train trades","Train net $","Train win %","Train PF","Train DD $","Train DD %","Train ambig.","Train EOD","OOS trades","OOS net $","OOS win %","OOS PF","OOS DD $","OOS DD %","OOS ambig.","OOS EOD","Detail"],vs.map(r=>[r.rank,r.id,...stats(r.training.metrics),...stats(r.validation.metrics)]),(tr,i)=>{
+  cells($("validationTable"),["Rank","ID","Sizing","Train trades","Train net $","Train win %","Train PF","Train DD $","Train DD %","Train ambig.","Train EOD","OOS trades","OOS net $","OOS win %","OOS PF","OOS DD $","OOS DD %","OOS ambig.","OOS EOD","Detail"],vs.map(r=>[r.rank,r.id,sizing(r.training.parameters),...stats(r.training.metrics),...stats(r.validation.metrics)]),(tr,i)=>{
     const td=el("td"),b=el("button","نمایش");b.type="button";b.onclick=()=>{ window.selectOptimizationResult(vs[i].id,"validation");};td.append(b);tr.append(td);
   });
   const top=rs.filter(r=>r.metrics.trades>0).slice(0,20);
-  cells($("topTable"),["ID","Range","Max Pip","Break Pip","Body %","RR","Trades","Net $","Win %","PF","DD $","DD %","Ambig.","EOD"],top.map(r=>[r.id,...Object.keys(fields).map(k=>value(k,r.parameters[k])),...stats(r.metrics)]));
+  cells($("topTable"),["ID","Range","Max Pip","Break Pip","Body %","RR","Sizing","Trades","Net $","Win %","PF","DD $","DD %","Ambig.","EOD"],top.map(r=>[r.id,...Object.keys(fields).map(k=>value(k,r.parameters[k])),sizing(r.parameters),...stats(r.metrics)]));
   $("validationCsv").disabled=!vs.length;
   $("chartPhase").options[1].disabled=!vs.length;
   $("chartPhase").value="training";
@@ -57,14 +58,17 @@ function heatFilters(){
   const x=$("heatX").value,y=$("heatY").value;
   if(x===y){$("heatY").value=Object.keys(fields).find(k=>k!==x);}
   clear("heatFilters");
+  const modeLabel=el("label","Sizing/Risk "),modeSelect=el("select");modeSelect.id="heatSizing";
+  const modes=[...new Set(report.training.map(r=>sizing(r.parameters)))];
+  options(modeSelect,modes.map(v=>[v,v]));modeSelect.onchange=heat;modeLabel.append(modeSelect);$("heatFilters").append(modeLabel);
   for(const k of Object.keys(fields).filter(k=>k!==$("heatX").value&&k!==$("heatY").value)){
     const label=el("label",fields[k]+" "),s=el("select");s.dataset.field=k;options(s,[["all","همه"],...report.job.config[k].slice().sort((a,b)=>a-b).map(v=>[v,value(k,v)])]);s.onchange=heat;label.append(s);$("heatFilters").append(label);
   }heat();
 }
 function heat(){
   const x=$("heatX").value,y=$("heatY").value,metric=$("heatMetric").value;
-  const filters=Array.from($("heatFilters").querySelectorAll("select")).filter(n=>n.value!=="all");
-  const rows=report.training.filter(r=>filters.every(n=>r.parameters[n.dataset.field]===Number(n.value)));
+  const filters=Array.from($("heatFilters").querySelectorAll("select")).filter(n=>n.dataset.field&&n.value!=="all");
+  const rows=report.training.filter(r=>sizing(r.parameters)===$("heatSizing").value&&filters.every(n=>r.parameters[n.dataset.field]===Number(n.value)));
   const xs=report.job.config[x].slice().sort((a,b)=>a-b),ys=report.job.config[y].slice().sort((a,b)=>a-b);
   const groups=new Map();
   for(const r of rows){const key=r.parameters[x]+":"+r.parameters[y];if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
@@ -104,7 +108,7 @@ async function equity(){
   const g=plot("equityPlot",min,max,money),x=t=>g.l+(t-first)/Math.max(1,last-first)*(g.w-g.l-g.r);
   for(let i=0;i<5;i++){const t=first+(last-first)*i/4;g.root.append(svg("text",{x:x(t),y:g.h-12,"text-anchor":"middle",fill:"currentColor","font-size":11},(last-first<172800?stamp(t).slice(5,16).replace("T"," "):stamp(t).slice(0,10))));}
   clear("equityLegend");series.forEach((s,i)=>{const path=svg("polyline",{points:s.map(p=>x(p.time).toFixed(2)+","+g.y(p.equity).toFixed(2)).join(" "),fill:"none",stroke:colors[i],"stroke-width":2});path.append(svg("title",{},"#"+selected[i]));g.root.append(path);
-    const p=el("p","#"+selected[i]+" · "+phase+" · Net $"+money(results[i].metrics.net_profit)+" · DD $"+money(results[i].metrics.max_drawdown)+" · Trades "+results[i].metrics.trades);p.style.color=colors[i];$("equityLegend").append(p);});
+    const p=el("p","#"+selected[i]+" · "+sizing(results[i].parameters)+" · "+phase+" · Net $"+money(results[i].metrics.net_profit)+" · DD $"+money(results[i].metrics.max_drawdown)+" · Trades "+results[i].metrics.trades);p.style.color=colors[i];$("equityLegend").append(p);});
 }
 function exitBar(t){return t.exit_evidence==="m1_range"||t.reason==="end_of_data"?t.exit_time-60:t.exit_time;}
 function selectedTrade(){return tradeDetail?.trades[Number($("tradeSelect").value)];}
@@ -112,7 +116,7 @@ async function tradeLoad(){
   const id=Number($("tradeScenario").value),phase=$("chartPhase").value;if(!Number.isInteger(id)||id<1)throw Error("Scenario ID نامعتبر");
   const detail=await api("/"+report.job.id+"/result/"+id+"?phase="+phase);tradeDetail={...detail,id,phase};candlePage=null;
   options($("tradeSelect"),detail.trades.map((t,i)=>[i,"#"+(i+1)+" "+(t.direction===1?"Buy":"Sell")+" "+time(t.entry_time)+" "+t.reason]));
-  cells($("tradeTable"),["#","Side","Entry UTC","Entry","SL","TP","Exit UTC","Exit","Reason","Net $","Evidence"],detail.trades.map((t,i)=>[i+1,t.direction===1?"Buy":"Sell",time(t.entry_time),t.entry_price,t.sl,t.tp,time(t.exit_time),t.exit_price,t.reason,money(t.net_profit),t.exit_evidence+(t.exit_ambiguous?" · ambiguous":"")]),(row,i)=>{
+  cells($("tradeTable"),["#","Side","Entry UTC","Entry","SL","TP","Exit UTC","Exit","Reason","Units","Lots","Balance at entry","Risk target $","Planned SL loss $","Net $","Evidence"],detail.trades.map((t,i)=>[i+1,t.direction===1?"Buy":"Sell",time(t.entry_time),t.entry_price,t.sl,t.tp,time(t.exit_time),t.exit_price,t.reason,t.quantity,t.lots??"—",money(t.balance_at_entry),money(t.risk_target),money(t.planned_stop_loss),money(t.net_profit),t.exit_evidence+(t.exit_ambiguous?" · ambiguous":"")]),(row,i)=>{
     row.onclick=()=>wrap(async()=>{$("tradeSelect").value=i;await showTrade("entry");});
   });
   if(!detail.trades.length){$("tradeInfo").textContent="معامله‌ای وجود ندارد.";clear("candlePlot");return;}
@@ -120,7 +124,7 @@ async function tradeLoad(){
 }
 async function showTrade(where){
   const t=selectedTrade();if(!t)return;
-  $("tradeInfo").textContent="#"+tradeDetail.id+" · "+tradeDetail.phase+" · "+(t.direction===1?"Buy":"Sell")+" · Entry "+t.entry_price+" · SL "+t.sl+" · TP "+t.tp+" · Exit "+t.exit_price+" · "+t.reason+" · P/L $"+money(t.net_profit)+(t.exit_ambiguous?" · SL/TP ambiguous":"")+" · "+t.exit_evidence;
+  $("tradeInfo").textContent="#"+tradeDetail.id+" · "+tradeDetail.phase+" · "+(t.direction===1?"Buy":"Sell")+" · Entry "+t.entry_price+" · SL "+t.sl+" · TP "+t.tp+" · Exit "+t.exit_price+" · "+t.reason+" · Units "+t.quantity+" · Lots "+(t.lots??"—")+" · Target $"+money(t.risk_target)+" · Planned SL $"+money(t.planned_stop_loss)+" · P/L $"+money(t.net_profit)+(t.exit_ambiguous?" · SL/TP ambiguous":"")+" · "+t.exit_evidence;
   Array.from($("tradeTable").querySelectorAll("tbody tr")).forEach((row,i)=>row.dataset.selected=String(i===Number($("tradeSelect").value)));
   chartCenter=where==="exit"?exitBar(t):t.entry_time;
   await candles(chartCenter);
@@ -166,5 +170,5 @@ $("candleNext").onclick=()=>wrap(()=>candles((candlePage?.candles.at(-1).time??c
 $("chartPhase").onchange=()=>{tradeDetail=null;candlePage=null;clear("equityPlot");clear("equityLegend");clear("candlePlot");clear("tradeTable");clear("tradeSelect");$("tradeInfo").textContent="بازه انتخاب شد؛ نمایش را دوباره اجرا کنید.";};
 $("reportJson").onclick=()=>download("HPR-report-"+report.job.id+".json",JSON.stringify(report,null,2),"application/json");
 $("reportPrint").onclick=()=>window.print();
-$("validationCsv").onclick=()=>{const cols=["trades","net_profit","win_rate","profit_factor","max_drawdown","max_drawdown_pct","ambiguous_exits","end_of_data_exits"];download("HPR-OOS-"+report.job.id+".csv",["rank,id,"+Object.keys(fields).join(",")+","+cols.map(x=>"train_"+x).join(",")+","+cols.map(x=>"oos_"+x).join(","),...report.validation.map(r=>[r.rank,r.id,...Object.keys(fields).map(k=>r.training.parameters[k]),...cols.map(k=>r.training.metrics[k]??""),...cols.map(k=>r.validation.metrics[k]??"")].join(","))].join("\n"),"text/csv");};
+$("validationCsv").onclick=()=>{const cols=["trades","net_profit","win_rate","profit_factor","max_drawdown","max_drawdown_pct","ambiguous_exits","end_of_data_exits"];download("HPR-OOS-"+report.job.id+".csv",["rank,id,sizing_mode,risk_percent,"+Object.keys(fields).join(",")+","+cols.map(x=>"train_"+x).join(",")+","+cols.map(x=>"oos_"+x).join(","),...report.validation.map(r=>[r.rank,r.id,r.training.parameters.sizing_mode||"fixed_volume",r.training.parameters.risk_percent??"",...Object.keys(fields).map(k=>r.training.parameters[k]),...cols.map(k=>r.training.metrics[k]??""),...cols.map(k=>r.validation.metrics[k]??"")].join(","))].join("\n"),"text/csv");};
 })();

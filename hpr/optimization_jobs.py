@@ -12,7 +12,7 @@ import uuid
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from .backtest.reader import read_bars
-from .backtest.optimization import OptimizationConfig, VERSION, candidates, qualify, evaluate, snapshot
+from .backtest.optimization import OptimizationConfig, VERSION, MAX_SCENARIOS, candidates, qualify, evaluate, snapshot
 from .historical import BACKTEST_SLOT, day_stamp
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,8 @@ class OptimizationJobs:
                  if info["last"] is not None else datetime.now(timezone.utc).date())
         start,end = history_range(3,today)
         return OptimizationConfig(start=max(0,day_stamp(start)),end=day_stamp(end)-60,
+                                  sizing_modes=["initial_risk","equity_risk"],
+                                  contract_size=100 if self.history.symbol=="XAUUSD" else 100000,
                                   pip_size=.01 if self.history.symbol=="XAUUSD" else .0001,
                                   tick_size=.001 if self.history.symbol=="XAUUSD" else .00001).model_dump()
 
@@ -139,7 +141,7 @@ class OptimizationJobs:
                 if scenario["range_bars"] != last_window:
                     last_window = scenario["range_bars"]
                     rows = candidates(bars,last_window,config.pip_size)
-                key = tuple(v for k,v in scenario.items() if k!="rr")
+                key = tuple(scenario[k] for k in ("range_bars","max_range_pips","breakout_pips","body_ratio"))
                 if key != last_filter:
                     signals = qualify(rows,config,scenario)
                     last_filter = key
@@ -183,7 +185,7 @@ class OptimizationJobs:
             row = self.row(owner,job)
             status = row["status"]
             if action == "resume":
-                if status != "paused" or row["version"] != VERSION:
+                if status != "paused" or row["version"] not in (1, VERSION):
                     raise HTTPException(409,"Job cannot be resumed")
                 if not BACKTEST_SLOT.acquire(blocking=False):
                     raise HTTPException(409,"Another historical backtest is running")
@@ -232,7 +234,7 @@ class OptimizationJobs:
             saved = db.execute(f"SELECT payload FROM {table} WHERE job=? AND scenario=?",(job,scenario)).fetchone()
         if not saved:
             raise HTTPException(404,"Result not found")
-        if row["version"] != VERSION:
+        if row["version"] not in (1, VERSION):
             raise HTTPException(409,"Result uses a different engine version")
         if not BACKTEST_SLOT.acquire(blocking=False):
             raise HTTPException(409,"Pause or finish running backtests before inspecting trades")
@@ -279,7 +281,7 @@ def register(app,history,account,render_page):
         return jobs.action(account(request),job,action)
 
     @app.get("/historical/optimization/{job}/results")
-    def results(request: Request,job: str,offset: int=Query(0,ge=0),limit: int=Query(100,ge=1,le=5000),
+    def results(request: Request,job: str,offset: int=Query(0,ge=0),limit: int=Query(100,ge=1,le=MAX_SCENARIOS),
                 sort: Literal["profit","drawdown","win_rate","trades"]="profit"):
         return jobs.results(account(request),job,offset,limit,sort)
 
@@ -303,5 +305,5 @@ def register(app,history,account,render_page):
             row = jobs.row(owner,job)
             if row["status"] in ("running","pausing","stopping"):
                 raise HTTPException(409,"Pause or finish the job for a consistent report")
-            return dict(job=row,training=jobs.results(owner,job,0,5000),
+            return dict(job=row,training=jobs.results(owner,job,0,MAX_SCENARIOS),
                         validation=jobs.validation(owner,job))
