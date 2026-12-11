@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class FinalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: int = Field(ge=1)
+    advanced_run: str | None = Field(default=None, max_length=32)
+    costs: tuple[float, float, float] | None = None
     start: int = Field(ge=0)
     end: int = Field(ge=0)
     filters: RankingFilters = Field(default_factory=RankingFilters)
@@ -89,6 +91,8 @@ class OptimizationJobs:
                     (result["id"],result["config"]["validation_min_trades"])).fetchone()[0]
                 result["validation_done"] = db.execute("SELECT COUNT(*) FROM validation_results WHERE job=?",(result["id"],)).fetchone()[0]
             result["validation_total"] = min(eligible,result["config"]["validation_top"]) if result["done"]==result["total"] else None
+            if result["validation_done"] and result["status"] == "finished":
+                result["validation_total"] = max(result["validation_total"] or 0, result["validation_done"])
         return result
 
     def load(self, config):
@@ -260,10 +264,32 @@ class OptimizationJobs:
                 raise HTTPException(409,"Finish a compatible optimization first")
             if request.start<=row["config"]["end"] or request.end<request.start or request.start%60 or request.end%60 or request.end-request.start>=32*86400:
                 raise HTTPException(400,"Final interval must be strictly after selection, aligned to M1, at most 32 days")
-            ranking=self.ranking(owner,job,request.filters)
-            selected=next((r for r in ranking["rows"] if r["id"]==request.scenario),None)
-            if selected is None:
-                raise HTTPException(400,"Select an eligible ranked scenario")
+            if request.advanced_run:
+                with self.db() as db:
+                    saved_run = db.execute(
+                        "SELECT spec,report FROM advanced_runs WHERE job=? AND id=? AND status='finished'",
+                        (job, request.advanced_run)).fetchone()
+                    saved_training = db.execute(
+                        "SELECT payload FROM results WHERE job=? AND scenario=?", (job,request.scenario)).fetchone()
+                if not saved_run or not saved_training:
+                    raise HTTPException(400,"Select a completed Advanced Selection scenario")
+                advanced = json.loads(saved_run["report"])
+                costs = request.costs if request.costs is not None else tuple(advanced["baseline"])
+                oos = next((r["metrics"] for r in advanced["results"]
+                            if r["id"] == request.scenario and tuple(r["costs"]) == costs), None)
+                if oos is None:
+                    raise HTTPException(400,"Selected scenario and costs require completed OOS")
+                selected = dict(**json.loads(saved_training["payload"]), score=None, oos=oos)
+                provenance = dict(advanced_run=request.advanced_run, costs=costs,
+                                  selection_spec=json.loads(saved_run["spec"]))
+            else:
+                if request.costs is not None:
+                    raise HTTPException(400,"Custom holdout costs require an Advanced Selection run")
+                ranking=self.ranking(owner,job,request.filters)
+                selected=next((r for r in ranking["rows"] if r["id"]==request.scenario),None)
+                if selected is None:
+                    raise HTTPException(400,"Select an eligible ranked scenario")
+                provenance = {}
             if not BACKTEST_SLOT.acquire(blocking=False):
                 raise HTTPException(409,"Another historical backtest is running")
             try:
@@ -279,9 +305,11 @@ class OptimizationJobs:
                 # within three calendar days of the requested bounds.
                 if not bars or bars[0].time-request.start>3*86400 or request.end-bars[-1].time>3*86400:
                     raise HTTPException(400,"Final data unavailable or incomplete; download the requested dates first")
+                if provenance:
+                    config = config.model_copy(update=dict(zip(("spread","slippage","commission"), costs)))
                 params=selected["parameters"]
                 result=evaluate(bars,config,params,qualify(candidates(bars,params["range_bars"],config.pip_size),config,params),detail=True)
-                payload=dict(scenario=request.scenario,filters=request.filters.model_dump(),score=selected["score"],
+                payload=dict(**provenance,scenario=request.scenario,filters=None if provenance else request.filters.model_dump(),score=selected["score"],
                     selection_training=selected["metrics"],selection_oos=selected["oos"],parameters=params,
                     start=request.start,end=request.end,data=snapshot(bars),version=VERSION,result=result,
                     warning="Final holdout used once for this job; choosing another scenario after observing it invalidates independence.")
@@ -326,6 +354,8 @@ def register(app,history,account,render_page):
     from typing import Literal
     from fastapi import Query
     jobs = OptimizationJobs(history)
+    from .advanced_jobs import register_advanced
+    register_advanced(app, jobs, account)
 
     @app.get("/historical/optimization",response_class=HTMLResponse)
     def page(request: Request):

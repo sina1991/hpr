@@ -1,6 +1,6 @@
 "use strict";
 (()=>{
-let current=null,ranking=null,final=null;
+let current=null,ranking=null,final=null,advancedChoice=null;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
 const label={overall:"Best Overall",profit:"Best Profit",low_drawdown:"Best Low Drawdown",stability:"Best Stability",oos:"Best Out-of-Sample"};
 const params=p=>[p.range_bars+" bars",p.max_range_pips+" max pip",p.breakout_pips+" breakout pip",Math.round(p.body_ratio*100)+"% body","RR "+p.rr,p.sizing_mode||"fixed_volume",p.risk_percent==null?"":p.risk_percent+"% risk"].filter(Boolean).join(" · ");
@@ -11,6 +11,7 @@ function filters(){
 }
 function status(s){$("rankStatus").textContent=s;}
 function viewRanking(){
+ advancedChoice=null;
  const r=ranking;
  status(r.eligible+" / "+r.total+" واجد شرایط · رد شده: "+Object.entries(r.rejected).map(([k,v])=>k+"="+v).join(" · "));
  $("rankWeights").textContent="وزن مؤثر: "+Object.entries(r.weights).map(([k,v])=>k+" "+(100*v/Object.values(r.weights).reduce((a,b)=>a+b,0)).toFixed(1)+"%").join(" · ")+(r.omitted.length?" · حذف به علت نبود داده یا انتخاب کاربر: "+r.omitted.join(", "):"")+" · Stability: R² روند صعودی سرمایه پس از معاملات بسته‌شده؛ نه نوسان لحظه‌ای.";
@@ -40,7 +41,7 @@ function plot(points){
  node("text",{x:70,y:240,fill:"currentColor","font-size":12},dates(first));node("text",{x:850,y:240,fill:"currentColor","text-anchor":"end","font-size":12},dates(last));$("finalPlot").append(svg);
 }
 function showFinal(){
- $("finalSummary").replaceChildren();$("finalRun").disabled=!!final||!ranking?.eligible;$("finalExport").disabled=!final;
+ $("finalSummary").replaceChildren();$("finalRun").disabled=!!final||(!ranking?.eligible&&!advancedChoice);$("finalExport").disabled=!final;
  if(!final){$("finalStatus").textContent="هنوز آزمون نهایی اجرا نشده است.";return;}
  $("finalStatus").textContent="قفل شده · Scenario #"+final.scenario+" · "+dates(final.start)+" تا "+dates(final.end)+" · هیچ انتخاب مجددی برای این Job مجاز نیست.";
  card($("finalSummary"),"Training", [metric(final.selection_training)]);
@@ -48,7 +49,7 @@ function showFinal(){
  card($("finalSummary"),"Final Holdout",[metric(final.result.metrics),params(final.parameters),"Candles "+final.data.count+" · Gaps "+final.data.gaps,"Actual "+stamp(final.data.first)+" → "+stamp(final.data.last),"SHA256 "+final.data.sha256]);
  plot(final.result.equity_curve);
 }
-window.resetBestScenario=()=>{current=null;ranking=null;final=null;$("rankStatus").textContent="";$("rankWeights").textContent="";for(const id of ["winnerCards","rankTable","finalScenario","finalSummary","finalPlot"])$(id).replaceChildren();$("finalRun").disabled=true;$("rankExport").disabled=true;$("finalExport").disabled=true;};
+window.resetBestScenario=()=>{current=null;ranking=null;final=null;advancedChoice=null;$("rankStatus").textContent="";$("rankWeights").textContent="";for(const id of ["winnerCards","rankTable","finalScenario","finalSummary","finalPlot"])$(id).replaceChildren();$("finalRun").disabled=true;$("rankExport").disabled=true;$("finalExport").disabled=true;};
 window.loadBestScenario=async report=>{
  current=report;const start=report.job.config.end+60;$("finalStart").value=dates(start);
  const end=new Date(start*1000);end.setUTCMonth(end.getUTCMonth()+1);end.setUTCDate(end.getUTCDate()-1);$("finalEnd").value=end.toISOString().slice(0,10);
@@ -57,15 +58,26 @@ window.loadBestScenario=async report=>{
  final=await api("/"+report.job.id+"/final");showFinal();
  status(report.job.status==="finished"?"فیلترها را تعیین و استخراج را اجرا کنید.":"ابتدا همه تست‌ها را کامل کنید.");
 };
+window.selectAdvancedFinal=async (scenario, run, costs)=>{
+ if(current?.job.id!==job.id) await $("loadReport").onclick();
+ if(current?.job.id!==job.id) throw Error("ابتدا گزارش Optimization را بارگذاری کنید.");
+ if(final) throw Error("آزمون نهایی قبلاً برای این Job قفل شده است.");
+ advancedChoice={advanced_run:run,costs};
+ const option=el("option","#"+scenario+" · Advanced Selection");
+ option.value=scenario;
+ $("finalScenario").replaceChildren(option);
+ $("finalRun").disabled=false;
+ $("finalStart").focus();
+};
 $("rankRun").onclick=()=>wrap(async()=>{try{ranking=await api("/"+current.job.id+"/ranking",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(filters())});viewRanking();}catch(e){status(e.message);}});
 for(const id of ["rankMinTrades","rankMinPF","rankMaxDD","rankRequireOOS","rankMinOOS"])$(id).onchange=()=>{ranking=null;$("finalRun").disabled=true;$("rankExport").disabled=true;status("فیلترها تغییر کرده‌اند؛ استخراج را دوباره اجرا کنید.");};
 $("rankExport").onclick=()=>download("HPR-ranking-"+current.job.id+".json",JSON.stringify(ranking,null,2),"application/json");
 $("finalRun").onclick=()=>wrap(async()=>{try{
  const scenario=Number($("finalScenario").value),start=Date.parse($("finalStart").value+"T00:00:00Z")/1000,end=Date.parse($("finalEnd").value+"T00:00:00Z")/1000+86340;
- if(!ranking||!scenario||!Number.isFinite(start)||!Number.isFinite(end))throw Error("ترکیب و تاریخ‌ها را انتخاب کنید.");
+ if((!ranking&&!advancedChoice)||!scenario||!Number.isFinite(start)||!Number.isFinite(end))throw Error("ترکیب و تاریخ‌ها را انتخاب کنید.");
  if(!window.confirm("ترکیب #"+scenario+" و بازه نهایی قفل می‌شوند. ادامه؟"))return;
  $("finalStatus").textContent="در حال اجرای آزمون مستقل...";
- final=await api("/"+current.job.id+"/final",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scenario,start,end,filters:ranking.filters})});showFinal();
+ final=await api("/"+current.job.id+"/final",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scenario,start,end,...(advancedChoice||{filters:ranking.filters})})});showFinal();
  }catch(e){$("finalStatus").textContent=e.message;}});
 $("finalExport").onclick=()=>download("HPR-final-"+current.job.id+".json",JSON.stringify(final,null,2),"application/json");
 })();

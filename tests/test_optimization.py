@@ -218,3 +218,60 @@ def test_final_holdout_locked_and_disjoint(tmp_path,monkeypatch):
     assert client.get(path+"/final",headers=b).status_code==404
     client=TestClient(create_historical_app(tmp_path))
     assert client.get(path+"/final",headers=a).json()==result
+
+
+def test_advanced_exhaustive_oos_with_costs_and_saved_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("HPR_REQUIRE_ACCOUNT", "1")
+    history = HistoricalData(tmp_path/"xauusd-dukascopy"/"candles.sqlite3", "XAUUSD", "dukascopy")
+    candles = bars() + [Candle(b.time+600, b.open, b.high, b.low, b.close) for b in bars()]
+    history.save([(b.time,b.open,b.high,b.low,b.close,None,0) for b in candles])
+    client = TestClient(create_historical_app(tmp_path))
+    alice = {"X-HPR-User": "alice"}
+    base = "/historical/optimization"
+    response = client.post(base+"/start", headers=alice, json=dict(
+        start=0, end=840, validation_start=600, validation_top=1, validation_min_trades=1,
+        range_bars=[2], max_range_pips=[200], breakout_pips=[0], body_ratio=[.5], rr=[1, 2]))
+    assert response.status_code == 200, response.text
+    job_id = response.json()["id"]
+
+    def wait(path, key=None):
+        for _ in range(500):
+            data = client.get(path, headers=alice).json()
+            state = data[key] if key else data
+            if state["status"] != "running":
+                assert state["status"] == "finished", state
+                return state
+            time.sleep(.01)
+        pytest.fail("Background job did not finish")
+
+    wait(base+"/status", "job")
+    path = f"{base}/{job_id}/advanced"
+    response = client.post(path, headers=alice, json=dict(scope="all", spreads=[0, .1]))
+    assert response.status_code == 200, response.text
+    state = wait(path)
+    assert len(state["report"]["rankings"]) == 20
+    assert state["report"]["selected"] == [1, 2]
+    assert len(state["report"]["results"]) == 4
+    assert len(state["report"]["training_diagnostics"]) == 2
+    assert client.get(path, headers={"X-HPR-User":"bob"}).status_code == 404
+    assert client.get("/research/assets/optimization-advanced.js").status_code == 200
+    assert client.get(f"{base}/{job_id}/result/2?phase=validation", headers=alice).status_code == 200
+    client = TestClient(create_historical_app(tmp_path))
+    assert client.get(path, headers=alice).json()["report"] == state["report"]
+
+
+def test_walk_forward_windows_and_deterministic_bootstrap():
+    from hpr.backtest.validation_diagnostics import chronological_folds, bootstrap_profits
+
+    day = 86400
+    candles = [Candle(i*day, 10, 11, 9, 10) for i in range(8)]
+    rolling = list(chronological_folds(candles, 0, 8*day-60, 3, 2, False))
+    anchored = list(chronological_folds(candles, 0, 8*day-60, 3, 2, True))
+    assert [(lower, split) for lower, split, *_ in rolling] == [(0, 3*day), (2*day, 5*day)]
+    assert [(lower, split) for lower, split, *_ in anchored] == [(0, 3*day), (0, 5*day)]
+    for _, split, end, train, test in rolling + anchored:
+        assert train[-1].time < split <= test[0].time <= test[-1].time <= end
+    trades = [{"net_profit": value} for value in (4, -5, 6, 8)]
+    a = bootstrap_profits(trades, 100, 50, 42)
+    assert a == bootstrap_profits(trades, 100, 50, 42)
+    assert a["p05_profit"] <= a["median_profit"]
