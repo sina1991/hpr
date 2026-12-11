@@ -15,6 +15,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
+from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
 
 
 class OptimizationStart(BaseModel):
@@ -65,6 +66,8 @@ def register(app, root, account, render_page, histories):
     app.state.execution_configuration = execution
     optimization = TrainingOptimization(root, store)
     app.state.training_optimization = optimization
+    selection = ScenarioSelection(root,store,optimization)
+    app.state.scenario_selection = selection
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -91,7 +94,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -129,6 +132,8 @@ def register(app, root, account, render_page, histories):
             call(execution.verify_package,owner,job,package)
         if package["stage"]==OPT_STAGE and package["engine_version"]==OPT_ENGINE:
             call(optimization.verify_package,owner,job,package)
+        if package["stage"]==SEL_STAGE and package["engine_version"]==SEL_ENGINE:
+            call(selection.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
     @app.get(prefix + "/api/historical/defaults")
@@ -226,3 +231,25 @@ def register(app, root, account, render_page, histories):
     def optimization_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(optimization.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-optimization-{run}.{format}"'})
+
+    @app.get(prefix + "/api/selection/defaults")
+    def selection_defaults(request: Request):
+        account(request)
+        return dict(config=SelectionInput().normalized(),methods=METHODS,components=COMPONENTS)
+
+    @app.post(prefix + "/api/jobs/{job}/selection/start")
+    def selection_start(job: str,body: SelectionInput,request: Request):
+        return call(selection.start,account(request),job,body)
+
+    @app.post(prefix + "/api/jobs/{job}/selection/{run}/action")
+    def selection_action(job: str,run: str,body: OptimizationAction,request: Request):
+        return call(selection.action,account(request),job,run,body.action)
+
+    @app.get(prefix + "/api/jobs/{job}/selection/{run}/results")
+    def selection_results(job: str,run: str,request: Request,method: str="candidates",mode: Literal["fixed_volume","initial_risk","equity_risk"]="initial_risk",offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200)):
+        return call(selection.page,account(request),job,run,method,mode,offset,limit)
+
+    @app.get(prefix + "/api/jobs/{job}/selection/{run}/export")
+    def selection_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
+        content=call(selection.export,account(request),job,run,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-selection-{run}.{format}"'})

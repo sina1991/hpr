@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script></head>
 <body><main>
-<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۵ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
+<header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۶ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
@@ -103,5 +103,29 @@
 <h3>Equity Curve · مقایسه تا ۵ ترکیب</h3><p>نمونه‌برداری در آخرین Close مشاهده‌شده هر روز UTC؛ Drawdown جدول از Closeهای M1 محاسبه شده است.</p><div id="opt-curves"></div><button id="opt-clear">پاک کردن مقایسه</button>
 <div id="opt-exports" class="hist-actions" hidden><a id="opt-json">گزارش کامل JSON</a><a id="opt-csv">تمام ترکیب‌ها CSV</a><button id="opt-print">چاپ / PDF صفحه</button></div>
 </section></section>
+<section id="selection-controls" hidden>
+<h3>Advanced Scenario Selection · Training Only</h3>
+<p id="sel-info" class="notice"></p>
+<form id="sel-form">
+<fieldset><legend>01 · روش‌های انتخاب</legend><p>همه رتبه‌بندی‌ها بر اساس آموزش و جداگانه برای روش حجم انجام می‌شوند؛ هیچ داده OOS یا Holdout خوانده نمی‌شود.</p><div class="hist-actions"><button type="button" id="sel-all">انتخاب همه متدها</button><button type="button" id="sel-none">پاک کردن انتخاب</button></div><div class="field-grid" id="sel-methods"></div><details id="sel-guide"></details></fieldset>
+<fieldset><legend>02 · فیلتر صلاحیت و دامنه آزمون بعدی</legend><div class="field-grid">
+<label>حداقل تعداد معامله<input id="sel-min_trades" type="number" min="1" required></label>
+<label>حداقل Profit Factor<input id="sel-min_pf" type="number" min="0" step="any" required></label>
+<label>حداکثر Drawdown (%)<input id="sel-max_drawdown_pct" type="number" min="0" step="any" required></label>
+<label>دامنه ارسال به OOS<select id="sel-scope"><option value="top_n">Top N برای هر متد و روش حجم</option><option value="filtered">همه واجد شرایط‌ها</option><option value="profitable">همه سودآورها (اکتشافی)</option><option value="exhaustive">همه سناریوها (اکتشافی)</option></select></label>
+<label>Top N<input id="sel-top_n" type="number" min="1" max="200" required></label>
+<label class="check"><input type="checkbox" id="sel-profitable_only"> فقط سودآور در رتبه‌بندی</label>
+<label class="check"><input type="checkbox" id="sel-allow_lossless"> اجازه عبور PF نامعین در صورت سود مثبت و بدون زیان</label>
+</div><div class="field-grid" id="sel-modes"></div><p class="notice">در دامنه اکتشافی، سناریوهای ردشده نیز با برچسب عدم صلاحیت ارسال می‌شوند؛ حداقل یک سناریو باید از فیلتر عبور کند. اگر هیچ نامزد قابل ارسال نباشد، فقط Final Report مجاز است.</p></fieldset>
+<fieldset><legend>03 · هزینه‌های تنش روی Training</legend><label>افزایش هزینه نسبت به محیط پایه — هر خط: Spread Tick, Slippage Tick, Commission USD/side<textarea id="sel-stress" rows="3" dir="ltr"></textarea></label><p>مثال 2,1,1 یعنی ۲ Tick افزایش Spread، ۱ Tick افزایش Slippage و یک دلار افزایش Commission در هر سمت. حداکثر چهار پروفایل؛ برای هر سناریوی واجد شرایط بک‌تست مجدد واقعی. امتیاز، کمترین سود خالص بین پایه و تنش است. این کار ممکن است طولانی باشد.</p></fieldset>
+<fieldset><legend>04 · وزن Balanced Score</legend><div class="field-grid" id="sel-weights"></div><p>وزن صفر = حذف شاخص؛ امتیاز درصدی نسبی از ۰ تا ۱، مقادیر نامعین سهم صفر دارند. Consensus میانگین رتبه‌های متدهای انتخاب‌شده است؛ Pareto بر اساس سود و Drawdown مستقل از وزن‌هاست.</p></fieldset>
+<div class="hist-actions"><button type="button" id="sel-reset">بازنشانی پیش‌فرض‌ها</button><button id="sel-start" type="submit">اجرای انتخاب سناریوها</button><button id="sel-pause" type="button">Pause</button><button id="sel-resume" type="button">Resume</button><button id="sel-stop" type="button">Stop</button></div>
+</form>
+<p id="sel-message" role="status" aria-live="polite"></p><div id="sel-progress"></div><div id="sel-summary"></div>
+<section id="sel-results" hidden><h3>نتایج انتخاب · نامزدها و رتبه‌بندی</h3>
+<div id="sel-method-summary"></div><div class="hist-actions"><label>نمایش<select id="sel-view"></select></label><label>روش حجم<select id="sel-view-mode"></select></label><button id="sel-prev">صفحه قبل</button><button id="sel-next">صفحه بعد</button><span id="sel-page"></span></div>
+<div class="opt-table-wrap"><table id="sel-table" dir="ltr"></table></div><div id="sel-detail"></div>
+<div class="hist-actions"><a id="sel-json">JSON کامل</a><a id="sel-csv">CSV رتبه‌بندی</a><button id="sel-print">چاپ / PDF صفحه</button></div></section>
+</section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

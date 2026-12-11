@@ -48,7 +48,7 @@ def main():
                 assert "هنوز بسته‌ای وجود ندارد" in page.locator("#incoming").inner_text()
                 job = page.locator("#jobs").input_value()
                 history=historical.state.historical_pipeline.histories["XAUUSD","dukascopy"]
-                start=date(2024,1,15)
+                start=date(2024,2,12)
                 for i in range(10):
                     day=start+timedelta(days=i)
                     rows=[(day_stamp(day)+60*j,2000.,2001.,1999.,2000.5,None,0) for j in range(1440)] if day.weekday()<5 else []
@@ -57,8 +57,8 @@ def main():
                 page.wait_for_function("document.getElementById('hist-end').value !== ''")
                 page.locator("#hist-holdout").uncheck()
                 page.locator("#hist-period").select_option("custom")
-                page.locator("#hist-start").fill("2024-01-15")
-                page.locator("#hist-end").fill("2024-01-25")
+                page.locator("#hist-start").fill("2024-02-12")
+                page.locator("#hist-end").fill("2024-02-22")
                 page.locator("#hist-preview").click()
                 page.get_by_text("تمام روزها قبلاً دریافت شده‌اند؛ دانلود مجدد انجام نمی‌شود.").wait_for()
                 page.locator("#hist-start-button").click()
@@ -144,11 +144,61 @@ def main():
                 page.wait_for_url("**/stages/scenario_selection?job=*")
                 page.locator("#incoming .package").wait_for()
                 assert opt["id"] in page.locator("#incoming").inner_text()
-                assert not errors, errors
+                page.locator("#sel-methods input").last.wait_for()
+                assert page.locator("#sel-methods input:checked").count()==20
+                page.locator("#sel-none").click()
+                assert page.locator("#sel-methods input:checked").count()==0
+                page.locator("#sel-all").click()
+                assert page.locator("#sel-methods input:checked").count()==20
+                page.locator("#sel-start").click()
+                page.get_by_role("button",name="ارسال به Final Report",exact=True).wait_for(timeout=60000)
+                page.locator("#sel-table tr").first.wait_for()
+                assert "0 / 0" in page.locator("#sel-page").inner_text()
+                page.locator("#sel-view").select_option("pareto")
+                page.locator("#sel-start").click()
+                page.locator("#sel-message").get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                selection=historical.state.research_pipeline.overview(sha256(b"alice").hexdigest(),job)["stages"][4]["outgoing"][0]
+                assert selection["decision"]=="no_qualified_strategy"
+                assert selection["payload"]["total"]==3168
+                page.reload()
+                page.get_by_role("button",name="ارسال به Final Report",exact=True).click()
+                page.wait_for_url("**/stages/final_report?job=*")
+                page.locator("#incoming .package").wait_for()
+                assert selection["id"] in page.locator("#incoming").inner_text()
+                # A second, small real-backtest fixture exercises non-empty candidate and cost views.
+                from fastapi.testclient import TestClient
+                from test_pipeline_optimization import setup as opt_setup, start as opt_start, wait as opt_wait
+                from test_pipeline_execution import ALICE, PREFIX, handoff
+                client=TestClient(historical)
+                job2=client.post(PREFIX+"/jobs",json={"name":"Selection positive fixture"},headers=ALICE).json()["id"]
+                opt_setup((Path(root),historical,client,job2),True)
+                opt_start(client,job2)
+                result=opt_wait(client,job2)["outgoing"][0]
+                assert handoff(client,job2,result["id"],"scenario_selection").status_code==200
+                page.goto(url+"stages/scenario_selection?job="+job2)
+                page.locator("#sel-methods input").last.wait_for()
+                page.locator("#sel-min_trades").fill("1")
+                page.locator("#sel-min_pf").fill("0")
+                page.locator("#sel-max_drawdown_pct").fill("100000")
+                page.locator("#sel-profitable_only").uncheck()
+                page.locator("#sel-start").click()
+                page.get_by_role("button",name="ارسال به Out-of-Sample",exact=True).wait_for(timeout=60000)
+                page.locator("#sel-table tr").nth(1).wait_for()
+                page.locator("#sel-view").select_option("cost")
+                page.locator("#sel-view-mode").select_option("initial_risk")
+                page.locator("#sel-table button").first.click()
+                page.locator("#sel-detail pre").wait_for()
+                assert '"profiles"' in page.locator("#sel-detail pre").inner_text()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.set_viewport_size({"width":1280,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.get_by_role("button",name="ارسال به Out-of-Sample",exact=True).click()
+                page.wait_for_url("**/stages/oos?job=*")
+                page.locator("#incoming .package").wait_for()
+                assert not errors, errors
                 browser.close()
-            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 handoff, mobile and desktop passed.")
+            print("Research pipeline browser: prefixed routes, job creation, 10 stages, cached data preview, duplicate request, real snapshot, 1584 strategy combinations, preview/edit/reset/save/duplicate, stage 4 quality pass/fail, 3168 execution combinations, duplicate, stage 5 exhaustive 3168, curves, duplicate and stage 6 selection 20 methods, positive/negative handoffs and cost details, mobile and desktop passed.")
         finally:
             server.should_exit = True
             thread.join(5)
