@@ -1,0 +1,24 @@
+[Unit]
+Description=HPR Historical Data dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/hpr-historical-data
+Environment=HPR_REQUIRE_ACCOUNT=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/hpr-historical-data/.venv/bin/python -m hpr historical-dashboard --port 8769 --root-path /hpr-historical-data --data-dir /var/lib/hpr-historical-data
+StateDirectory=hpr-historical-data
+StateDirectoryMode=0700
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -36,9 +36,9 @@ from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEG
 
 logger = logging.getLogger(__name__)
 
-def create_app(path=None, *, root_path=""):
+def create_app(path=None, *, root_path="", historical=None, historical_root=""):
     path = path or Settings.from_env().db_path
-    live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
+    live_path = path if historical else (os.environ.get("HPR_LIVE_DB_PATH") or path)
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
@@ -48,7 +48,11 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return dashboard_catalog(render_page("dashboard.html"))
+        page = dashboard_catalog(render_page("dashboard.html"))
+        if historical:
+            from .historical_ui import historical_page
+            page = historical_page(page, historical, historical_root)
+        return page
 
     @app.get("/research/strategy-guides", response_class=HTMLResponse)
     def research_strategy_guides():
@@ -62,7 +66,7 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
+        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js", "historical.js",
                         "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "second-pullback-breakout.png", "three-bar-reversal.png", "vwap-reclaim.png", "prior-day-breakout.png", "prior-day-rejection.png", "ema-channel-breakout.png", "bollinger-reentry.png", "trendline-breakout.png", "flag-breakout.png", "failed-outside-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
@@ -164,7 +168,7 @@ def create_app(path=None, *, root_path=""):
     from .backtest.replay import Replay, run_spike, covered_samples
     sessions = {}
     guard = threading.Lock()
-    ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
+    ledger_dir = Path(path).parent if historical else Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
     ledger_path = ledger_dir / "replay-ledger.sqlite3"
 
     chart_preferences_path = ledger_dir / "chart-preferences.sqlite3"
@@ -217,7 +221,8 @@ def create_app(path=None, *, root_path=""):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
         try:
-            return load_settings(preset_directory(request), strategy)
+            defaults = StrategySettings(tick_size=.00001, pip_size=.0001, sl_buffer=.0001) if historical and historical.symbol == "EURUSD" else None
+            return load_settings(preset_directory(request), strategy, defaults=defaults)
         except (OSError, ValueError) as exc:
             logger.exception("Could not read settings for %s", strategy)
             raise HTTPException(503, "Saved strategy settings unavailable") from exc
@@ -318,6 +323,8 @@ def create_app(path=None, *, root_path=""):
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
                      tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
         try:
+            if historical and mode != "m1":
+                raise ValueError("Historical replay requires M1")
             with guard:
                 now=time.monotonic()
                 for key in list(sessions):
@@ -417,19 +424,31 @@ def create_app(path=None, *, root_path=""):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str|None=None,
                  tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
+        mode = mode if mode is not None else ("m1" if historical else "hybrid")
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
                   mode=mode,clock=None,open=0,closed=0,pending=0)
         completed=False
+        historical_slot = False
         try:
+            if historical:
+                from .historical import BACKTEST_SLOT
+                if live or mode != "m1":
+                    raise ValueError("Historical backtest requires closed M1 candles")
+                if len(set(strategies.split(","))) > 4:
+                    raise ValueError("Select up to four strategies for detailed results, or use Compare All for the ranking")
+                historical_slot = BACKTEST_SLOT.acquire(blocking=False)
+                if not historical_slot:
+                    raise HTTPException(409, "Another historical backtest is running")
             # Bound research resource usage; never silently truncate.
             _, latest, _ = Store(path,read_only=True).bounds()
             upper = end if end is not None else latest
-            if upper is None or upper-start > 31*86400:
-                raise ValueError("Select at most 31 days per dashboard run")
+            max_days = 93 if historical else 31
+            if upper is None or upper-start > max_days*86400:
+                raise ValueError(f"Select at most {max_days} days per dashboard run")
             enabled = dict.fromkeys(strategies.split(","))
             bars = read_bars(path, start, upper, include_volume=bool(VOLUME_STRATEGIES.intersection(enabled)))
             detector = SpikeConfig(min_gap,body,location)
@@ -438,6 +457,8 @@ def create_app(path=None, *, root_path=""):
                 raise ValueError("Backtest source must be hybrid or M1")
             if not bars:
                 raise ValueError("no closed candles in selected range")
+            if historical and VOLUME_STRATEGIES.intersection(enabled) and not any(b.tick_volume is not None for b in bars):
+                raise ValueError("This strategy requires verified tick volume; choose a different strategy or a CSV with tick_volume")
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
@@ -473,15 +494,120 @@ def create_app(path=None, *, root_path=""):
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
-            return dict(scan=report,results=results,candles=[{k:v for k,v in asdict(b).items() if k != "tick_volume"} for b in bars],live=live)
+            response = dict(scan=report,results=results,candles=[{k:v for k,v in asdict(b).items() if k != "tick_volume"} for b in bars],live=live)
+            if historical:
+                response["historical"] = dict(symbol=historical.symbol, source=historical.source, period="M1", requested_start=start, requested_end=upper)
+            return response
         except ValueError as exc:
             raise HTTPException(400,str(exc))
         except sqlite3.Error:
             raise HTTPException(503,"Market database unavailable")
 
         finally:
+            if historical_slot:
+                BACKTEST_SLOT.release()
             if not completed:
                 with guard:
                     if key in activity: track(key,status="failed")
+
+    if historical:
+        from .historical import BACKTEST_SLOT, MAX_DAYS, MAX_UPLOAD
+        from starlette.concurrency import run_in_threadpool
+
+        def historical_account(request):
+            return account_id(request) if require_account or account_name(request) else "local"
+
+        @app.get("/historical/status")
+        def historical_status():
+            return historical.info()
+
+        @app.post("/historical/download")
+        def historical_download(request: Request, months: int = 3):
+            historical_account(request)
+            try:
+                return historical.start_download(months)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
+        @app.post("/historical/import")
+        async def historical_import(request: Request):
+            historical_account(request)
+            if request.headers.get("content-type") != "text/csv":
+                raise HTTPException(415, "CSV content required")
+            payload = bytearray()
+            async for chunk in request.stream():
+                payload.extend(chunk)
+                if len(payload) > MAX_UPLOAD:
+                    raise HTTPException(413, "CSV limit is 16 MiB")
+            try:
+                return await run_in_threadpool(historical.import_csv, bytes(payload))
+            except (ValueError, UnicodeError) as exc:
+                raise HTTPException(400, str(exc)) from exc
+
+        comparison = {}
+
+        @app.get("/historical/compare")
+        def historical_comparison(request: Request):
+            owner = historical_account(request)
+            with guard:
+                return dict(comparison.get(owner, {"status": "idle"}))
+
+        def compare_worker(bars, presets, owner):
+            def update(**values):
+                with guard:
+                    comparison[owner].update(values)
+
+            rows = []
+            try:
+                has_volume = any(bar.tick_volume is not None for bar in bars)
+                for name, preset in presets.items():
+                    if name in VOLUME_STRATEGIES and not has_volume:
+                        row = {"strategy": name, "status": "skipped", "reason": "Tick volume unavailable"}
+                    else:
+                        try:
+                            result = run_spike(bars, preset.execution_config(), preset.detector_config(), name,
+                                               strategy_settings={name: preset})
+                            row = {"strategy": name, "status": "finished", "metrics": result["metrics"],
+                                   "data": result["data"], "settings": result["strategy_settings"]}
+                            del result
+                        except ValueError as exc:
+                            row = {"strategy": name, "status": "failed", "reason": str(exc)}
+                    rows.append(row)
+                    update(done=len(rows))
+                rows.sort(key=lambda row: (row["status"] != "finished", -row.get("metrics", {}).get("net_profit", 0)))
+                update(status="finished", rows=rows)
+            except Exception:
+                logger.exception("Historical comparison failed")
+                update(status="failed", rows=rows, error="Comparison failed; see service log")
+            finally:
+                BACKTEST_SLOT.release()
+
+        @app.post("/historical/compare")
+        def compare_historical(request: Request, start: int, end: int):
+            owner = historical_account(request)
+            if end < start or end-start > MAX_DAYS*86400:
+                raise HTTPException(400, "Select at most 93 days")
+            if not BACKTEST_SLOT.acquire(blocking=False):
+                raise HTTPException(409, "Another historical backtest is running")
+            try:
+                bars = read_bars(path, start, end, include_volume=True)
+                if not bars:
+                    raise HTTPException(400, "No closed candles in the selected range")
+                presets = {name: read_preset(request, name) for name in STRATEGY_FIELDS}
+                with guard:
+                    comparison.pop(owner, None)
+                    if len(comparison) >= 16:
+                        comparison.pop(next(iter(comparison)))
+                    comparison[owner] = dict(status="running", done=0, total=len(presets),
+                                             symbol=historical.symbol, source=historical.source, start=start, end=end,
+                                             first=bars[0].time, last=bars[-1].time, count=len(bars), period="M1")
+                threading.Thread(target=compare_worker, args=(bars, presets, owner), daemon=True).start()
+            except (ValueError, sqlite3.Error) as exc:
+                BACKTEST_SLOT.release()
+                raise HTTPException(400, str(exc)) from exc
+            except Exception:
+                BACKTEST_SLOT.release()
+                raise
+            return {"status": "running", "total": len(presets)}
 
     return app

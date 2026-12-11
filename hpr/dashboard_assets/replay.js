@@ -1,5 +1,5 @@
 (() => {
- const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(2);
+ const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(document.body?.dataset?.symbol==='EURUSD'?5:2);
  let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null,playhead=null;
  let showing=false, applied="";
  const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["settings_revision",strategySettingsRevision],["mode",$('replayMode').value]]).toString();

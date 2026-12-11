@@ -7,6 +7,8 @@ Scope: **collector, durable SQLite, read-only internal API only**. No dashboard,
 و [راهنمای استقرار HPR Test](docs/hprtest-fa.md) شروع کنید.
 بخش‌های انگلیسی این README سابقهٔ نصب Collector و پژوهش در نسخه‌های اولیه را پوشش می‌دهند.
 
+[راهنمای نصب و استفادهٔ HPR Historical Data](docs/hpr-historical-data-fa.md)
+
 ## Install on Linux (Python 3.11+)
 
 ```bash

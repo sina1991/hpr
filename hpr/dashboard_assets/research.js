@@ -37,7 +37,7 @@ async function status(){
     const data=await response.json();
     $('status').textContent=data.count+' کندل بسته‌شده';
     if(data.count){
-      if(!$('start').value&&!$('start').dataset.preferenceSet)$('start').value=iso(Math.max(data.first,data.last-3600));
+      if(!$('start').value&&!$('start').dataset.preferenceSet)$('start').value=iso(document.body?.dataset?.historical ? data.first : Math.max(data.first,data.last-3600));
       if(!$('end').value&&!$('end').dataset.preferenceSet)$('end').value=iso(data.last);
     }
   }catch(error){$('status').textContent=error.message}
@@ -163,7 +163,7 @@ const strategyFieldLabels={
   sl_price:['حد ضرر مستقیم · SL',.000001,true], sl_buffer:['فاصلهٔ SL از C1 (دلار)',0],
   min_gap:['حداقل فاصلهٔ Gap (دلار)',0], body:['حداقل نسبت بدنه',0],
   location:['حداقل موقعیت Close',0], capital:['سرمایهٔ شبیه‌سازی (دلار)',.01],
-  quantity:['حجم (اونس)',.001], spread:['Spread',0],
+  quantity:[document.body?.dataset?.symbol==='EURUSD'?'حجم (واحد EUR)':'حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
   inside_wait_bars:['مهلت شکست کندل مادر (کندل)',1],

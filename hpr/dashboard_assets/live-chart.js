@@ -52,5 +52,7 @@
   window.addEventListener('hpr-report',draw);
   $('liveGapStrategy')?.addEventListener('change',refresh);
   window.addEventListener('hpr-strategy-settings-saved',refresh);
-  refresh();setInterval(refresh,5000);
+  window.addEventListener('hpr-historical-loaded',()=>{replaying=false;refresh()});
+  refresh();
+  if(!document.body?.dataset?.historical)setInterval(refresh,5000);
 })();

@@ -3,7 +3,8 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   const shiftToggle=$('chartShift'), crossToggle=$('chartCrosshair'), measureOutput=$('chartMeasure'),autoScale=$('chartAutoScale');
   const rangeOutput=$('chartRange'),rangeStart=$('chartRangeStart'),rangeEnd=$('chartRangeEnd');
   let snapshot=null,busy=false,selected=null,geometry=null,viewCount=240,back=0,cross=null,drag=null,levels=[],drawing=false,measure=null,priceRange=null,scaleDrag=null,suppressClick=false;
-  const fmt=v=>Number(v).toFixed(2);
+  const fx=document.body?.dataset?.symbol==='EURUSD';
+  const fmt=v=>Number(v).toFixed(fx?5:2);
   const time=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
   function showVisibleRange(bars){
     if(!rangeOutput)return;
@@ -73,7 +74,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
     const right=76,top=18,bottom=43,pw=Math.max(1,w-right),ph=h-top-bottom;
     let low=Math.min(...bars.map(b=>b.low)),high=Math.max(...bars.map(b=>b.high));
     if($('showTrades').checked)for(const t of snapshot.levels||[])for(const p of [t.entry_price??t.requested_price,t.sl,t.tp])if(Number.isFinite(p)){low=Math.min(low,p);high=Math.max(high,p)}
-    const pad=Math.max((high-low)*.07,.05);low-=pad;high+=pad;
+    const pad=Math.max((high-low)*.07,fx ? .00005 : .05);low-=pad;high+=pad;
     if(priceRange)({low,high}=priceRange);
     const candleWidth=shiftToggle?.checked&&back===0?pw/2:pw;
     const y=v=>top+(high-v)/(high-low)*ph,step=candleWidth/bars.length,x=i=>(i+.5)*step;
@@ -283,7 +284,7 @@ window.HPRChart = function createChart({ids={}, onSelect=()=>{}, onLive=()=>{}, 
   }
 
   function scalePrice(factor, fraction, low, high){
-    const range=Math.max(.001,Math.min(1e7,(high-low)*factor));
+    const range=Math.max(fx ? .00001 : .001,Math.min(1e7,(high-low)*factor));
     const anchor=high-fraction*(high-low);
     const nextHigh=anchor+fraction*range;
     priceRange={low:nextHigh-range,high:nextHigh};
