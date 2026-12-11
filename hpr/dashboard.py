@@ -36,13 +36,13 @@ from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEG
 
 logger = logging.getLogger(__name__)
 
-def create_app(path=None, *, root_path="", historical=None, historical_root=""):
+def create_app(path=None, *, root_path="", historical=None, historical_root="", pipeline_root=None):
     path = path or Settings.from_env().db_path
     live_path = path if historical else (os.environ.get("HPR_LIVE_DB_PATH") or path)
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
-        page = Path(__file__).with_name(name).read_text(encoding="utf-8")
+        page = (Path(__file__).parent / name).read_text(encoding="utf-8")
         base = escape(root_path.rstrip("/") + "/", quote=True)
         return page.replace('<base href="/">', f'<base href="{base}">', 1)
 
@@ -518,6 +518,9 @@ def create_app(path=None, *, root_path="", historical=None, historical_root=""):
             return account_id(request) if require_account or account_name(request) else "local"
         from .optimization_jobs import register
         register(app, historical, historical_account, render_page)
+        if pipeline_root is not None:
+            from .research_pipeline.api import register as register_pipeline
+            register_pipeline(app, pipeline_root, historical_account, render_page)
 
         @app.get("/historical/status")
         def historical_status():

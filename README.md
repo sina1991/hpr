@@ -330,3 +330,7 @@ order and trade counts. It does not return replay session credentials. Replay
 controls are scoped to the authenticated operator. Keep one dashboard worker
 because both replay sessions and the team activity panel use process memory.
 A replay advances while the operator's browser sends steps.
+
+## HPR Research Pipeline
+
+[معماری](docs/research-pipeline/ARCHITECTURE.md) · [نقشه توسعه](docs/research-pipeline/ROADMAP.md) · [تحویل فاز ۱](docs/research-pipeline/STAGE-01-HANDOFF.md)

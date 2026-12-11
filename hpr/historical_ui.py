@@ -25,7 +25,7 @@ def historical_page(page, history, base):
     page = page.replace('HPR / Gold Research', 'HPR Historical Data').replace('HPR Research</title>', 'HPR Historical Data</title>')
     source_label = {"dukascopy": "Dukascopy BID", "forexsb": "ForexSB", "csv": "CSV"}[source]
     page = page.replace('XAUUSD · M1 · چارت زنده از Collector؛ دادهٔ پژوهش از کپی آزمایشی', f'{symbol} · M1 · {source_label} · UTC')
-    page = page.replace('</header>', '</header><nav class="historical-nav" aria-label="Historical Data navigation"><strong>HPR Historical Data</strong><a href="historical/optimization">Optimization · Range Breakout →</a></nav>' + panel, 1)
+    page = page.replace('</header>', f'</header><nav class="historical-nav" aria-label="Historical Data navigation"><strong>HPR Historical Data</strong><a href="historical/optimization">Optimization · Range Breakout →</a><a href="{root}research-pipeline/">Research Pipeline · گردش پژوهش</a></nav>' + panel, 1)
     page = page.replace('XAUUSD · <span', f'{symbol} · <span').replace('نمودار کندل‌های طلا', 'نمودار کندل‌های تاریخی')
     page = page.replace('id="chartLive">زنده', 'id="chartLive">آخرین دادهٔ تاریخی')
     page = page.replace('<option value="hybrid">ترکیبی · 10s + M1</option>', '').replace('<option value="samples">نمونه‌های 10s</option>', '')

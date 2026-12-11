@@ -1,0 +1,41 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const base = "research-pipeline/api/";
+const activeStage = location.pathname.split("/stages/")[1] || "historical_data";
+let stages = [], current = null, loadSequence = 0;
+const labels = {ready:"آماده اجرا", awaiting_input:"منتظر بسته ورودی", running:"در حال اجرا", paused:"متوقف موقت", failed:"خطا", stopped:"متوقف", completed:"اجرا تکمیل شد", sent:"ارسال شد", ready_to_send:"آماده ارسال", not_eligible:"غیرقابل ارسال", not_evaluated:"ارزیابی نشده", passed:"تأیید", insufficient_data:"داده ناکافی", no_qualified_strategy:"بدون سناریوی واجد شرایط"};
+const label = key => labels[key] || key;
+function el(tag, value, cls) { const n = document.createElement(tag); n.textContent = value; if(cls)n.className=cls; return n; }
+async function api(path, body) {
+ const response = await fetch(base + path, {method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ if(!response.ok) {const error=await response.json().catch(()=>({})); throw Error(error.detail && typeof error.detail==="string"?error.detail:"HTTP "+response.status);}
+ return response.json();
+}
+function message(value) {$("message").textContent=value;}
+function link(stage, job) {return "research-pipeline/stages/"+stage+(job?"?job="+encodeURIComponent(job):"");}
+function renderNav() {
+ $("stages").replaceChildren();
+ stages.forEach((s,i)=>{const a=el("a",String(i+1).padStart(2,"0")+" · "+s.title);a.href=link(s.id,current?.job.id);if(s.id===activeStage)a.setAttribute("aria-current","page");const state=current?.stages.find(x=>x.id===s.id);a.append(el("small",state?label(state.status):"بدون پژوهش"));$("stages").append(a);});
+}
+function renderPackages(id, packages, incoming) {
+ const target=$(id);target.replaceChildren();if(!packages.length){target.append(el("p","هنوز بسته‌ای وجود ندارد"));return;}
+ packages.forEach(p=>{
+ const card=el("article","","package");card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)),el("p","ID: "+p.id+" | Source: "+p.stage+" | Schema: "+p.schema_version+" | Engine: "+p.engine_version,"meta"),el("p","SHA256: "+p.sha256,"meta"));
+ const details=el("details","");details.append(el("summary","مشخصات بسته"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
+ if(!incoming && p.status==="ready_to_send"){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
+ target.append(card);});
+}
+function render() {
+ renderNav();$("stage").hidden=!current;if(!current)return;
+ const s=current.stages.find(x=>x.id===activeStage), spec=stages.find(x=>x.id===activeStage);if(!s)return;
+ $("stage-title").textContent=spec.title;$("stage-status").textContent=label(s.status)+" · مرحله توسعه "+spec.phase;
+ if(s.outgoing.some(p=>p.status==="ready_to_send"))$("stage-status").textContent+=" · اجرای فنی با موفقیت پایان یافت؛ بسته آماده ارسال است."
+ renderPackages("incoming",s.incoming,true);renderPackages("outgoing",s.outgoing,false);
+ $("runs").replaceChildren();if(!s.runs.length)$("runs").append(el("p","هنوز درخواستی ثبت نشده است"));
+ s.runs.forEach(r=>{$("runs").append(el("div",label(r.status)+" · Attempt "+r.attempt+" · "+r.id+(r.error?" · "+r.error:""),"run"));});
+}
+async function load(id) {const seq=++loadSequence;current=null;render();$("job-id").textContent="";if(!id)return;const data=await api("jobs/"+encodeURIComponent(id));if(seq!==loadSequence)return;current=data;$("job-id").textContent="Job: "+id;render();}
+async function refreshJobs(selected) {const jobs=await api("jobs");$("jobs").replaceChildren(new Option("انتخاب پژوهش",""));jobs.forEach(j=>$("jobs").append(new Option(j.name+" · "+j.id.slice(0,8),j.id)));$("jobs").value=selected||"";await load($("jobs").value);}
+$("jobs").addEventListener("change",()=>{const id=$("jobs").value;history.replaceState(null,"",id?location.pathname+"?job="+encodeURIComponent(id):location.pathname);load(id).catch(e=>message(e.message));});
+$("create").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const job=await api("jobs",{name:$("name").value});$("name").value="";history.replaceState(null,"",location.pathname+"?job="+job.id);await refreshJobs(job.id);message("پژوهش ایجاد شد؛ آماده شروع مرحله اول.");}catch(e){message(e.message);}finally{button.disabled=false;}});
+(async()=>{try{stages=await api("stages");renderNav();await refreshJobs(new URLSearchParams(location.search).get("job"));}catch(e){message(e.message);}})();

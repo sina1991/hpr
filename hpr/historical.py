@@ -332,7 +332,7 @@ def create_historical_app(directory, root_path=""):
     def market_app(symbol, source, suffix):
         data = HistoricalData(root / f"{symbol.lower()}-{source}" / "candles.sqlite3", symbol, source)
         return create_app(data.path, historical=data, root_path=root_path.rstrip("/") + suffix,
-                          historical_root=root_path)
+                          historical_root=root_path, pipeline_root=root if not suffix else None)
 
     app = market_app("XAUUSD", "dukascopy", "")
     for symbol, source, suffix in (("XAUUSD", "csv", "/csv"), ("XAUUSD", "forexsb", "/forexsb"),
