@@ -92,3 +92,22 @@ def test_gap_resets_indicator_and_pending():
     assert detector.on_bar(Candle(126*60,*candles[126])) is None
     assert len(detector.bars) == 1
     assert detector.previous_score is None and detector.pending is None
+
+
+def test_unified_gallery_covers_every_dashboard_strategy(tmp_path):
+    from hpr.backtest.replay import STRATEGIES
+    from hpr.research_guides import existing_guides, render_catalog
+
+    client = TestClient(create_app(tmp_path/"market.sqlite", root_path="/hprtest"))
+    gallery = client.get("/research/strategy-guides").text
+    assert f'data-guide-count="{len(STRATEGIES)}"' in gallery
+    assert gallery.count("<article ") == len(STRATEGIES)
+    for kind in STRATEGIES:
+        assert f'<article id="{kind}">' in gallery
+    for _,_,filename,_ in existing_guides():
+        response = client.get(f"/research/assets/{filename}")
+        assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+    offline = render_catalog(offline=True)
+    assert offline.count("<article ") == len(STRATEGIES)
+    assert offline.count("data:image/png;base64,") == len(existing_guides())
+    assert offline.count("<svg ") == len(CATALOG)

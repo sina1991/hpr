@@ -1,8 +1,10 @@
 """Dashboard and offline guide for the executable research catalog."""
 
+from base64 import b64encode
 from functools import lru_cache
-from html import escape
+from html import escape, unescape
 import json
+import re
 from pathlib import Path
 
 from .backtest.research_catalog import CATALOG, FAMILIES, PROFILES
@@ -80,8 +82,45 @@ def chart(kind):
     return "".join(parts)
 
 
-def render_catalog(offline=False, base_path="/"):
+@lru_cache(maxsize=1)
+def existing_guides():
+    """Read names and illustrations from the same template used by strategy tabs."""
+    template = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    titles = dict(re.findall(r'data-strategy="([^"]+)">([^<]+)</button>', template))
+    guides = []
+    for kind, body in re.findall(r'data-strategy-guide="([^"]+)"[^>]*>(.*?)</details>', template, re.S):
+        picture = re.search(r'<img src="research/assets/([a-z0-9-]+[.]png)"', body)
+        caption = re.search(r'<figcaption>(.*?)</figcaption>', body, re.S)
+        if picture is None or caption is None or kind not in titles:
+            raise ValueError(f"Incomplete visual guide for {kind}")
+        guides.append((kind, unescape(titles[kind]), picture[1], unescape(caption[1])))
+    return guides
+
+
+def existing_catalog_groups(offline):
     groups = []
+    guides = existing_guides()
+    for start in range(0, len(guides), 12):
+        batch = guides[start:start+12]
+        entries = []
+        for kind,title,filename,caption in batch:
+            src = f"research/assets/{filename}"
+            if offline:
+                content = (Path(__file__).with_name("dashboard_assets") / filename).read_bytes()
+                src = "data:image/png;base64," + b64encode(content).decode("ascii")
+            image = f'<img src="{src}" loading="lazy" alt="{escape(title, quote=True)}">'
+            if not offline:
+                image = f'<a href="{src}" target="_blank" rel="noopener">{image}</a>'
+            entries.append(f'<article id="{kind}"><h3 dir="auto">{escape(title)}</h3>'
+                           f'{image}<p dir="auto">{escape(caption)}</p></article>')
+        group_id = f"existing-{start//12+1}"
+        label = f"استراتژی‌های قبلی · بخش {start//12+1}"
+        groups.append((group_id, label, f'<div class="examples">{"".join(entries)}</div>'))
+    return groups
+
+
+def render_catalog(offline=False, base_path="/"):
+    groups = existing_catalog_groups(offline)
     for family in FAMILIES:
         entries = []
         for kind,spec in CATALOG.items():
@@ -92,27 +131,52 @@ def render_catalog(offline=False, base_path="/"):
                 f'<img loading="lazy" src="research/strategy-guides/{kind}.svg" alt="{escape(spec.title)}">')
             entries.append(f'<article id="{kind}"><h3 dir="ltr">{spec.number}. {escape(title)}</h3>'
                            f'{image}<p dir="ltr">{escape(rule)}</p></article>')
-        groups.append(f'<details id="{family.key}"><summary dir="ltr">{escape(family.title)}</summary>'
-                      f'<p dir="ltr">{escape(family.rule)}</p><div class="examples">{"".join(entries)}</div></details>')
-    options = "".join(f'<option value="{f.key}">{escape(f.title)}</option>' for f in FAMILIES)
+        groups.append((family.key, family.title,
+                       f'<p dir="ltr">{escape(family.rule)}</p><div class="examples">{"".join(entries)}</div>'))
+    options = "".join(f'<option value="{key}">{escape(label)}</option>' for key,label,_ in groups)
+    sections = "".join(f'<details id="{key}"><summary dir="auto">{escape(label)}</summary>{body}</details>'
+                       for key,label,body in groups)
+    count = len(CATALOG) + len(existing_guides())
     back = '' if offline else '<p><a href=".">بازگشت به داشبورد</a></p>'
     return f'''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <base href="{escape(base_path, quote=True)}">
-<title>راهنمای کندلی HPR · ۵۱ تا ۱۵۰</title>
+<title>راهنمای کندلی HPR</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#0b1220;color:#e5edf9;font:16px/1.6 system-ui}}
 main{{margin:auto;max-width:1380px;padding:20px}}h1{{line-height:1.3}}a{{color:#80bdff}}
-select,button{{font:inherit;background:#18263f;color:#fff;padding:6px;border:1px solid #536682;border-radius:6px}}
+select,button,input{{font:inherit;background:#18263f;color:#fff;padding:6px;border:1px solid #536682;border-radius:6px}}
 details{{padding:14px;background:#131f32;margin:10px 0;border-radius:9px}}summary{{cursor:pointer;font-weight:bold}}
 .examples{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:15px}}
-article{{min-width:0}}img,svg{{width:100%;height:auto;display:block}}
+[hidden]{{display:none!important}}article{{min-width:0}}img,svg{{width:100%;height:auto;display:block}}
 article p,details p{{color:#b9c9de}}article h3{{margin-bottom:5px}}
-</style><main><h1>راهنمای کندلی ۱۰۰ پیکربندی HPR</h1>{back}
-<p>۲۰ خانوادهٔ سیگنال با ۵ روش تأیید. نمودارها از دادهٔ فرضی M1 و اجرای ورود روی Open کندل بعد ساخته شده‌اند. هدف نمونه 2R است.</p>
+</style><main data-guide-count="{count}"><h1>راهنمای کندلی کامل HPR</h1>{back}
+<p>{count} راهنمای تصویری استراتژی و پیکربندی، با نمودارهای فرضی و توضیح قواعد هر مورد.</p>
 <label>خانوادهٔ استراتژی <select id="family"><option value="">انتخاب خانواده</option>{options}</select></label>
-{"".join(groups)}</main>
-<script>document.getElementById('family').addEventListener('change',e=>{{const item=document.getElementById(e.target.value);if(item){{item.open=true;item.scrollIntoView()}}}});</script></html>'''
+<label> جست‌وجو <input id="query" type="search" placeholder="نام یا شمارهٔ استراتژی"></label>
+<p id="no-results" role="status" hidden>راهنمایی پیدا نشد.</p>
+{sections}</main>
+<script>
+const field=document.getElementById('query');
+const groups=[...document.querySelectorAll('main>details')];
+function filter() {{
+  const term=field.value.trim().toLowerCase().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15));
+  let found=false;
+  for(const group of groups){{
+    const articles=[...group.querySelectorAll('article')];
+    for(const entry of articles)entry.hidden=!!term&&!entry.textContent.toLowerCase().includes(term);
+    group.hidden=articles.every(entry=>entry.hidden);
+    if(!group.hidden){{found=true;if(term)group.open=true;}}
+  }}
+  document.getElementById('no-results').hidden=found;
+}}
+field.addEventListener('input',filter);
+document.getElementById('family').addEventListener('change',e=>{{
+  field.value='';filter();
+  const item=document.getElementById(e.target.value);
+  if(item){{item.open=true;item.scrollIntoView();}}
+}});
+</script></html>'''
 
 
 @lru_cache(maxsize=1)
@@ -147,7 +211,7 @@ def dashboard_fragments():
     selector = ('<div class="research-catalog-picker"><label>استراتژی‌های ۵۱ تا ۱۵۰ '
                 '<select id="researchCatalogPicker"><option value="">انتخاب استراتژی</option>'
                 f'{"".join(options)}</select></label>'
-                '<a href="research/strategy-guides">راهنمای تصویری هر ۱۰۰ مورد</a></div>')
+                '<a href="research/strategy-guides">راهنمای تصویری همهٔ استراتژی‌ها</a></div>')
     return {
         "picker": selector, "options": "".join(options), "tabs": "".join(tabs),
         "panels": "".join(panels), "guides": "".join(guides),
