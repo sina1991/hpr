@@ -107,11 +107,14 @@ class StrategyConfiguration:
             raise PipelineError("Dataset research partition is incompatible or incomplete")
         # Never pass the holdout descriptor or read its prices in this stage.
         verified_snapshot(self.root,job,research)
-        return dict(package_id=package["id"],package_sha256=package["sha256"],
+        reference = dict(package_id=package["id"],package_sha256=package["sha256"],
                     symbol=data["symbol"],source=data["source"],period=data["period"],timezone=data["timezone"],
                     price_side=data["price_side"],research_sha256=research["sha256"],
                     research_count=research["count"],research_start=research["start"],
                     research_end_exclusive=research["end_exclusive"],holdout_reserved="holdout" in data["partitions"])
+        if "data_version" in data:
+            reference["data_version"] = data["data_version"]
+        return reference
 
     def specification(self, owner, job, config):
         model=StrategyInput.model_validate(config)

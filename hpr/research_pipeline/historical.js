@@ -43,7 +43,7 @@ async function historicalSpec(job){
 
  const source=$("hist-source").value;
  const body={symbol:$("hist-symbol").value,source,start:$("hist-start").value,end_exclusive:$("hist-end").value};
- if(histDefaults?.quality_preflight){
+ if(histDefaults?.quality_preflight||$("hist-version-quality").checked){
   if(!$("hist-oos").value){$("hist-advanced").open=true;throw Error("آغاز OOS را مشخص کنید.");}
   Object.assign(body,{oos_start:$("hist-oos").value,min_daily_coverage_pct:Number($("hist-coverage").value),max_daily_gap_minutes:Number($("hist-gap").value)});
  }
@@ -61,7 +61,12 @@ async function historicalSpec(job){
  }
  return body;
 }
-function renderDataset(card,payload){
+function renderDataset(card,payload,pack){
+ if(payload.data_version)card.append(el("p","نسخهٔ ثابت داده · "+payload.data_version.id+" · SHA256: "+payload.data_version.sha256,"meta"));
+ if(pack&&payload.quality_plan&&!payload.data_version&&pack.decision==="passed"&&activeStage==="historical_data"){
+  const propose=el("button","ثبت به‌عنوان نسخهٔ پیشنهادی");propose.type="button";
+  propose.addEventListener("click",async()=>{propose.disabled=true;const job=current.job.id;try{await api(histPath(job,"versions/"+encodeURIComponent(pack.id)+"/propose"),{});await loadVersions();}catch(e){$("versions-message").textContent=e.message;}finally{propose.disabled=false;}});card.append(propose);
+ }
  card.append(el("p",payload.symbol+" · "+payload.source+" · "+payload.period+" · UTC"));
  const snapshotDetails=el("details","","snapshot-details");
  snapshotDetails.append(el("summary","بازه‌ها و اطلاعات Snapshot"));
@@ -120,8 +125,10 @@ async function refreshHistoricalJob(job){
  if(current?.job.id===job){current=data;render();}
 }
 function restoreHistorical(stage){
- const saved=stage?.runs.find(r=>r.engine_version==="historical-data-1")?.parameters;
- $("hist-quality-plan").hidden=!histDefaults?.quality_preflight;
+ const saved=stage?.runs.find(r=>r.engine_version==="historical-data-1"&&r.parameters?.ranges?.research)?.parameters;
+ $("hist-version-quality").checked=!!histDefaults?.quality_preflight||!!saved?.quality_plan;
+ $("hist-version-quality").disabled=!!histDefaults?.quality_preflight;
+ $("hist-quality-plan").hidden=!$("hist-version-quality").checked;
  $("hist-end").max=histDefaults?.end_exclusive||"";
  $("hist-holdout-end").max=histDefaults?.end_exclusive||"";
  $("hist-coverage").value=saved?.quality_plan?.thresholds.min_daily_coverage_pct??80;
@@ -143,7 +150,7 @@ function restoreHistorical(stage){
 function historicalRender(stage){
  const job=current.job.id;
  if(histJob!==job){
-  histJob=job;$("hist-advanced").open=false;latestHistoricalRun=null;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);
+  histJob=job;$("hist-advanced").open=false;latestHistoricalRun=null;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);loadVersions();
  }
  const newest=stage.runs[0];
  const marker=newest?newest.id+":"+newest.status:null;
@@ -152,7 +159,7 @@ function historicalRender(stage){
   setHistMessage("");
  }
  latestHistoricalRun=marker;
- $("hist-start-button").disabled=histBusy||stage.status==="sent";$("hist-preview").disabled=histBusy;
+ $("hist-start-button").disabled=histBusy||stage.status==="sent"||stage.runs.some(r=>r.parameters?.data_version);$("hist-preview").disabled=histBusy;
  clearTimeout(pollTimer);
  if(stage.runs.some(r=>r.status==="running")||stage.runs.some(r=>r.progress?.retry_at>Date.now()/1000&&r.status==="failed")){
   pollTimer=setTimeout(()=>{if(current?.job.id===job)refreshHistoricalJob(job).catch(e=>setHistMessage(e.message));},2000);
@@ -192,3 +199,33 @@ for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>{$
 $("hist-file").addEventListener("change",()=>{uploadHash=null;$("hist-upload-status").textContent="";});
 $("historical-form").addEventListener("change",()=>{$("hist-preview-result").replaceChildren();if(!histBusy)setHistMessage("");});
 if(activeStage==="historical_data")api("historical/defaults").then(d=>{histDefaults=d;restoreHistorical(current?.stages[0]);for(const id of ["hist-start","hist-end","hist-holdout-start","hist-holdout-end"])$(id).max=d.end_exclusive;}).catch(e=>setHistMessage(e.message));
+
+$("hist-version-quality").addEventListener("change",()=>{$("hist-quality-plan").hidden=!$("hist-version-quality").checked;});
+async function loadVersions(){
+ const job=current?.job.id;
+ try{
+  const data=await api("historical/versions");if(current?.job.id!==job)return;
+  const target=$("versions-list");target.replaceChildren();
+  if(!data.versions.length)target.append(el("p","هنوز نسخه‌ای پیشنهاد نشده است. کیفیت Training و OOS را ثبت و بستهٔ تأییدشده را پیشنهاد کنید."));
+  for(const v of data.versions){
+   const d=v.manifest.dataset;
+   const active=data.active.find(a=>a.symbol===d.symbol&&a.source===d.source)?.version_id||null;
+   const box=el("details","","hist-summary");box.append(el("summary",d.symbol+" · "+d.source+" · "+d.partitions.research.start+" → "+d.partitions.research.end_exclusive+" · "+(active===v.id?"فعال":"پیشنهادی / غیرفعال")));
+   box.append(el("p","شناسه و SHA256 نسخه: "+v.id,"meta"));
+   renderDataset(box,d);
+   const activate=el("button","تأیید و فعال‌سازی نسخه");activate.type="button";activate.disabled=active===v.id;
+   activate.addEventListener("click",async()=>{
+    if(!confirm("این نسخه برای پژوهش‌های جدید فعال شود؟\n"+d.symbol+" / "+d.source+"\nID / SHA256: "+v.id+"\nپژوهش‌های قبلی همان Snapshot را حفظ می‌کنند."))return;
+    activate.disabled=true;try{await api("historical/versions/"+v.id+"/activate",{expected_sha256:v.sha256,confirmed:true,expected_active:active});await loadVersions();}catch(e){$("versions-message").textContent=e.message;activate.disabled=false;}
+   });
+   const start=el("button","شروع با همین نسخهٔ ثابت");start.type="button";start.disabled=active!==v.id||!!current?.stages[0].runs.length;
+   start.addEventListener("click",async()=>{
+    if(!current||current.job.id!==job)return;
+    if(!confirm("این پژوهش برای همیشه به نسخهٔ زیر متصل شود؟\nID / SHA256: "+v.id))return;
+    start.disabled=true;try{await api(histPath(job,"versions/"+v.id+"/start"),{expected_sha256:v.sha256,confirmed:true});await refreshHistoricalJob(job);await loadVersions();}catch(e){$("versions-message").textContent=e.message;start.disabled=false;}
+   });
+   box.append(activate,start);target.append(box);
+  }
+ }catch(e){if(current?.job.id===job)$("versions-message").textContent=e.message;}
+}
+$("versions-refresh").addEventListener("click",loadVersions);

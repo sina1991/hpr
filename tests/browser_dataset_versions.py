@@ -1,0 +1,103 @@
+"""Local Chromium acceptance for proposal, approval and immutable data selection.
+
+PYTHONPATH=.:tests .venv/bin/python tests/browser_dataset_versions.py
+"""
+import os
+import socket
+import tempfile
+import threading
+import time
+from datetime import date, timedelta
+from pathlib import Path
+
+from fastapi import FastAPI
+from playwright.sync_api import sync_playwright
+import uvicorn
+
+from hpr.historical import create_historical_app, day_stamp
+
+
+def main():
+    os.environ["HPR_REQUIRE_ACCOUNT"] = "1"
+    with tempfile.TemporaryDirectory() as directory:
+        app = create_historical_app(Path(directory), "/hpr-historical-data")
+        history = app.state.historical_pipeline.histories["XAUUSD", "dukascopy"]
+        for i in range(19):
+            day = date(2024,2,5)+timedelta(days=i)
+            rows = [(day_stamp(day)+60*j,2000.,2001.,1999.,2000.5,None,0) for j in range(1440)] if day.weekday()<5 else []
+            history.save(rows,[(day.isoformat(),len(rows))])
+        outer = FastAPI()
+        outer.mount("/hpr-historical-data", app)
+        sock = socket.socket()
+        sock.bind(("127.0.0.1",0))
+        server = uvicorn.Server(uvicorn.Config(outer,log_level="warning"))
+        thread = threading.Thread(target=server.run,kwargs={"sockets":[sock]},daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.05)
+            assert server.started
+            url = f"http://127.0.0.1:{sock.getsockname()[1]}/hpr-historical-data/research-pipeline/"
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
+                page = browser.new_page(extra_http_headers={"x-hpr-user":"alice"},viewport={"width":1280,"height":900})
+                errors=[]
+                page.on("pageerror",lambda error:errors.append(str(error)))
+                page.goto(url)
+                page.locator("#name").fill("Dataset version proposal")
+                page.locator("#create button").click()
+                page.wait_for_function("document.getElementById('hist-end').value !== ''")
+                page.locator("#hist-period").select_option("custom")
+                page.locator("#hist-start").fill("2024-02-12")
+                page.locator("#hist-end").fill("2024-02-24")
+                page.locator("#hist-advanced summary").click()
+                page.locator("#hist-version-quality").check()
+                page.locator("#hist-oos").fill("2024-02-19")
+                page.locator("#hist-holdout-start").fill("2024-02-05")
+                page.locator("#hist-holdout-end").fill("2024-02-10")
+                page.locator("#hist-preview").click()
+                page.get_by_text("تمام روزها قبلاً دریافت شده‌اند؛ دانلود مجدد انجام نمی‌شود.").first.wait_for()
+                page.locator("#hist-start-button").click()
+                page.get_by_role("button",name="ثبت به‌عنوان نسخهٔ پیشنهادی",exact=True).click()
+                page.locator("#versions-list > details").wait_for()
+                page.locator("#versions-list summary").first.click()
+                activation=page.get_by_role("button",name="تأیید و فعال‌سازی نسخه",exact=True)
+                page.once("dialog",lambda dialog:dialog.dismiss())
+                activation.click()
+                assert activation.is_enabled()
+                page.once("dialog",lambda dialog:dialog.accept())
+                activation.click()
+                page.wait_for_function("document.querySelector('#versions-list summary').textContent.endsWith(' · فعال')")
+                page.locator("#name").fill("Pinned dataset research")
+                with page.expect_response(lambda response:response.request.method=="POST" and response.url.endswith("/api/jobs")) as created:
+                    page.locator("#create button").click()
+                new_job=created.value.json()["id"]
+                page.wait_for_function("id => document.getElementById('job-id').textContent === 'Job: '+id",arg=new_job)
+                page.wait_for_function("[...document.querySelectorAll('#versions-list button')].some(b=>b.textContent==='شروع با همین نسخهٔ ثابت'&&!b.disabled)")
+                page.wait_for_function("document.querySelector('#versions-list summary')?.textContent.endsWith(' · فعال')")
+                page.locator("#versions-list summary").first.click()
+                page.once("dialog",lambda dialog:dialog.accept())
+                page.get_by_role("button",name="شروع با همین نسخهٔ ثابت",exact=True).click()
+                page.locator("#outgoing").get_by_text("نسخهٔ ثابت داده ·",exact=False).wait_for()
+                page.reload()
+                page.locator("#outgoing").get_by_text("نسخهٔ ثابت داده ·",exact=False).wait_for()
+                assert page.locator("#hist-start-button").is_disabled()
+                for width in (390,1280):
+                    page.set_viewport_size({"width":width,"height":900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.get_by_role("button",name="ارسال به Strategy Configuration",exact=True).click()
+                page.wait_for_url("**/stages/strategy_configuration?job=*")
+                page.locator("#incoming").get_by_text("نسخهٔ ثابت داده ·",exact=False).wait_for()
+                assert not errors,errors
+                browser.close()
+                print("Dataset versions browser acceptance passed: proposal, cancel/confirm activation, pin, reload, handoff, 390/1280px, no JS errors")
+        finally:
+            server.should_exit=True
+            thread.join(timeout=10)
+            sock.close()
+
+
+if __name__ == "__main__":
+    main()

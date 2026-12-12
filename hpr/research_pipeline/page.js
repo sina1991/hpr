@@ -30,7 +30,7 @@ function renderPackages(id, packages, incoming) {
    host.append(item);return;
   }
   const card=el("article","","package");card.dataset.decision=p.decision;card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)));
-  if(p.payload.dataset_version&&p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload);
+  if(p.payload.dataset_version&&p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload,p);
   if(p.payload.strategy_spec_version&&typeof renderStrategyPackage==="function")renderStrategyPackage(card,p.payload);
   if(p.payload.execution_spec_version&&typeof renderExecutionPackage==="function")renderExecutionPackage(card,p.payload);
   if(p.payload.optimization_result_version&&typeof renderOptimizationPackage==="function")renderOptimizationPackage(card,p.payload);

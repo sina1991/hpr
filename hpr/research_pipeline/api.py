@@ -49,6 +49,13 @@ class HandoffInput(BaseModel):
     destination: str
 
 
+class VersionConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_sha256: str
+    confirmed: bool = False
+    expected_active: str | None = None
+
+
 class HistoricalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     symbol: str = "XAUUSD"
@@ -214,6 +221,22 @@ def register(app, root, account, render_page, histories):
         prior,_ = history_range(1,start)
         one,_ = history_range(1,today)
         return dict(start=start,end_exclusive=end,holdout_start=prior,holdout_end_exclusive=start,one_month_start=one,quality_preflight=shared,shared_workspace=shared)
+
+    @app.get(prefix + "/api/historical/versions")
+    def dataset_versions(request: Request):
+        return call(history.versions.catalog, account(request))
+
+    @app.post(prefix + "/api/jobs/{job}/historical/versions/{package}/propose")
+    def propose_version(job: str, package: str, request: Request):
+        return call(history.versions.propose, account(request), job, package)
+
+    @app.post(prefix + "/api/historical/versions/{version}/activate")
+    def activate_version(version: str, body: VersionConfirmation, request: Request):
+        return call(history.versions.activate, account(request), version, body.expected_sha256, body.confirmed, body.expected_active)
+
+    @app.post(prefix + "/api/jobs/{job}/historical/versions/{version}/start")
+    def start_version(job: str, version: str, body: VersionConfirmation, request: Request):
+        return call(history.start_version, account(request), job, version, body.expected_sha256, body.confirmed)
 
     @app.post(prefix + "/api/jobs/{job}/historical/preview")
     def historical_preview(job: str, body: HistoricalInput, request: Request):

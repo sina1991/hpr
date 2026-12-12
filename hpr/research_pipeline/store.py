@@ -87,6 +87,22 @@ class PipelineStore:
                 );
                 CREATE INDEX IF NOT EXISTS pipeline_audit_job ON pipeline_audit(job_id,id);
                 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner, created_at);
+                CREATE TABLE IF NOT EXISTS dataset_versions (
+                    id TEXT PRIMARY KEY, scope TEXT NOT NULL,
+                    source_job TEXT NOT NULL REFERENCES jobs(id),
+                    package_id TEXT NOT NULL REFERENCES packages(id),
+                    manifest TEXT NOT NULL, sha256 TEXT NOT NULL, created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS dataset_active (
+                    scope TEXT NOT NULL, symbol TEXT NOT NULL, source TEXT NOT NULL,
+                    version_id TEXT NOT NULL REFERENCES dataset_versions(id),
+                    PRIMARY KEY(scope,symbol,source)
+                );
+                CREATE TABLE IF NOT EXISTS dataset_bindings (
+                    job_id TEXT PRIMARY KEY REFERENCES jobs(id),
+                    version_id TEXT NOT NULL REFERENCES dataset_versions(id),
+                    run_id TEXT NOT NULL UNIQUE REFERENCES runs(id)
+                );
             """)
 
     @contextmanager
@@ -164,6 +180,8 @@ class PipelineStore:
             old = db.execute("SELECT * FROM runs WHERE job_id=? AND stage=? AND fingerprint=?", (job,stage,fp)).fetchone()
             if old:
                 return {"duplicate": True, "run": decoded(old)}
+            if stage == "historical_data" and db.execute("SELECT 1 FROM dataset_bindings WHERE job_id=?", (job,)).fetchone():
+                raise PipelineError("Dataset version is pinned; create a new research job")
             if self.shared and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=? AND status='running'", (job,stage)).fetchone():
                 raise PipelineError("This stage already has a running request")
             if self._sent(db, job, stage):

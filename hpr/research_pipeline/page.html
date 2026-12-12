@@ -7,6 +7,12 @@
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
 <h3>تنظیمات دریافت و ساخت Dataset</h3>
+<section class="hist-basic hist-summary" id="dataset-versions">
+<h3>نسخه‌های دادهٔ مشترک</h3>
+<p>دریافت و بررسی داده، نسخهٔ فعال را تغییر نمی‌دهد. پس از تأیید صریح، نسخه فعال می‌شود. برای اتصال ثابت، آن را در یک پژوهش جدید شروع کنید؛ تغییر نسخهٔ فعال روی پژوهش قبلی اثری ندارد.</p>
+<button type="button" id="versions-refresh">به‌روزرسانی فهرست نسخه‌ها</button>
+<div id="versions-list"></div><p id="versions-message" role="status" aria-live="polite"></p>
+</section>
 <form id="historical-form">
 <fieldset class="hist-basic">
 <legend>نماد، منبع و بازه</legend>
@@ -27,6 +33,7 @@
 </fieldset>
 <details id="hist-advanced" class="hist-advanced">
 <summary>تنظیمات پیشرفته · کیفیت داده و Holdout <small id="hist-holdout-summary"></small></summary>
+<label class="check"><input type="checkbox" id="hist-version-quality"> ثبت کیفیت جداگانه Training / OOS برای پیشنهاد نسخهٔ داده</label>
 <fieldset id="hist-quality-plan" hidden><legend>تقسیم داده و معیار کیفیت</legend>
 <div class="field-grid">
 <label>روز شروع آزمون OOS<input type="date" id="hist-oos"></label>

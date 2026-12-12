@@ -184,8 +184,10 @@ def snapshot(root, job, kind, start, end, rows, coverage, source):
 
 class HistoricalPipeline:
     def __init__(self, root, store, histories):
+        from .dataset_versions import DatasetVersions
         self.root = Path(root)
         self.store = store
+        self.versions = DatasetVersions(root, store)
         self.histories = histories
         self.queue = Queue()
         self.worker = None
@@ -241,6 +243,12 @@ class HistoricalPipeline:
         result = self.store.reserve(owner,job,STAGE,spec,ENGINE)
         if not result["duplicate"]:
             self.enqueue(owner,job,result["run"])
+        return result
+
+    def start_version(self, owner, job, version_id, expected_sha256, confirmed):
+        result = self.versions.bind(owner, job, version_id, expected_sha256, confirmed)
+        if not result["duplicate"]:
+            self.enqueue(owner, job, result["run"])
         return result
 
     def resume(self, owner, job, run_id):
@@ -349,6 +357,11 @@ class HistoricalPipeline:
             self.store.checkpoint(owner,job,ident,attempt,state)
         try:
             progress(phase="preparing")
+            if "data_version" in spec:
+                payload = self.versions.materialize(owner, job, run)
+                progress(phase="completed", data_version=spec["data_version"])
+                self.store.finish(owner, job, ident, attempt, payload, "passed")
+                return
             if spec["source"]=="csv":
                 rows=legacy.parse_csv(read_artifact(self.root,job,"uploads",spec["csv_sha"],".csv"))
                 acquired={key:({},[r for r in rows if legacy.day_stamp(first)<=r[0]<legacy.day_stamp(last)]) for key,first,last in ranges(spec)}
