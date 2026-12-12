@@ -317,6 +317,11 @@ function setupBatch(job,rows,families,defaults){
   clearTimeout(batchTimer);const request=++seq;
   try{
    const body=action==="preview"?{risk:JSON.parse($("brisk").value),execution:JSON.parse($("bcost").value),trend:readTrend(),grids:Object.fromEntries(choices.filter(x=>x.check.checked).map(x=>[x.r.id,Object.fromEntries([...x.grid.querySelectorAll("input")].filter(i=>i.value.trim()).map(i=>[i.dataset.axis,asciiNumber(i.value).split(/[,،]/).map(parseStrategyNumber)]))]))}:{id,offset};
+   if(action==="suite"){
+    delete body.offset;
+    Object.assign(body,{suite:$("bsuite-mode").value,risk:JSON.parse($("brisk").value),execution:JSON.parse($("bcost").value),trend:readTrend()});
+    action="preview";
+   }
    const d=await api(path+action,body);
    if(request!==seq||current?.job.id!==job)return;
    const m=d.manifest;
@@ -336,6 +341,16 @@ function setupBatch(job,rows,families,defaults){
     show.onclick=()=>loadBatchReport(path,d.id,report,"report_status");
     output.append(show,report);
    }
+   if(m.suite){
+    output.append(el("p",m.requested_strategies+" شناسه · "+Object.keys(m.skipped).length+" ناسازگار با داده"));
+    const coverage=el("button","گزارش پوشش استراتژی‌ها");
+    const detail=el("pre","");
+    coverage.onclick=async()=>{
+     try{detail.textContent=JSON.stringify(await api(path+"coverage_report",{id:d.id}),null,2);}
+     catch(e){detail.textContent=e.message;}
+    };
+    output.append(coverage,detail);
+   }
    if(offset)button("قبلی","status",offset-50);
    if(offset+50<d.done)button("بعدی","status",offset+50);
    for(const row of d.results){
@@ -347,6 +362,7 @@ function setupBatch(job,rows,families,defaults){
   }catch(e){output.textContent=e.message}
  }
  $("batch").oninput=e=>{if(!output.contains(e.target)&&e.target!==history){seq++;clearTimeout(batchTimer);output.replaceChildren()}};
+ $("bsuite").onclick=()=>act("suite");
  $("bpreview").onclick=()=>act("preview");
  history.onchange=()=>{if(history.value)act("status",history.value)};
  refresh().catch(e=>output.textContent=e.message);

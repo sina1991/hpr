@@ -72,7 +72,7 @@
 <div class="field-grid"><label>خانواده<select id="bf"></select></label><button id="ball">انتخاب خانواده</button><button id="bclear">پاک کردن انتخاب</button></div>
 <div id="bitems"></div><label>هزینه و حجم مشترک (JSON)<textarea dir="ltr" id="bcost">{"quantity":1,"spread":0,"commission":0,"slippage":0}</textarea></label>
 <label>روش حجم و درصد ریسک • fixed_volume / initial_risk / equity_risk<textarea id="brisk" dir="ltr">{"sizing_modes":["fixed_volume"],"risk_percent":[1]}</textarea></label>
-<button id="bpreview">پیش‌نمایش دسته</button><select id="bhistory"></select><div id="bout"></div></details>
+<label>حالت تست همه<select id="bsuite-mode"><option value="coverage">پوشش با یک تنظیم پایه</option><option value="grid">Grid پیش‌فرض Range Breakout و پایهٔ سایرین</option></select></label><button id="bsuite">پیش‌نمایش تست همهٔ استراتژی‌ها</button><button id="bpreview">پیش‌نمایش دسته</button><select id="bhistory"></select><div id="bout"></div></details>
 <form id="strategy-form" hidden>
 <div class="field-grid"><label>استراتژی<select id="strategy-choice"><option value="range_breakout">Range Breakout</option></select></label><label>داده پژوهش<input id="strategy-market" readonly></label></div>
 <p class="notice">فعلاً تنها Range Breakout در این Pipeline پیاده‌سازی شده؛ سایر استراتژی‌ها پس از تأیید ساختار اضافه می‌شوند. مقادیر چندگانه را با ویرگول جدا کنید؛ مقدار تکراری مجاز نیست.</p>

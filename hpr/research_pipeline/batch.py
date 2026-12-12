@@ -38,10 +38,13 @@ def check(ok, msg):
 
 def plan(data, bars, rows, body):
     check(
-        body.keys() <= {"grids", "risk", "execution", "trend"},
+        body.keys() <= {"grids", "risk", "execution", "trend", "suite"},
         "Unsupported batch settings",
     )
-    grids = body.get("grids")
+    suite = body.get("suite")
+    check(suite is None or suite in ("coverage", "grid"), "Unknown test suite")
+    check(suite is None or "grids" not in body, "A suite selects its own strategies")
+    grids = {key: {} for key in rows} if suite else body.get("grids")
     check(
         isinstance(grids, dict) and grids and grids.keys() <= rows.keys(),
         "Select known strategies",
@@ -91,6 +94,8 @@ def plan(data, bars, rows, body):
     groups = []
     total = 0
     issues = {}
+    skipped = {}
+    omitted = 0
     raw = 0
     quality_cache = {}
     for key, g in sorted(grids.items()):
@@ -103,6 +108,14 @@ def plan(data, bars, rows, body):
                 start=start, end=split - 60, **cfg
             ).model_dump()
             g = {k: g.get(k, defaults[k]) for k in AXES}
+            if suite == "coverage":
+                g = dict(
+                    range_bars=[6],
+                    max_range_pips=[300],
+                    breakout_pips=[0],
+                    body_ratio=[0.6],
+                    rr=[2],
+                )
         axes = {}
         for k, values in sorted(g.items()):
             check(
@@ -133,7 +146,12 @@ def plan(data, bars, rows, body):
             )["issues"]
         quality = dict(issues=quality_cache[window])
         if row["data_issue"] or quality["issues"]:
-            issues[key] = row["data_issue"] or quality["issues"]
+            reason = row["data_issue"] or quality["issues"]
+            if suite:
+                skipped[key] = dict(family=row["family"], reason=reason, count=n)
+                omitted += n
+                continue
+            issues[key] = reason
         groups.append(
             dict(
                 strategy=key,
@@ -150,7 +168,14 @@ def plan(data, bars, rows, body):
             )
         )
         total += n
+    if suite and not groups:
+        issues["suite"] = "No strategy has sufficient data"
     return dict(
+        **(
+            dict(suite=suite, skipped=skipped, requested_strategies=len(grids))
+            if suite
+            else {}
+        ),
         engine=ENGINE,
         version=data.get("data_version"),
         snapshot=data["partitions"]["research"]["sha256"],
@@ -167,7 +192,7 @@ def plan(data, bars, rows, body):
         total=total,
         raw=raw,
         valid=total if not issues else 0,
-        duplicates=raw - total,
+        duplicates=raw - total - omitted,
         chunks=(total + LIMIT - 1) // LIMIT,
         limit=LIMIT,
         issues=issues,
@@ -331,7 +356,52 @@ class Batches:
             )
         return {"selection": frozen, "report": report}
 
+    def coverage_report(self, user, job, bid):
+        check(isinstance(bid, str), "Invalid batch reference")
+        with self.store.tx() as db:
+            self.store._job(db, user, job)
+            batch = db.execute(
+                "SELECT manifest,status FROM batches WHERE job=? AND id=?", (job, bid)
+            ).fetchone()
+            check(batch, "Unknown batch")
+            manifest = json.loads(batch["manifest"])
+            check(digest(manifest) == bid, "Manifest changed")
+            rows = []
+            for group in manifest["groups"]:
+                start = group["offset"]
+                done, errors, traded, best = db.execute(
+                    """
+                    SELECT count(*),coalesce(sum(error IS NOT NULL),0),
+                    coalesce(sum(CASE WHEN json_extract(result,'$.trades')>0 THEN 1 ELSE 0 END),0),
+                    max(CASE WHEN json_extract(result,'$.trades')>0 THEN json_extract(result,'$.net_profit') END)
+                    FROM batch_results WHERE job=? AND id=? AND idx>=? AND idx<?
+                """,
+                    (job, bid, start, start + group["count"]),
+                ).fetchone()
+                rows.append(
+                    dict(
+                        strategy=group["strategy"],
+                        family=group["family"],
+                        planned=group["count"],
+                        done=done,
+                        errors=errors,
+                        traded=traded,
+                        zero_trade=done - errors - traded,
+                        best_net_profit=best,
+                    )
+                )
+            return dict(
+                batch=bid,
+                scope="Training",
+                status=batch["status"],
+                suite=manifest.get("suite"),
+                rows=rows,
+                skipped=manifest.get("skipped", {}),
+            )
+
     def action(self, user, job, a, b):
+        if a == "coverage_report":
+            return self.coverage_report(user, job, b.get("id"))
         if a in ("holdout_validate", "holdout_status"):
             from .batch_holdout import holdout_action
 

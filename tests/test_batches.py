@@ -164,3 +164,20 @@ def test_batch(version_env, monkeypatch):
     assert send("holdout_status", id=bid)["report"] == result
     assert send("holdout_validate", id=bid, index=3, confirm_unseen=True) == result
     assert len(calls) == 1
+
+    suite = send("preview", suite="coverage")
+    manifest = suite["manifest"]
+    assert manifest["requested_strategies"] == 154
+    assert len(manifest["groups"]) + len(manifest["skipped"]) == 154
+    assert manifest["duplicates"] == 0
+    assert all(group["count"] == 1 for group in manifest["groups"])
+    coverage = send("coverage_report", id=bid)
+    assert coverage["rows"][0]["done"] == 4
+    assert coverage["rows"][0]["traded"] == 4
+    assert send("coverage_report", id=suite["id"])["skipped"] == manifest["skipped"]
+    monkeypatch.setattr(module, "evaluate", original)
+    send("approve", id=suite["id"])
+    send("start", id=suite["id"])
+    report = send("coverage_report", id=suite["id"])
+    assert report["status"] == "completed"
+    assert all(row["done"] == 1 and not row["errors"] for row in report["rows"])
