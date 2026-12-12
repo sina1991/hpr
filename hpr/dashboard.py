@@ -38,11 +38,15 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return render_page("dashboard.html")
+        page = render_page("dashboard.html")
+        if os.environ.get("HPR_EURUSD_CHAIN") == "1":
+            page = page.replace("Gold Research", "EURUSD Test").replace("XAUUSD", "EURUSD").replace("کندل‌های طلا", "کندل‌های EURUSD")
+            page = page.replace("<body>", '<body><p dir="rtl"><a href="paper-chain">زنجیرهٔ آزمایشی EURUSD · حساب ۳۰٬۰۰۰ دلار</a></p>', 1)
+        return page
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
+        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js", "paper-chain.js",
                         "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
@@ -114,6 +118,39 @@ def create_app(path=None, *, root_path=""):
         if account is None:
             raise HTTPException(401, "Settings require an authenticated account")
         return sha256(account.encode()).hexdigest()
+
+    if os.environ.get("HPR_EURUSD_CHAIN") == "1":
+        @app.get("/paper-chain", response_class=HTMLResponse)
+        def paper_chain(request: Request):
+            account_id(request)
+            return render_page("paper_chain.html")
+
+        @app.get("/paper-chain/result")
+        def paper_chain_result(request: Request, start: int | None = Query(None, ge=0),
+                               end: int | None = Query(None, ge=0)):
+            from .backtest.engine import Candle
+            from .backtest.replay import run_eurusd_chain
+
+            account_id(request)
+            try:
+                with closing(Store(path, read_only=True).connect()) as db:
+                    db.execute("BEGIN")
+                    latest = db.execute("SELECT max(time) FROM candles WHERE is_open=0").fetchone()[0]
+                    if latest is None:
+                        return run_eurusd_chain([], {})
+                    end = latest + 60 if end is None else end
+                    start = max(0, end - 7200) if start is None else start
+                    if not start < end <= start + 86400:
+                        raise HTTPException(422, "Select a range of up to 24 hours")
+                    rows = db.execute(
+                        "SELECT time,open,high,low,close FROM candles WHERE is_open=0 "
+                        "AND time>=? AND time<=? ORDER BY time", (start, end - 60)
+                    )
+                    bars = [Candle(*row) for row in rows]
+                    result = run_eurusd_chain(bars, covered_samples(db, start, end))
+                    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+            except sqlite3.Error as exc:
+                raise HTTPException(503, "Paper replay data unavailable") from exc
 
     @app.get("/research/chart-preferences")
     def get_chart_preferences(request: Request):

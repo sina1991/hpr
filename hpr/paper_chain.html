@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>HPR Test EURUSD · زنجیرهٔ آزمایشی</title>
+<style>
+body { font: 16px system-ui; margin: 24px auto; padding: 0 16px; max-width: 1150px; color-scheme: light dark }
+form { display: flex; gap: 12px; flex-wrap: wrap; align-items: end }
+label { display: grid; gap: 4px }
+canvas { display: block; width: 100%; height: 330px; border: 1px solid GrayText }
+.results { overflow: auto }
+table { width: 100%; border-collapse: collapse; white-space: nowrap }
+th, td { padding: .45rem; text-align: start; border-bottom: 1px solid GrayText }
+</style>
+</head>
+<body>
+<a href="./">داشبورد EURUSD Test</a>
+<h1>زنجیرهٔ آزمایشی EURUSD</h1>
+<p>موجودی آغاز هر اجرا ۳۰٬۰۰۰ دلار است. گزارش از نمونه‌های قیمت استفاده می‌کند و ارقام آن ناخالص‌اند.</p>
+<form>
+<label>شروع UTC <input id="start" type="datetime-local"></label>
+<label>پایان UTC <input id="end" type="datetime-local"></label>
+<button>اجرای بازپخش</button>
+</form>
+<p id="summary" aria-live="polite"></p>
+<label>پنجرهٔ نمودار <select id="window" disabled></select></label>
+<canvas aria-label="کندل‌های M1، سیگنال، ورود، TP و SL"></canvas>
+<p>لوزی: سیگنال · مثلث: ورود · دایره: TP · ضربدر: SL</p>
+<div class="results">
+<table>
+<thead><tr><th>دوره</th><th>مرحله</th><th>پله</th><th>جهت</th><th>ورود UTC</th><th>قیمت ورود</th><th>خروج</th><th>قیمت خروج</th><th>لات</th><th>سود/زیان USD</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<script src="research/assets/paper-chain.js"></script>
+</body></html>

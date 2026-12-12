@@ -368,3 +368,83 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
         strategy_settings=settings.model_dump(include=STRATEGY_FIELDS[mode]),data=dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered, first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
         metrics=dict(signals=r.sequence,trades=count,net_profit=final-config.capital,final_equity=final,win_rate=100*len(wins)/count if count else 0,profit_factor=sum(wins)/-sum(losses) if losses else None,max_drawdown=dd,max_drawdown_pct=dd_pct,average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None),
         trades=r.trades,equity_curve=equity,open_position=r.positions[mode],pending_orders=list(r.orders.values()),order_history=r.order_history)
+
+
+def run_eurusd_chain(bars, samples):
+    """Replay the paper chain on observed snapshots, without inferring intrabar prices."""
+    from decimal import Decimal
+
+    pip = Decimal("0.0001")
+    targets = tuple(map(Decimal, ("16.66", "30.66", "43.50")))
+    stops = tuple(map(Decimal, ("5", "2.5", "3")))
+    balance = Decimal("30000")
+    cycle = stage = step = 1
+    pending = position = None
+    trades = []
+    previous = signal_after = None
+    processed = 0
+    status = "complete"
+    visible = []
+
+    for bar in bars:
+        points = samples.get(bar.time)
+        if not points or (previous is not None and bar.time != previous + 60):
+            if previous is not None:
+                status = "coverage_gap"
+                break
+            continue
+        previous = bar.time
+        processed += 1
+        visible.append(asdict(bar))
+        for stamp, raw in points:
+            price = Decimal(str(raw))
+            if position is None and pending is not None:
+                direction, signal = pending
+                position = (stamp, price, direction, signal)
+                pending = None
+                continue
+            if position is None:
+                continue
+            entry_time, entry, direction, signal = position
+            move = (price - entry) * direction / pip
+            stop = stops[stage - 1] + step - 1
+            if -stop < move < 1:
+                continue
+            reason = "TP" if move >= 1 else "SL"
+            # Limit target fills at target. A crossed stop uses the observed price.
+            fill = entry + pip * direction if reason == "TP" else price
+            pnl = ((fill - entry) * direction / pip * targets[stage - 1]).quantize(Decimal(".01"))
+            balance += pnl
+            trades.append(dict(cycle=cycle, stage=stage, step=step, signal=signal,
+                               side="BUY" if direction == 1 else "SELL",
+                               entry_time=entry_time, exit_time=stamp, entry=float(entry),
+                               exit=float(fill), tp=float(entry + pip * direction),
+                               sl=float(entry - pip * direction * stop),
+                               lots=float(targets[stage - 1] / 10),
+                               reason=reason, pnl=float(pnl), balance=float(balance)))
+            position = None
+            if reason == "TP" and step < 6:
+                step += 1
+                position = (stamp, price, direction, signal)
+            elif reason == "SL" and stage < 3:
+                stage += 1
+                step = 1
+            else:
+                cycle += 1
+                stage = step = 1
+            if position is None:
+                signal_after = bar.time + 60
+        body = Decimal(str(bar.close)) - Decimal(str(bar.open))
+        if (position is None and pending is None and abs(body) >= 6 * pip
+                and (signal_after is None or bar.time >= signal_after)):
+            pending = (1 if body > 0 else -1, bar.time)
+
+    active = None
+    if position:
+        stamp, price, direction, signal = position
+        active = dict(entry_time=stamp, entry=float(price), side="BUY" if direction == 1 else "SELL",
+                      signal=signal, tp=float(price + pip * direction),
+                      sl=float(price - pip * direction * (stops[stage - 1] + step - 1)))
+    return dict(initial_balance=30000, balance=float(balance), cycle=cycle, stage=stage,
+                step=step, status=status if processed else "no_coverage",
+                position=active, awaiting_entry=pending is not None, trades=trades, candles=visible)

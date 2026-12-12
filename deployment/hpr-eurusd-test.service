@@ -1,0 +1,26 @@
+[Unit]
+Description=HPR Test EURUSD paper replay
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hpr-eurusd-test
+Environment=HPR_DB_PATH=/var/lib/hpr-eurusd-test/eurusd.sqlite3
+Environment=HPR_REPLAY_LEDGER_DIR=/var/lib/hpr-eurusd-test
+Environment=HPR_REQUIRE_ACCOUNT=1
+Environment=HPR_EURUSD_CHAIN=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/hpr-eurusd-test.env
+ExecStart=/opt/hpr-eurusd-test/.venv/bin/python -m hpr dashboard --port 8769 --root-path /hpr-eurusd-test
+StateDirectory=hpr-eurusd-test
+StateDirectoryMode=0700
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
