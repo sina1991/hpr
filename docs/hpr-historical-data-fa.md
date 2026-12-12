@@ -2,7 +2,9 @@
 
 داشبورد مستقل بر پایهٔ موتور و رابط HPR Test و مجموعهٔ ۱۵۴ پیکربندی استراتژی موجود در شاخهٔ `feat/hpr-strategy-library` است. پیش‌فرض XAUUSD، Dukascopy، M1، سه ماه و Backtest است. EURUSD، دانلود خودکار ForexSB و CSV نیز در همان صفحه انتخاب می‌شوند.
 
-## نصب روی VPS
+برای نسخهٔ تکمیل‌شدهٔ Research Pipeline از [راهنمای یکپارچه‌سازی و ارتقا](research-pipeline/STAGE-12-HANDOFF.md) استفاده کنید.
+
+## نصب داشبورد تاریخی قدیمی
 
 ```bash
 clear

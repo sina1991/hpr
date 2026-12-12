@@ -336,3 +336,5 @@ A replay advances while the operator's browser sends steps.
 [معماری](docs/research-pipeline/ARCHITECTURE.md) · [نقشه توسعه](docs/research-pipeline/ROADMAP.md) · [تحویل فاز ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) · [تحویل فاز ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) · [تحویل فاز ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) · [تحویل فاز ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) · [تحویل فاز ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) · [تحویل فاز ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) · [تحویل فاز ۷](docs/research-pipeline/STAGE-07-HANDOFF.md) · [تحویل فاز ۸](docs/research-pipeline/STAGE-08-HANDOFF.md) · [تحویل فاز ۹](docs/research-pipeline/STAGE-09-HANDOFF.md) · [تحویل فاز ۱۰](docs/research-pipeline/STAGE-10-HANDOFF.md)
 
 [راهنمای Final Report و تحویل مرحله ۱۱](docs/research-pipeline/STAGE-11-HANDOFF.md)
+
+[راهنمای یکپارچه‌سازی Projects، نصب و بازگشت مرحله ۱۲](docs/research-pipeline/STAGE-12-HANDOFF.md)

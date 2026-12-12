@@ -1,5 +1,8 @@
 """Optional Chromium smoke test. Requires playwright and Chromium executable."""
 import os
+import re
+import subprocess
+import sys
 from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -33,6 +36,23 @@ def main():
                     break
                 time.sleep(.05)
             assert server.started
+            subprocess.run([sys.executable, "scripts/verify-hpr-research-pipeline.py",
+                            "--port", str(port), "--prefix", "/hpr-historical-data"], check=True)
+            gateway_file = os.environ.get("HPR_TEST_GATEWAY")
+            if gateway_file:
+                gateway_path = Path(gateway_file).resolve()
+                registry = str(gateway_path.with_name("registry.py"))
+                catalog = str(Path(root) / "projects.sqlite3")
+                generated = Path(root) / "gateway"
+                subprocess.run([sys.executable, registry, "--db", catalog, "init"], check=True)
+                subprocess.run([sys.executable, registry, "--db", catalog, "register", "hpr-historical-data",
+                                "HPR Historical Data", "https://example.test/hpr-historical-data/"], check=True)
+                subprocess.run([sys.executable, str(gateway_path), "--db", catalog, "--domain",
+                                "example.test", "--output", str(generated)], check=True)
+                portal = (generated / "projects.html").read_text()
+                links = re.findall(r'href="https://example.test(/hpr-historical-data/research-pipeline/stages/[^"]+)"', portal)
+                from hpr.research_pipeline.stages import STAGES
+                assert links == ["/hpr-historical-data/research-pipeline/stages/" + stage.id for stage in STAGES]
             url = f"http://127.0.0.1:{port}/hpr-historical-data/research-pipeline/"
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM", "/usr/bin/chromium"), args=["--no-sandbox"])
@@ -42,6 +62,8 @@ def main():
                 page.goto(url)
                 page.locator("#stages a").first.wait_for()
                 assert page.locator("#stages a").count() == 10
+                assert page.locator("#stages a").first.inner_text().startswith("02 ·")
+                assert page.get_by_role("link", name="Projects", exact=True).get_attribute("href") == "/projects/"
                 page.locator("#name").fill("Browser smoke")
                 page.locator("#create button").click()
                 page.locator("#stage").wait_for()

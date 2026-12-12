@@ -15,7 +15,7 @@ function message(value) {$("message").textContent=value;}
 function link(stage, job) {return "research-pipeline/stages/"+stage+(job?"?job="+encodeURIComponent(job):"");}
 function renderNav() {
  $("stages").replaceChildren();
- stages.forEach((s,i)=>{const a=el("a",String(i+1).padStart(2,"0")+" · "+s.title);a.href=link(s.id,current?.job.id);if(s.id===activeStage)a.setAttribute("aria-current","page");const state=current?.stages.find(x=>x.id===s.id);a.append(el("small",state?label(state.status):"بدون پژوهش"));$("stages").append(a);});
+ stages.forEach(s=>{const a=el("a",String(s.phase).padStart(2,"0")+" · "+s.title);a.href=link(s.id,current?.job.id);if(s.id===activeStage)a.setAttribute("aria-current","page");const state=current?.stages.find(x=>x.id===s.id);a.append(el("small",state?label(state.status):"بدون پژوهش"));$("stages").append(a);});
 }
 function renderPackages(id, packages, incoming) {
  const target=$(id);target.replaceChildren();if(!packages.length){target.append(el("p","هنوز بسته‌ای وجود ندارد"));return;}

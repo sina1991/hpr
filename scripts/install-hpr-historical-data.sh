@@ -27,6 +27,7 @@ systemctl enable hpr-historical-data.service
 systemctl restart hpr-historical-data.service
 for attempt in {1..20}; do
     if curl -fsS --max-time 2 http://127.0.0.1:8769/historical/status 2>/dev/null; then
+        PYTHONPATH="$repo" "$repo/.venv/bin/python" "$repo/scripts/verify-hpr-research-pipeline.py"
         printf '\nHPR Historical Data is ready on loopback.\n'
         exit 0
     fi
