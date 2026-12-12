@@ -1,7 +1,8 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768"};
+const researchCatalog=JSON.parse(document.getElementById('researchCatalog')?.textContent||'{}');
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", breakout_retest: "BreakoutRetest", failed_breakout: "FailedBreakout", inside_bar_breakout: "InsideBarBreakout", swing_sweep_reversal: "SwingSweepReversal", opening_range_breakout: "OpeningRangeBreakout", compression_breakout: "CompressionBreakout", double_top_bottom: "DoubleTopBottom", donchian_atr_breakout: "DonchianATRBreakout", outside_bar_reversal: "OutsideBarReversal", structure_retest: "StructureRetest", second_pullback_breakout: "SecondPullbackBreakout", three_bar_reversal: "ThreeBarReversal", vwap_reclaim: "VWAPReclaim", prior_day_breakout: "PriorDayBreakout", prior_day_rejection: "PriorDayRejection", ema_channel_breakout: "EMAChannelBreakout", bollinger_reentry: "BollingerReentry", trendline_breakout: "TrendlineBreakout", flag_breakout: "FlagBreakout", failed_outside_breakout: "FailedOutsideBreakout", rsi_bullish_divergence: "RsiBullishDivergence", nr7_breakout: "Nr7Breakout", rising_three_methods: "RisingThreeMethods", gap_fade: "GapFade", opening_drive_pullback: "OpeningDrivePullback", previous_day_midpoint_rejection: "PreviousDayMidpointRejection", bollinger_keltner_squeeze: "BollingerKeltnerSqueeze", measured_move_continuation: "MeasuredMoveContinuation", macd_zero_line_pullback: "MacdZeroLinePullback", climactic_range_reversal: "ClimacticRangeReversal", gap_and_go: "GapAndGo", opening_range_retest: "OpeningRangeRetest", vwap_first_pullback: "VwapFirstPullback", initial_balance_extension_fade: "InitialBalanceExtensionFade", asia_range_sweep: "AsiaRangeSweep", rsi_failure_swing: "RsiFailureSwing", stochastic_trend_pullback: "StochasticTrendPullback", adx_dmi_trend_ignition: "AdxDmiTrendIgnition", supertrend_flip: "SupertrendFlip", psar_flip: "PsarFlip", ema_9_21_crossover: "Ema921Crossover", cci_recross: "CciRecross", macd_histogram_hook: "MacdHistogramHook", heikin_ashi_turn: "HeikinAshiTurn", three_push_exhaustion: "ThreePushExhaustion", symmetrical_triangle_breakout: "SymmetricalTriangleBreakout", tweezer_reversal: "TweezerReversal", marubozu_midpoint_hold: "MarubozuMidpointHold", failed_opening_drive: "FailedOpeningDrive", moving_average_pullback: "MovingAveragePullback"};
+const strategyLabel=mode=>researchCatalog[mode]?.title??({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',breakout_retest:'Breakout Retest',failed_breakout:'Failed Breakout',inside_bar_breakout:'Inside Bar Breakout',swing_sweep_reversal:'Swing Sweep Reversal',opening_range_breakout:'Opening Range Breakout',compression_breakout:'Compression Breakout',double_top_bottom:'Double Top / Double Bottom',donchian_atr_breakout:'Donchian Breakout + ATR',outside_bar_reversal:'Outside Bar Reversal',structure_retest:'Break of Structure Retest',second_pullback_breakout:'Second Pullback Breakout',three_bar_reversal:'Three-Bar Reversal',vwap_reclaim:'VWAP بر پایهٔ Tick Volume',prior_day_breakout:'Previous Day Range Breakout',prior_day_rejection:'Previous Day High/Low Rejection',ema_channel_breakout:'EMA Channel Breakout',bollinger_reentry:'Bollinger Band Re-entry',trendline_breakout:'Trendline Breakout',flag_breakout:'Flag Breakout',failed_outside_breakout:'Failed Outside-Bar Breakout',rsi_bullish_divergence:'RSI Bullish Divergence',nr7_breakout:'NR7 Breakout',rising_three_methods:'Rising Three Methods',gap_fade:'Gap Fade',opening_drive_pullback:'Opening Drive Pullback',previous_day_midpoint_rejection:'Previous Day Midpoint Rejection',bollinger_keltner_squeeze:'Bollinger Keltner Squeeze',measured_move_continuation:'Measured Move Continuation',macd_zero_line_pullback:'MACD Zero Line Pullback',climactic_range_reversal:'Climactic Range Reversal',gap_and_go:'Gap and Go',opening_range_retest:'Opening Range Retest',vwap_first_pullback:'VWAP First Pullback',initial_balance_extension_fade:'Initial Balance Extension Fade',asia_range_sweep:'Asia Range Sweep',rsi_failure_swing:'RSI Failure Swing',stochastic_trend_pullback:'Stochastic Trend Pullback',adx_dmi_trend_ignition:'ADX DMI Trend Ignition',supertrend_flip:'Supertrend Flip',psar_flip:'PSAR Flip',ema_9_21_crossover:'EMA 9 21 Crossover',cci_recross:'CCI Recross',macd_histogram_hook:'MACD Histogram Hook',heikin_ashi_turn:'Heikin Ashi Turn',three_push_exhaustion:'Three Push Exhaustion',symmetrical_triangle_breakout:'Symmetrical Triangle Breakout',tweezer_reversal:'Tweezer Reversal',marubozu_midpoint_hold:'Marubozu Midpoint Hold',failed_opening_drive:'Failed Opening Drive',moving_average_pullback:'پولبک به مویینگ اورج'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", breakout_retest: "#2dd4bf", failed_breakout: "#f472b6", inside_bar_breakout: "#fbbf24", swing_sweep_reversal: "#a78bfa", opening_range_breakout: "#38bdf8", compression_breakout: "#34d399", double_top_bottom: "#f472b6", donchian_atr_breakout: "#38bdf8", outside_bar_reversal: "#a78bfa", structure_retest: "#34d399", second_pullback_breakout: "#fbbf24", three_bar_reversal: "#a78bfa", vwap_reclaim: "#38bdf8", prior_day_breakout: "#34d399", prior_day_rejection: "#f472b6", ema_channel_breakout: "#fb923c", bollinger_reentry: "#60a5fa", trendline_breakout: "#c084fc", flag_breakout: "#2dd4bf", failed_outside_breakout: "#f87171", rsi_bullish_divergence: "#60a5fa", nr7_breakout: "#60a5fa", rising_three_methods: "#60a5fa", gap_fade: "#60a5fa", opening_drive_pullback: "#60a5fa", previous_day_midpoint_rejection: "#60a5fa", bollinger_keltner_squeeze: "#60a5fa", measured_move_continuation: "#60a5fa", macd_zero_line_pullback: "#60a5fa", climactic_range_reversal: "#60a5fa", gap_and_go: "#60a5fa", opening_range_retest: "#60a5fa", vwap_first_pullback: "#60a5fa", initial_balance_extension_fade: "#60a5fa", asia_range_sweep: "#60a5fa", rsi_failure_swing: "#60a5fa", stochastic_trend_pullback: "#60a5fa", adx_dmi_trend_ignition: "#60a5fa", supertrend_flip: "#60a5fa", psar_flip: "#60a5fa", ema_9_21_crossover: "#60a5fa", cci_recross: "#60a5fa", macd_histogram_hook: "#60a5fa", heikin_ashi_turn: "#60a5fa", three_push_exhaustion: "#60a5fa", symmetrical_triangle_breakout: "#60a5fa", tweezer_reversal: "#60a5fa", marubozu_midpoint_hold: "#60a5fa", failed_opening_drive: "#60a5fa", moving_average_pullback: "#fbbf24"};
 const $=id=>document.getElementById(id);
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
@@ -36,7 +37,7 @@ async function status(){
     const data=await response.json();
     $('status').textContent=data.count+' کندل بسته‌شده';
     if(data.count){
-      if(!$('start').value&&!$('start').dataset.preferenceSet)$('start').value=iso(Math.max(data.first,data.last-3600));
+      if(!$('start').value&&!$('start').dataset.preferenceSet)$('start').value=iso(document.body?.dataset?.historical ? data.first : Math.max(data.first,data.last-3600));
       if(!$('end').value&&!$('end').dataset.preferenceSet)$('end').value=iso(data.last);
     }
   }catch(error){$('status').textContent=error.message}
@@ -61,7 +62,8 @@ async function execute(live,scope=activeStrategy,strategies=selectedStrategies()
     if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'پارامتر نامعتبر');
     reports.set(scope,result);
     runMessages.set(scope,'آخرین کندل: '+dt(result.candles.at(-1).time)+' UTC'+
-      (result.results.some(r=>r.order_history?.some(o=>o.rejection))?' · بعضی سفارش‌ها به‌دلیل سطح نامعتبر رد شدند.':''));
+      (result.results.some(r=>r.order_history?.some(o=>o.rejection))?' · بعضی سفارش‌ها به‌دلیل سطح نامعتبر رد شدند.':'')+
+      (result.results.some(r=>r.data?.vwap?.usable_candles===0)?' · دادهٔ کافی از ابتدای جلسه برای VWAP موجود نیست.':''));
     if(activeStrategy===scope){
       $('backtestReport').open=true;
       renderBacktest();
@@ -94,8 +96,8 @@ function drawBacktest(){
       num(r.metrics.win_rate),num(r.metrics.profit_factor),num(r.metrics.max_drawdown),r.open_position?.side||'—']));
   const events=s.events.filter(event=>event.qualified).slice(0,eventLimit);
   table('events',['زمان UTC','نوع','جهت','کف','سقف','اندازه','استراتژی‌های دارای سیگنال','نمودار'],
-    events.map(e=>[dt(e.confirmed_at),e.kind==="range_breakout"?"Range Breakout":"P-Gap",e.direction,
-      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high-e.range_low)),
+    events.map(e=>[dt(e.confirmed_at),e.kind==="p_gap"||!e.kind?"P-Gap":strategyLabel(e.kind),e.direction,
+      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high==null?null:e.range_high-e.range_low)),
       e.qualified_strategies?.map(strategyLabel).join('، ')||'—','']));
   Array.from($('events').tBodies[0].rows).forEach((row,index)=>{
     const button=document.createElement('button');
@@ -161,9 +163,21 @@ const strategyFieldLabels={
   sl_price:['حد ضرر مستقیم · SL',.000001,true], sl_buffer:['فاصلهٔ SL از C1 (دلار)',0],
   min_gap:['حداقل فاصلهٔ Gap (دلار)',0], body:['حداقل نسبت بدنه',0],
   location:['حداقل موقعیت Close',0], capital:['سرمایهٔ شبیه‌سازی (دلار)',.01],
-  quantity:['حجم (اونس)',.001], spread:['Spread',0],
+  quantity:[document.body?.dataset?.symbol==='EURUSD'?'حجم (واحد EUR)':'حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
+  inside_wait_bars:['مهلت شکست کندل مادر (کندل)',1],
+  swing_max_age:['حداکثر عمر Swing (کندل)',3],
+  session_start_minute:['شروع جلسه (UTC)',0],
+  opening_minutes:['مدت محدودهٔ آغاز (دقیقه)',1],
+  double_tolerance_ticks:['حداکثر اختلاف دو قله یا کف (Tick)',1],
+  double_window_bars:['حداکثر فاصله یا انتظار الگو (کندل)',3],
+  donchian_bars:['طول کانال Donchian (کندل)',2],
+  atr_factor:['ضریب حداقل دامنه نسبت به ATR14',.000001],
+  outside_close_location:['حداقل موقعیت Close از سمت مخالف',.500001],
+  bollinger_deviation:['ضریب انحراف معیار Bollinger',.000001],
+  failure_bars:['مهلت بازگشت به محدوده (کندل)',1],
+  retest_bars:['مهلت بازآزمایی (کندل)',1], tick_size:['اندازهٔ یک Tick',.000001],
   stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
 };
 const strategyFieldOrder={
@@ -171,6 +185,56 @@ const strategyFieldOrder={
   pullback:['wait','sl_buffer','sl_price','reward','tp_price'],
   immediate_25pip:['stop_pips','pip_size','reward','tp_price'],
   range_breakout:['range_bars','reward'],
+  breakout_retest:['range_bars','retest_bars','tick_size','reward'],
+  failed_breakout:['range_bars','failure_bars','tick_size','reward'],
+  second_pullback_breakout:['tick_size','reward'],
+  three_bar_reversal:['tick_size','reward'],
+  vwap_reclaim:['session_start_minute','tick_size','reward'],
+  prior_day_breakout:['tick_size','reward'],
+  prior_day_rejection:['tick_size','reward'],
+  ema_channel_breakout:['tick_size','reward'],
+  bollinger_reentry:['bollinger_deviation','tick_size','reward'],
+  trendline_breakout:['swing_max_age','tick_size','reward'],
+  flag_breakout:['tick_size','reward'],
+  failed_outside_breakout:['tick_size','reward'],
+  rsi_bullish_divergence:['tick_size','reward'],
+  nr7_breakout:['tick_size','reward'],
+  rising_three_methods:['tick_size','reward'],
+  gap_fade:['session_start_minute','tick_size','reward'],
+  opening_drive_pullback:['session_start_minute','tick_size','reward'],
+  previous_day_midpoint_rejection:['session_start_minute','tick_size','reward'],
+  bollinger_keltner_squeeze:['tick_size','reward'],
+  measured_move_continuation:['tick_size','reward'],
+  macd_zero_line_pullback:['tick_size','reward'],
+  climactic_range_reversal:['tick_size','reward'],
+  gap_and_go:['session_start_minute','tick_size','reward'],
+  opening_range_retest:['session_start_minute','tick_size','reward'],
+  vwap_first_pullback:['session_start_minute','tick_size','reward'],
+  initial_balance_extension_fade:['session_start_minute','tick_size','reward'],
+  asia_range_sweep:['tick_size','reward'],
+  rsi_failure_swing:['tick_size','reward'],
+  stochastic_trend_pullback:['tick_size','reward'],
+  adx_dmi_trend_ignition:['tick_size','reward'],
+  supertrend_flip:['tick_size','reward'],
+  psar_flip:['tick_size','reward'],
+  ema_9_21_crossover:['tick_size','reward'],
+  cci_recross:['tick_size','reward'],
+  macd_histogram_hook:['tick_size','reward'],
+  heikin_ashi_turn:['tick_size','reward'],
+  three_push_exhaustion:['tick_size','reward'],
+  symmetrical_triangle_breakout:['tick_size','reward'],
+  tweezer_reversal:['tick_size','reward'],
+  marubozu_midpoint_hold:['tick_size','reward'],
+  failed_opening_drive:['session_start_minute','tick_size','reward'],
+  moving_average_pullback:['tick_size','reward'],
+  double_top_bottom:['double_tolerance_ticks','double_window_bars','tick_size','reward'],
+  donchian_atr_breakout:['donchian_bars','atr_factor','tick_size','reward'],
+  outside_bar_reversal:['outside_close_location','tick_size','reward'],
+  structure_retest:['swing_max_age','retest_bars','tick_size','reward'],
+  inside_bar_breakout:['inside_wait_bars','tick_size','reward'],
+  swing_sweep_reversal:['swing_max_age','tick_size','reward'],
+  opening_range_breakout:['session_start_minute','opening_minutes','tick_size','reward'],
+  compression_breakout:['tick_size','reward'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
@@ -180,10 +244,16 @@ const strategyEndpoint=mode=>'research/strategy-settings/'+encodeURIComponent(mo
 let editorLoad=0;
 const strategyProfiles=new Map();
 
+for(const key of Object.keys(researchCatalog)){
+  strategyControls[key]=key;
+  strategyColors[key]='#60a5fa';
+  strategyFieldOrder[key]=['tick_size','reward'];
+}
 function showStrategyFields(mode, values){
+  const usesRange=strategyFieldOrder[mode].includes('range_bars');
   const sections=[
-    ...(mode==='range_breakout'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
-    [mode==='range_breakout'?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
+    ...(!strategyFieldOrder[mode].includes('sl_buffer')&&mode!=='immediate_25pip'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
+    [usesRange?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
     ['حجم و هزینه‌های این استراتژی',['capital','quantity','spread','slippage','commission']],
   ];
   editorFields.replaceChildren(...sections.map(([title,names])=>{
@@ -198,10 +268,24 @@ function showStrategyFields(mode, values){
       const input=document.createElement('input');
       label.textContent=caption;
       input.name=name;
+      if(name==='session_start_minute'){
+        const minute=values[name]??0;
+        input.type='time';
+        input.required=true;
+        input.value=[Math.floor(minute/60),minute%60].map(part=>String(part).padStart(2,'0')).join(':');
+        label.append(input);
+        grid.append(label);
+        continue;
+      }
       input.type='number';
       input.min=min;
-      input.step=name==='wait'||name==='range_bars'?'1':'any';
-      if(name==='range_bars')input.max='120';
+      input.step=['wait','range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes','swing_max_age','double_tolerance_ticks','double_window_bars','donchian_bars'].includes(name)?'1':'any';
+      if(['range_bars','retest_bars','failure_bars','inside_wait_bars','opening_minutes'].includes(name))input.max='120';
+      if(name==='swing_max_age'||name==='double_window_bars')input.max='720';
+      if(name==='double_tolerance_ticks')input.max='10000';
+      if(name==='bollinger_deviation')input.max='10';
+      if(name==='donchian_bars')input.max='120';
+      if(name==='outside_close_location')input.max='1';
       if(name==='body'||name==='location')input.max='1';
       input.required=!optional;
       input.placeholder=optional?'خودکار':'';
@@ -215,7 +299,13 @@ function showStrategyFields(mode, values){
 }
 
 function editedValues(){
-  return Object.fromEntries([...new FormData(editor)].map(([key,value])=>[key,value===''?null:Number(value)]));
+  return Object.fromEntries([...new FormData(editor)].map(([key,value])=>{
+    if(key==='session_start_minute'&&value){
+      const [hours,minutes]=value.split(':').map(Number);
+      return [key,hours*60+minutes];
+    }
+    return [key,value===''?null:Number(value)];
+  }));
 }
 async function loadStrategyEditor(mode){
   const load=++editorLoad;
@@ -291,6 +381,9 @@ const tabs=[...document.querySelectorAll('#strategyTabs [role=tab]')];
 const guides=document.querySelectorAll('[data-strategy-guide]');
 function selectStrategyTab(tab){
   activeStrategy=tab.dataset.strategy;
+  const picker=$('researchCatalogPicker');
+  if(picker)picker.value=researchCatalog[activeStrategy]?activeStrategy:'';
+  for(const item of tabs)if(item.hasAttribute('data-research-tab'))item.hidden=item!==tab;
   const preference=$('preferredStrategy');
   if(preference.value!==activeStrategy){
     preference.value=activeStrategy;
@@ -312,17 +405,23 @@ function selectStrategyTab(tab){
   renderBacktest();
   window.dispatchEvent(new Event('hpr-strategy-tab-changed'));
 }
-for(const [index,tab] of tabs.entries()){
+for(const tab of tabs){
   tab.addEventListener('click',()=>selectStrategyTab(tab));
   tab.addEventListener('keydown',event=>{
-    const next={ArrowLeft:(index+1)%tabs.length,ArrowRight:(index-1+tabs.length)%tabs.length,
-                Home:0,End:tabs.length-1}[event.key];
+    const visible=tabs.filter(item=>!item.hidden);
+    const index=visible.indexOf(tab);
+    const next={ArrowLeft:(index+1)%visible.length,ArrowRight:(index-1+visible.length)%visible.length,
+                Home:0,End:visible.length-1}[event.key];
     if(next===undefined)return;
     event.preventDefault();
-    tabs[next].focus();
-    selectStrategyTab(tabs[next]);
+    visible[next].focus();
+    selectStrategyTab(visible[next]);
   });
 }
+$('researchCatalogPicker')?.addEventListener('change',event=>{
+  const selected=tabs.find(tab=>tab.dataset.strategy===event.target.value);
+  if(selected)selectStrategyTab(selected);
+});
 $('preferredStrategy').addEventListener('change',()=>{
   const tab=tabs.find(item=>item.dataset.strategy===$('preferredStrategy').value);
   if(tab&&tab.dataset.strategy!==activeStrategy)selectStrategyTab(tab);

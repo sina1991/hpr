@@ -12,7 +12,7 @@ import uuid
 import json
 from contextlib import closing
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import Response, HTMLResponse, FileResponse, JSONResponse
 from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
 from .storage import Store
@@ -22,32 +22,62 @@ from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
 from dataclasses import asdict
 
-from .strategy_settings import RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
+from .backtest.moving_average_pullback import EMA_PERIOD
+from .research_guides import chart as research_guide_chart, render_catalog, dashboard_catalog
+from .backtest.research_catalog import CATALOG, HISTORY
+from .backtest.strategy_pack import PACK, SESSION, VOLUME_STRATEGIES
+from .backtest.advanced_patterns import (
+    AVERAGE_PERIOD, BOLLINGER_REENTRY, EMA_CHANNEL, PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION,
+    SHORT_WINDOWS, TRENDLINE,
+)
+from .backtest.candle_patterns import COMPRESSION, INSIDE_BAR, OPENING_RANGE, SWING_SWEEP
+from .backtest.confirmation_patterns import ATR_PERIOD, DONCHIAN_ATR, DOUBLE_TOP_BOTTOM, OUTSIDE_BAR, STRUCTURE_RETEST
+from .strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, RANGE_STRATEGIES, STRATEGY_FIELDS, StrategySettings, StrategySettingsFile, load_settings, save_settings
 
 logger = logging.getLogger(__name__)
 
-def create_app(path=None, *, root_path="", settings=None):
+def create_app(path=None, *, root_path="", settings=None, historical=None,
+               historical_root="", pipeline_root=None, pipeline_histories=None):
     cfg = settings or Settings.from_env()
     path = path or cfg.db_path
-    market_label = "EUR/USD" if cfg.symbol == "EURUSD" else "Gold/USD"
-    defaults = StrategySettings(pip_size=cfg.pip_size, sl_buffer=cfg.pip_size)
-    live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
+    symbol = historical.symbol if historical else cfg.symbol
+    market_label = "EUR/USD" if symbol == "EURUSD" else "Gold/USD"
+    pip_size = (.0001 if symbol == "EURUSD" else .01) if historical else cfg.pip_size
+    default_fields = {"pip_size": pip_size, "sl_buffer": pip_size}
+    if historical and symbol == "EURUSD":
+        default_fields["tick_size"] = .00001
+    defaults = StrategySettings(**default_fields)
+    live_path = path if historical else (os.environ.get("HPR_LIVE_DB_PATH") or path)
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
-        page = Path(__file__).with_name(name).read_text(encoding="utf-8")
+        page = (Path(__file__).parent / name).read_text(encoding="utf-8")
         base = escape(root_path.rstrip("/") + "/", quote=True)
         return (page.replace('<base href="/">', f'<base href="{base}">', 1)
-                .replace('@HPR_SYMBOL@', cfg.symbol).replace('@HPR_MARKET@', market_label))
+                .replace('@HPR_SYMBOL@', symbol).replace('@HPR_MARKET@', market_label))
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return render_page("dashboard.html")
+        page = dashboard_catalog(render_page("dashboard.html"))
+        if historical:
+            from .historical_ui import historical_page
+            page = historical_page(page, historical, historical_root)
+        return page
+
+    @app.get("/research/strategy-guides", response_class=HTMLResponse)
+    def research_strategy_guides():
+        return render_catalog(base_path=root_path.rstrip("/") + "/")
+
+    @app.get("/research/strategy-guides/{kind}.svg")
+    def research_strategy_guide_chart(kind: str):
+        if kind not in CATALOG:
+            raise HTTPException(404)
+        return Response(research_guide_chart(kind), media_type="image/svg+xml")
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
-        if name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js",
-                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png"}:
+        if name not in {f"{key.replace('_', '-')}.png" for key in PACK} and name not in {"dashboard.css", "research.js", "workspace.js", "live-chart.js", "replay.js", "chart-core.js", "activity.js", "chart-preferences.js", "historical.js", "optimization.js", "optimization-report.js", "optimization-best.js", "optimization-advanced.js",
+                        "immediate.png", "pullback.png", "immediate-pip-sl.png", "range-breakout.png", "breakout-retest.png", "failed-breakout.png", "inside-bar-breakout.png", "swing-sweep-reversal.png", "opening-range-breakout.png", "compression-breakout.png", "double-top-bottom.png", "donchian-atr-breakout.png", "outside-bar-reversal.png", "structure-retest.png", "second-pullback-breakout.png", "three-bar-reversal.png", "vwap-reclaim.png", "prior-day-breakout.png", "prior-day-rejection.png", "ema-channel-breakout.png", "bollinger-reentry.png", "trendline-breakout.png", "flag-breakout.png", "failed-outside-breakout.png", "moving-average-pullback.png"}:
             raise HTTPException(404)
         return FileResponse(Path(__file__).with_name("dashboard_assets") / name)
 
@@ -82,18 +112,64 @@ def create_app(path=None, *, root_path="", settings=None):
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
             preset = read_preset(request, strategy) if strategy else None
-            lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
+            lookback = preset.range_bars if strategy in RANGE_STRATEGIES else 2
+            if strategy == BREAKOUT_RETEST_STRATEGY:
+                lookback += preset.retest_bars + 1
+            elif strategy == FAILED_BREAKOUT_STRATEGY:
+                lookback += preset.failure_bars + 1
+            elif strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
+                lookback = 5 * EMA_PERIOD + 2
+            elif strategy == INSIDE_BAR:
+                lookback = preset.inside_wait_bars + 2
+            elif strategy == SWING_SWEEP:
+                lookback = preset.swing_max_age + 3
+            elif strategy == OPENING_RANGE:
+                lookback = 1440
+            elif strategy == COMPRESSION:
+                lookback = 4
+            elif strategy == DOUBLE_TOP_BOTTOM:
+                lookback = 2 * preset.double_window_bars + 3
+            elif strategy == DONCHIAN_ATR:
+                lookback = max(preset.donchian_bars, ATR_PERIOD + 1) + 1
+            elif strategy == OUTSIDE_BAR:
+                lookback = 4
+            elif strategy == STRUCTURE_RETEST:
+                lookback = preset.swing_max_age + preset.retest_bars + 3
+            elif strategy in SHORT_WINDOWS:
+                lookback = SHORT_WINDOWS[strategy][0]
+            elif strategy in VOLUME_STRATEGIES:
+                lookback = 1440
+            elif strategy in (PRIOR_DAY_BREAKOUT, PRIOR_DAY_REJECTION):
+                lookback = 2880
+            elif strategy == EMA_CHANNEL:
+                lookback = 5 * AVERAGE_PERIOD + 2
+            elif strategy == BOLLINGER_REENTRY:
+                lookback = AVERAGE_PERIOD + 2
+            elif strategy == TRENDLINE:
+                lookback = preset.swing_max_age + 3
+            elif strategy in CATALOG:
+                lookback = HISTORY + 6
+            elif strategy in PACK:
+                lookback = 2880 if PACK[strategy][0] in SESSION else 150
+                if strategy in VOLUME_STRATEGIES:
+                    lookback = 1440
             rows = store.candles(limit=limit + lookback, include_open=True)
             detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
             for row in rows:
                 if not row["is_open"]:
-                    event = detector.on_bar(Candle(**{k: row[k] for k in ("time","open","high","low","close")}))
+                    event = detector.on_bar(Candle(
+                        *(row[key] for key in ("time", "open", "high", "low", "close")),
+                        tick_volume=row["tick_volume"] if strategy in VOLUME_STRATEGIES else None,
+                    ))
                     if event:
                         events.append(asdict(event))
             visible = rows[-limit:]
-            return {"candles": visible, "events": events, "strategy": strategy, "collector": {
+            result = {"candles": visible, "events": events, "strategy": strategy, "collector": {
                 "last_success": store.status().get("last_success")}}
+            if strategy in VOLUME_STRATEGIES:
+                result["vwap"] = detector.coverage()
+            return result
         except ValueError as exc:
             raise HTTPException(400, str(exc))
         except sqlite3.Error:
@@ -102,7 +178,7 @@ def create_app(path=None, *, root_path="", settings=None):
     from .backtest.replay import Replay, run_spike, covered_samples
     sessions = {}
     guard = threading.Lock()
-    ledger_dir = Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
+    ledger_dir = Path(path).parent if historical else Path(os.environ.get("HPR_REPLAY_LEDGER_DIR") or Path(path).parent)
     ledger_path = ledger_dir / "replay-ledger.sqlite3"
 
     chart_preferences_path = ledger_dir / "chart-preferences.sqlite3"
@@ -256,6 +332,8 @@ def create_app(path=None, *, root_path="", settings=None):
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size,
                      tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
         try:
+            if historical and mode != "m1":
+                raise ValueError("Historical replay requires M1")
             with guard:
                 now=time.monotonic()
                 for key in list(sessions):
@@ -355,34 +433,48 @@ def create_app(path=None, *, root_path="", settings=None):
                  body:float=.6, location:float=.75, reward:float=2,
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
-                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=cfg.pip_size, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=cfg.pip_size, use_saved:bool=False):
+                 live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=pip_size, mode:str|None=None,
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=pip_size, use_saved:bool=False):
+        mode = mode if mode is not None else ("m1" if historical else "hybrid")
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
                   mode=mode,clock=None,open=0,closed=0,pending=0)
         completed=False
+        historical_slot = False
         try:
+            if historical:
+                from .historical import BACKTEST_SLOT
+                if live or mode != "m1":
+                    raise ValueError("Historical backtest requires closed M1 candles")
+                if len(set(strategies.split(","))) > 4:
+                    raise ValueError("Select up to four strategies for detailed results, or use Compare All for the ranking")
+                historical_slot = BACKTEST_SLOT.acquire(blocking=False)
+                if not historical_slot:
+                    raise HTTPException(409, "Another historical backtest is running")
             # Bound research resource usage; never silently truncate.
             _, latest, _ = Store(path,read_only=True).bounds()
             upper = end if end is not None else latest
-            if upper is None or upper-start > 31*86400:
-                raise ValueError("Select at most 31 days per dashboard run")
-            bars = read_bars(path,start,upper)
+            max_days = 93 if historical else 31
+            if upper is None or upper-start > max_days*86400:
+                raise ValueError(f"Select at most {max_days} days per dashboard run")
+            enabled = dict.fromkeys(strategies.split(","))
+            bars = read_bars(path, start, upper, include_volume=bool(VOLUME_STRATEGIES.intersection(enabled)))
             detector = SpikeConfig(min_gap,body,location)
             execution = Config(capital,quantity,spread,slippage,commission)
             if mode not in ("hybrid","m1"):
                 raise ValueError("Backtest source must be hybrid or M1")
             if not bars:
                 raise ValueError("no closed candles in selected range")
+            if historical and VOLUME_STRATEGIES.intersection(enabled) and not any(b.tick_volume is not None for b in bars):
+                raise ValueError("This strategy requires verified tick volume; choose a different strategy or a CSV with tick_volume")
             with closing(Store(path,read_only=True).connect()) as db:
                 samples=covered_samples(db,bars[0].time,bars[-1].time+60) if mode=="hybrid" else {}
             results = []
             scans = {}
             legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                   tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
-            enabled = dict.fromkeys(strategies.split(","))
-            split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
+            split_report = use_saved or bool(NEXT_OPEN_STRATEGIES.intersection(enabled))
             for strategy in enabled:
                 preset = read_preset(request, strategy) if use_saved else None
                 result = run_spike(bars,execution,detector,strategy,liquidate=not live,samples=samples,
@@ -390,8 +482,14 @@ def create_app(path=None, *, root_path="", settings=None):
                                    **legacy_options)
                 if split_report:
                     effective = StrategySettings.model_validate(result["strategy_settings"])
-                    config = ({"range_bars":effective.range_bars} if strategy == RANGE_BREAKOUT_STRATEGY
-                              else asdict(effective.detector_config()))
+                    if strategy == MOVING_AVERAGE_PULLBACK_STRATEGY:
+                        config = {"ema_period": EMA_PERIOD}
+                    elif strategy in PATTERN_FIELDS:
+                        config = effective.model_dump(include=PATTERN_FIELDS[strategy])
+                    elif strategy in RANGE_STRATEGIES:
+                        config = effective.model_dump(include={"range_bars", "retest_bars", "failure_bars"} & STRATEGY_FIELDS[strategy])
+                    else:
+                        config = asdict(effective.detector_config())
                     scans[strategy] = scan_with_detector(bars,effective.signal_detector(strategy),config)
                     result["qualified_spikes"] = scans[strategy]["qualified_spikes"]
                 results.append(dict(strategy=strategy, **result))
@@ -405,16 +503,130 @@ def create_app(path=None, *, root_path="", settings=None):
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
-            report["symbol"] = cfg.symbol
-            return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
+            report["symbol"] = symbol
+            candles = [asdict(bar) for bar in bars]
+            if historical:
+                for candle in candles:
+                    candle.pop("tick_volume", None)
+            response = dict(scan=report,results=results,candles=candles,live=live)
+            if historical:
+                response["historical"] = dict(symbol=historical.symbol, source=historical.source, period="M1", requested_start=start, requested_end=upper)
+            return response
         except ValueError as exc:
             raise HTTPException(400,str(exc))
         except sqlite3.Error:
             raise HTTPException(503,"Market database unavailable")
 
         finally:
+            if historical_slot:
+                BACKTEST_SLOT.release()
             if not completed:
                 with guard:
                     if key in activity: track(key,status="failed")
+
+    if historical:
+        from .historical import BACKTEST_SLOT, MAX_DAYS, MAX_UPLOAD
+        from starlette.concurrency import run_in_threadpool
+
+        def historical_account(request):
+            return account_id(request) if require_account or account_name(request) else "local"
+        from .optimization_jobs import register
+        register(app, historical, historical_account, render_page)
+        if pipeline_root is not None:
+            from .research_pipeline.api import register as register_pipeline
+            register_pipeline(app, pipeline_root, historical_account, render_page, pipeline_histories)
+
+        @app.get("/historical/status")
+        def historical_status():
+            return historical.info()
+
+        @app.post("/historical/download")
+        def historical_download(request: Request, months: int = 3, resume: bool = False):
+            historical_account(request)
+            try:
+                return historical.start_download(months, resume=resume)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
+        @app.post("/historical/import")
+        async def historical_import(request: Request):
+            historical_account(request)
+            if request.headers.get("content-type") != "text/csv":
+                raise HTTPException(415, "CSV content required")
+            payload = bytearray()
+            async for chunk in request.stream():
+                payload.extend(chunk)
+                if len(payload) > MAX_UPLOAD:
+                    raise HTTPException(413, "CSV limit is 16 MiB")
+            try:
+                return await run_in_threadpool(historical.import_csv, bytes(payload))
+            except (ValueError, UnicodeError) as exc:
+                raise HTTPException(400, str(exc)) from exc
+
+        comparison = {}
+
+        @app.get("/historical/compare")
+        def historical_comparison(request: Request):
+            owner = historical_account(request)
+            with guard:
+                return dict(comparison.get(owner, {"status": "idle"}))
+
+        def compare_worker(bars, presets, owner):
+            def update(**values):
+                with guard:
+                    comparison[owner].update(values)
+
+            rows = []
+            try:
+                has_volume = any(bar.tick_volume is not None for bar in bars)
+                for name, preset in presets.items():
+                    if name in VOLUME_STRATEGIES and not has_volume:
+                        row = {"strategy": name, "status": "skipped", "reason": "Tick volume unavailable"}
+                    else:
+                        try:
+                            result = run_spike(bars, preset.execution_config(), preset.detector_config(), name,
+                                               strategy_settings={name: preset})
+                            row = {"strategy": name, "status": "finished", "metrics": result["metrics"],
+                                   "data": result["data"], "settings": result["strategy_settings"]}
+                            del result
+                        except ValueError as exc:
+                            row = {"strategy": name, "status": "failed", "reason": str(exc)}
+                    rows.append(row)
+                    update(done=len(rows))
+                rows.sort(key=lambda row: (row["status"] != "finished", -row.get("metrics", {}).get("net_profit", 0)))
+                update(status="finished", rows=rows)
+            except Exception:
+                logger.exception("Historical comparison failed")
+                update(status="failed", rows=rows, error="Comparison failed; see service log")
+            finally:
+                BACKTEST_SLOT.release()
+
+        @app.post("/historical/compare")
+        def compare_historical(request: Request, start: int, end: int):
+            owner = historical_account(request)
+            if end < start or end-start > MAX_DAYS*86400:
+                raise HTTPException(400, "Select at most 93 days")
+            if not BACKTEST_SLOT.acquire(blocking=False):
+                raise HTTPException(409, "Another historical backtest is running")
+            try:
+                bars = read_bars(path, start, end, include_volume=True)
+                if not bars:
+                    raise HTTPException(400, "No closed candles in the selected range")
+                presets = {name: read_preset(request, name) for name in STRATEGY_FIELDS}
+                with guard:
+                    comparison.pop(owner, None)
+                    if len(comparison) >= 16:
+                        comparison.pop(next(iter(comparison)))
+                    comparison[owner] = dict(status="running", done=0, total=len(presets),
+                                             symbol=historical.symbol, source=historical.source, start=start, end=end,
+                                             first=bars[0].time, last=bars[-1].time, count=len(bars), period="M1")
+                threading.Thread(target=compare_worker, args=(bars, presets, owner), daemon=True).start()
+            except (ValueError, sqlite3.Error) as exc:
+                BACKTEST_SLOT.release()
+                raise HTTPException(400, str(exc)) from exc
+            except Exception:
+                BACKTEST_SLOT.release()
+                raise
+            return {"status": "running", "total": len(presets)}
 
     return app

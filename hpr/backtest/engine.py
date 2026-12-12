@@ -11,6 +11,7 @@ class Candle:
     high: float
     low: float
     close: float
+    tick_volume: int | None = None
 
     def __post_init__(self):
         if type(self.time) is not int or self.time < 0 or self.time % 60:
@@ -19,6 +20,8 @@ class Candle:
             raise ValueError("invalid prices")
         if self.low > min(self.open,self.close) or self.high < max(self.open,self.close):
             raise ValueError("invalid OHLC")
+        if self.tick_volume is not None and (type(self.tick_volume) is not int or not 0 <= self.tick_volume < 2**63):
+            raise ValueError("invalid tick volume")
 
 class Strategy(Protocol):
     def on_bar(self, bar: Candle) -> int: ...

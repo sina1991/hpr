@@ -5,12 +5,13 @@ from collections import defaultdict
 import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
+from .strategy_pack import VOLUME_STRATEGIES
 from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
 
 # New strategies use resting limit orders unless explicitly registered as market.
-from ..strategy_settings import FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY, STRATEGY_FIELDS, StrategySettings
-STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", RANGE_BREAKOUT_STRATEGY: "market"}
+from ..strategy_settings import BREAKOUT_RETEST_STRATEGY, FAILED_BREAKOUT_STRATEGY, FIXED_STOP_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY, NEXT_OPEN_STRATEGIES, PATTERN_FIELDS, STRATEGY_FIELDS, StrategySettings
+STRATEGIES={"immediate": "market", "pullback": "limit", FIXED_STOP_STRATEGY: "market", **dict.fromkeys(sorted(NEXT_OPEN_STRATEGIES), "market")}
 
 def covered_samples(db, start, end):
     """Require a real observation in each 10s bucket of the source minute."""
@@ -50,7 +51,11 @@ class Replay:
         with closing(Store(path,read_only=True).connect()) as db:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
-            rows=db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time>=? AND time+60<=? ORDER BY time",(start,end)).fetchall()
+            fields = "time,open,high,low,close,tick_volume" if VOLUME_STRATEGIES.intersection(enabled) else "time,open,high,low,close"
+            rows = db.execute(
+                f"SELECT {fields} FROM candles WHERE is_open=0 AND time>=? AND time+60<=? ORDER BY time",
+                (start, end),
+            ).fetchall()
             if mode in ("m1","hybrid"):
                 samples=covered_samples(db,start,end) if mode=="hybrid" else {}
                 for r in rows:
@@ -79,8 +84,8 @@ class Replay:
             raise ValueError("invalid replay mode")
         if not enabled or set(enabled)-STRATEGIES.keys():
             raise ValueError("invalid strategies")
-        if RANGE_BREAKOUT_STRATEGY in enabled and mode=="samples":
-            raise ValueError("Range Breakout requires M1 or Hybrid to use the actual candle open")
+        if NEXT_OPEN_STRATEGIES.intersection(enabled) and mode=="samples":
+            raise ValueError("Selected strategies require M1 or Hybrid to use the actual candle open")
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
                                    pip_size=pip_size, stop_pips=stop_pips,
@@ -135,22 +140,28 @@ class Replay:
             return
         if mode == FIXED_STOP_STRATEGY:
             order["sl"], order["tp"] = self.fixed_bracket(self.strategy_settings[mode], d, entry)
-        if mode == RANGE_BREAKOUT_STRATEGY:
+        if mode in NEXT_OPEN_STRATEGIES:
             order["tp"] = entry + self.strategy_settings[mode].reward * (entry-order["sl"])
-        validate = self.strategy_settings[mode].has_manual_exit or mode in (
-            FIXED_STOP_STRATEGY, RANGE_BREAKOUT_STRATEGY)
+        validate = self.strategy_settings[mode].has_manual_exit or mode == FIXED_STOP_STRATEGY or mode in NEXT_OPEN_STRATEGIES
         if validate and not self.valid_bracket(d,entry,order["sl"],order["tp"]):
             self.finish_order(mode,"rejected",rejection="levels_at_fill")
             return
+        sizing = {}
+        if getattr(self,"position_sizer",None):
+            sizing = self.position_sizer(mode,order,entry)
+            if sizing.get("rejection"):
+                self.finish_order(mode,"rejected",rejection=sizing["rejection"])
+                return
+            order.update(sizing)
         self.positions[mode]=dict(order, status="open",entry_time=stamp,entry_price=entry,entry_evidence=evidence,
-                                  quantity=self.configs[mode].quantity,side="long" if d==1 else "short")
+                                  quantity=sizing.get("quantity",self.configs[mode].quantity),side="long" if d==1 else "short")
         self.finish_order(mode,"filled")
 
     def close_trade(self, mode, stamp, price, reason, *, evidence="observed", ambiguous=False):
         p=self.positions[mode]
         if not p: return
         exit_price=self.fill(mode,price,-p["direction"])
-        gross=(exit_price-p["entry_price"])*p["direction"]*self.configs[mode].quantity
+        gross=(exit_price-p["entry_price"])*p["direction"]*p["quantity"]
         self.trades.append(dict(p,status="closed",exit_time=stamp,exit_price=exit_price,
                                 duration_seconds=stamp-p["entry_time"],gross_profit=gross,commission=2*self.configs[mode].commission,
                                 net_profit=gross-2*self.configs[mode].commission,reason=reason,
@@ -177,7 +188,7 @@ class Replay:
                 d=order["direction"]
                 if order["expires_at"] is not None and stamp>order["expires_at"]:
                     self.finish_order(mode,"expired")
-                elif mode == RANGE_BREAKOUT_STRATEGY and not at_open:
+                elif mode in NEXT_OPEN_STRATEGIES and not at_open:
                     continue
                 elif mode != FIXED_STOP_STRATEGY and (price-order["sl"])*d<=0:
                     self.finish_order(mode,"invalidated")
@@ -234,7 +245,7 @@ class Replay:
         return stop, target
 
     def close_bar(self, bar):
-        self.bars.append(asdict(bar))
+        self.bars.append({key: value for key, value in asdict(bar).items() if key != "tick_volume"})
         events = {}
         for mode, detector in self.detectors.items():
             event = detector.on_bar(bar)
@@ -246,8 +257,13 @@ class Replay:
             d = 1 if event.direction == "bull" else -1
             settings = self.strategy_settings[mode]
             kind=STRATEGIES[mode]
-            if mode == RANGE_BREAKOUT_STRATEGY:
-                sl = event.range_low if d == 1 else event.range_high
+            if mode in NEXT_OPEN_STRATEGIES:
+                if mode == BREAKOUT_RETEST_STRATEGY:
+                    sl = event.retest_price - d * settings.tick_size
+                elif mode in PATTERN_FIELDS or mode in (FAILED_BREAKOUT_STRATEGY, MOVING_AVERAGE_PULLBACK_STRATEGY):
+                    sl = event.stop_reference - d * settings.tick_size
+                else:
+                    sl = event.range_low if d == 1 else event.range_high
                 self.orders[mode] = self.new_order(
                     mode, d, kind, bar.close, sl, None, event.confirmed_at, event.confirmed_at)
                 continue
@@ -314,7 +330,11 @@ class Replay:
             if p:
                 pnl=(self.fill(mode,self.price,-p["direction"])-p["entry_price"])*p["direction"]*self.configs[mode].quantity-2*self.configs[mode].commission
                 opened.append(dict(p,unrealized=pnl))
-        return dict(clock=self.clock,price=self.price,mode=self.mode,coverage=dict(self.coverage),exit_overrides=self.exit_overrides,
+        vwap = next((item for name, item in self.detectors.items() if name in VOLUME_STRATEGIES), None)
+        coverage = dict(self.coverage)
+        if vwap is not None:
+            coverage["vwap"] = vwap.coverage()
+        return dict(clock=self.clock,price=self.price,mode=self.mode,coverage=coverage,exit_overrides=self.exit_overrides,
                     strategy_settings={name: settings.model_dump(include=STRATEGY_FIELDS[name])
                                        for name, settings in self.strategy_settings.items()},
                     candles=self.bars[-1000:],partial=self.partial,events=self.events[-240:],
@@ -346,6 +366,8 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
             gaps+=1; missing+=(b.time-previous)//60-1
         previous=b.time
         digest.update(struct.pack(">qdddd",b.time,b.open,b.high,b.low,b.close))
+        if mode in VOLUME_STRATEGIES:
+            digest.update(struct.pack(">q", b.tick_volume if b.tick_volume is not None else -1))
         points=samples.get(b.time,())
         covered+=bool(points)
         for stamp,price in points:
@@ -364,7 +386,12 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     losses=[t["net_profit"] for t in r.trades if t["net_profit"]<0]
     final=equity[-1]["equity"]; count=len(r.trades)
     settings = r.strategy_settings[mode]
+    data = dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered,
+                first_time=bars[0].time, last_time=bars[-1].time, gaps=gaps,
+                absent_minutes=missing, sha256=digest.hexdigest())
+    if mode in VOLUME_STRATEGIES:
+        data["vwap"] = r.detectors[mode].coverage()
     return dict(config=asdict(config),exit_overrides=settings.model_dump(include={"sl_price", "tp_price"}),
-        strategy_settings=settings.model_dump(include=STRATEGY_FIELDS[mode]),data=dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered, first_time=bars[0].time,last_time=bars[-1].time,gaps=gaps,absent_minutes=missing,sha256=digest.hexdigest()),
+        strategy_settings=settings.model_dump(include=STRATEGY_FIELDS[mode]),data=data,
         metrics=dict(signals=r.sequence,trades=count,net_profit=final-config.capital,final_equity=final,win_rate=100*len(wins)/count if count else 0,profit_factor=sum(wins)/-sum(losses) if losses else None,max_drawdown=dd,max_drawdown_pct=dd_pct,average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None),
         trades=r.trades,equity_curve=equity,open_position=r.positions[mode],pending_orders=list(r.orders.values()),order_history=r.order_history)

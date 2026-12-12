@@ -7,6 +7,8 @@ HPR provides a market-data collector, read-only API, and a research dashboard wi
 و [راهنمای استقرار HPR Test](docs/hprtest-fa.md) شروع کنید.
 [راهنمای نصب داشبورد Gold و EUR/USD](docs/install-markets-fa.md) مسیر استقرار هر دو بازار را پوشش می‌دهد. بخش‌های انگلیسی زیر سابقهٔ نسخه‌های اولیه‌اند.
 
+[راهنمای نصب و استفادهٔ HPR Historical Data](docs/hpr-historical-data-fa.md)
+
 ## Install on Linux (Python 3.11+)
 
 ```bash
@@ -328,3 +330,13 @@ order and trade counts. It does not return replay session credentials. Replay
 controls are scoped to the authenticated operator. Keep one dashboard worker
 because both replay sessions and the team activity panel use process memory.
 A replay advances while the operator's browser sends steps.
+
+## HPR Research Pipeline
+
+[معماری](docs/research-pipeline/ARCHITECTURE.md) · [نقشه توسعه](docs/research-pipeline/ROADMAP.md) · [تحویل فاز ۱](docs/research-pipeline/STAGE-01-HANDOFF.md) · [تحویل فاز ۲](docs/research-pipeline/STAGE-02-HANDOFF.md) · [تحویل فاز ۳](docs/research-pipeline/STAGE-03-HANDOFF.md) · [تحویل فاز ۴](docs/research-pipeline/STAGE-04-HANDOFF.md) · [تحویل فاز ۵](docs/research-pipeline/STAGE-05-HANDOFF.md) · [تحویل فاز ۶](docs/research-pipeline/STAGE-06-HANDOFF.md) · [تحویل فاز ۷](docs/research-pipeline/STAGE-07-HANDOFF.md) · [تحویل فاز ۸](docs/research-pipeline/STAGE-08-HANDOFF.md) · [تحویل فاز ۹](docs/research-pipeline/STAGE-09-HANDOFF.md) · [تحویل فاز ۱۰](docs/research-pipeline/STAGE-10-HANDOFF.md)
+
+[راهنمای Final Report و تحویل مرحله ۱۱](docs/research-pipeline/STAGE-11-HANDOFF.md)
+
+[راهنمای یکپارچه‌سازی Projects، نصب و بازگشت مرحله ۱۲](docs/research-pipeline/STAGE-12-HANDOFF.md)
+
+[راهنمای Historical Data با ماه‌های کامل، تأیید اولیه و پژوهش مشترک](docs/research-pipeline/SHARED-HISTORICAL-DATA.md)

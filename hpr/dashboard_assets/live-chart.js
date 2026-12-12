@@ -45,12 +45,14 @@
       if(replaying)return;
       if(!snapshot.candles.length){setChartState('داده موجود نیست');draw();return}
       const last=snapshot.candles.at(-1),age=Math.max(0,Math.floor(Date.now()/1000-last.time-60));
-      setChartState((last.is_open?'کندل باز':'کندل بسته')+(age>180?' · قدیمی':''),last.time);
+      setChartState((last.is_open?'کندل باز':'کندل بسته')+(age>180?' · قدیمی':'')+(snapshot.vwap?.session_complete_so_far===false?' · دادهٔ VWAP ناقص است':''),last.time);
       draw();
     }catch(e){if(!replaying)setChartState('خطای دریافت داده')}finally{busy=false}
   }
   window.addEventListener('hpr-report',draw);
   $('liveGapStrategy')?.addEventListener('change',refresh);
   window.addEventListener('hpr-strategy-settings-saved',refresh);
-  refresh();setInterval(refresh,5000);
+  window.addEventListener('hpr-historical-loaded',()=>{replaying=false;refresh()});
+  refresh();
+  if(!document.body?.dataset?.historical)setInterval(refresh,5000);
 })();

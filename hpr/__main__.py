@@ -17,6 +17,10 @@ def main():
     web = sub.add_parser('dashboard')
     web.add_argument('--port',type=int,default=8768 if eurusd else 8765)
     web.add_argument('--root-path', default='/hpr-eurousd' if eurusd else '')
+    history = sub.add_parser('historical-dashboard')
+    history.add_argument('--port', type=int, default=8769)
+    history.add_argument('--root-path', default='')
+    history.add_argument('--data-dir', required=True)
     collect = sub.add_parser('collect')
     collect.add_argument('--once', action='store_true')
     migration = sub.add_parser('import-history', help='import a legacy SQLite snapshot once')
@@ -32,6 +36,9 @@ def main():
     if args.command == 'dashboard':
         from .dashboard import create_app
         uvicorn.run(create_app(cfg.db_path, root_path=args.root_path, settings=cfg),host='127.0.0.1',port=args.port)
+    elif args.command == 'historical-dashboard':
+        from .historical import create_historical_app
+        uvicorn.run(create_historical_app(args.data_dir, args.root_path), host='127.0.0.1', port=args.port)
     elif args.command == 'paper-replay':
         try:
             paper_replay(args, cfg.db_path)
