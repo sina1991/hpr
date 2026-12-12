@@ -49,3 +49,8 @@
 .report-timeline li[data-decision="passed"]{border-color:#40845d}
 .report-timeline li[data-decision="failed"],.report-timeline li[data-decision="no_qualified_strategy"]{border-color:#ac4c46}
 .report-timeline li[data-decision="insufficient_data"]{border-color:#987327}
+.package-group,.snapshot-details,#run-history{margin-block:.65rem}
+.package-group>summary,.snapshot-details>summary,#run-history>summary{cursor:pointer;font-weight:600}
+.package button.package-archive{margin-block-start:.35rem;font-size:.85rem}
+#active-run:empty{display:none}
+@media print{.package-archive,.package-group,#run-history,#active-run{display:none!important}}

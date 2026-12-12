@@ -89,11 +89,22 @@ def main():
                 page.get_by_text("این درخواست قبلاً ثبت شده است",exact=False).wait_for()
                 package=historical.state.research_pipeline.overview(sha256(b"alice").hexdigest(),job)["stages"][0]["outgoing"][0]
                 assert package["payload"]["partitions"]["research"]["count"]==11520
+                assert page.locator("#hist-preview-result").inner_text() == ""
+                assert page.locator("#run-history").get_attribute("open") is None
+                page.locator("#outgoing").get_by_role("button", name="بایگانی", exact=True).click()
+                archive=page.locator('#outgoing details[data-group="archive"]')
+                archive.wait_for()
+                assert page.get_by_role("button",name="ارسال به Strategy Configuration").count() == 0
+                archive.locator("summary").click()
+                archive.get_by_role("button",name="بازگردانی").click()
+                page.get_by_role("button",name="ارسال به Strategy Configuration").wait_for()
+
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.reload()
                 page.get_by_role("button",name="ارسال به Strategy Configuration").click()
                 page.wait_for_url("**/stages/strategy_configuration?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert package["id"] in page.locator("#incoming").inner_text()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 # Stage 3 receives the actual Dataset; no backtest engine is run.
@@ -121,6 +132,7 @@ def main():
                 page.get_by_role("button",name="ارسال به Backtest Quality & Execution").click()
                 page.wait_for_url("**/stages/backtest_quality?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert strategy["id"] in page.locator("#incoming").inner_text()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 # Stage 4: independent configuration and quality, no backtest.
@@ -149,6 +161,7 @@ def main():
                 page.get_by_role("button",name="ارسال به Optimization",exact=True).click()
                 page.wait_for_url("**/stages/optimization?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert execution["id"] in page.locator("#incoming").inner_text()
                 page.locator("#opt-start").click()
                 page.get_by_role("button",name="ارسال به Advanced Scenario Selection",exact=True).wait_for(timeout=180000)
@@ -165,6 +178,7 @@ def main():
                 page.get_by_role("button",name="ارسال به Advanced Scenario Selection",exact=True).click()
                 page.wait_for_url("**/stages/scenario_selection?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert opt["id"] in page.locator("#incoming").inner_text()
                 page.locator("#sel-methods input").last.wait_for()
                 assert page.locator("#sel-methods input:checked").count()==20
@@ -187,6 +201,7 @@ def main():
                 page.get_by_role("button",name="ارسال به Final Report",exact=True).click()
                 page.wait_for_url("**/stages/final_report?job=*")
                 page.locator("#incoming .package").wait_for()
+                page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert selection["id"] in page.locator("#incoming").inner_text()
                 # A second, small real-backtest fixture exercises non-empty candidate and cost views.
                 from fastapi.testclient import TestClient
@@ -317,6 +332,13 @@ def main():
                 page.set_viewport_size({"width":1280,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.reload()
+                page.locator("#report-result svg").first.wait_for()
+                page.locator("#outgoing").get_by_role("button",name="بایگانی",exact=True).click()
+                archive=page.locator('#outgoing details[data-group="archive"]')
+                archive.wait_for()
+                assert page.locator("#report-result svg").count() == 0
+                archive.locator("summary").click()
+                archive.get_by_role("button",name="بازگردانی").click()
                 page.locator("#report-result svg").first.wait_for()
                 screenshot = os.environ.get("HPR_REPORT_SCREENSHOT")
                 if screenshot:

@@ -96,3 +96,29 @@ def test_shared_stage_has_single_active_reservation(tmp_path):
         assert "running request" in str(e)
     else:
         raise AssertionError("A different request started on the same stage")
+
+
+def test_package_archive_is_personal_and_preserves_lineage(tmp_path, monkeypatch):
+    monkeypatch.setenv("HPR_REQUIRE_ACCOUNT", "1")
+    monkeypatch.setenv("HPR_PIPELINE_SHARED", "1")
+    app = create_historical_app(tmp_path)
+    client = TestClient(app)
+    job = client.post(PREFIX+"/jobs", headers=ALICE, json={"name":"Archive"}).json()["id"]
+    root = PREFIX+"/jobs/"+job
+    store = app.state.research_pipeline
+    actor = sha256(b"alice").hexdigest()
+    run = store.reserve(actor, job, "historical_data", {}, "fixture")["run"]
+    package = store.finish(actor, job, run["id"], 1, {"count": 123}, "passed")
+    path = root+"/packages/"+package["id"]+"/archive"
+    assert client.post(path, json={"archived":True}).status_code == 401
+    assert client.post(path, headers=ALICE, json={"archived":True}).json() == {"archived":True}
+    def archived(client, headers):
+        return client.get(root, headers=headers).json()["stages"][0]["outgoing"][0]["archived"]
+    assert archived(client, ALICE) is True
+    assert archived(client, BOB) is False
+    assert handoff(client, job, package["id"], "strategy_configuration", headers=BOB).status_code == 200
+    assert client.get(root, headers=ALICE).json()["stages"][1]["incoming"][0]["sha256"] == package["sha256"]
+    restarted = TestClient(create_historical_app(tmp_path))
+    assert archived(restarted, ALICE) is True
+    assert restarted.post(path, headers=ALICE, json={"archived":False}).json() == {"archived":False}
+    assert archived(restarted, ALICE) is False

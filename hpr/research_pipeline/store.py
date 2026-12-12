@@ -76,6 +76,11 @@ class PipelineStore:
                     package_id TEXT NOT NULL REFERENCES packages(id), created_at INTEGER NOT NULL,
                     PRIMARY KEY(job_id, destination)
                 );
+                CREATE TABLE IF NOT EXISTS package_archives (
+                    actor TEXT NOT NULL, package_id TEXT NOT NULL REFERENCES packages(id),
+                    archived_at INTEGER NOT NULL,
+                    PRIMARY KEY(actor, package_id)
+                );
                 CREATE TABLE IF NOT EXISTS pipeline_audit (
                     id INTEGER PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
                     actor TEXT NOT NULL, action TEXT NOT NULL, reference TEXT NOT NULL, at INTEGER NOT NULL
@@ -275,10 +280,25 @@ class PipelineStore:
             db.execute("UPDATE runs SET status='stopped',error='Alternative lineage selected',updated_at=? WHERE job_id=? AND stage=? AND status='running'", (int(time.time()),job,p["stage"]))
             return {"duplicate": False, "destination": target}
 
+    def archive_package(self, actor, job, package_id, archived):
+        """Personal display preference; preserve the immutable package and handoffs."""
+        with self.tx() as db:
+            self._job(db, actor, job)
+            self._package(db, job, package_id)
+            if archived:
+                db.execute("INSERT OR IGNORE INTO package_archives VALUES (?,?,?)",
+                           (actor, package_id, int(time.time())))
+            else:
+                db.execute("DELETE FROM package_archives WHERE actor=? AND package_id=?", (actor, package_id))
+        return {"archived": archived}
+
     def overview(self, owner, job):
         with self.tx() as db:
             info = self._job(db, owner, job)
             handoffs = {r["destination"]: r["package_id"] for r in db.execute("SELECT * FROM handoffs WHERE job_id=?", (job,))}
+            archived = {r["package_id"] for r in db.execute(
+                """SELECT a.package_id FROM package_archives a JOIN packages p ON p.id=a.package_id
+                   WHERE a.actor=? AND p.job_id=?""", (owner, job))}
             closed = "final_report" in handoffs
             stages = []
             for stage in STAGES:
@@ -291,6 +311,7 @@ class PipelineStore:
                     target = None if needs_correction else destination(stage.id, p["decision"])
                     sent = handoffs.get(target) == p["id"]
                     p.update(destination=target, status="completed" if stage.id == "final_report" else "sent" if sent else "ready_to_send" if target and target not in handoffs and not self._sent(db,job,stage.id) and not closed else "not_eligible")
+                    p["archived"] = p["id"] in archived
                     outgoing.append(p)
                 status = "sent" if any(p["status"] == "sent" for p in outgoing) else runs[0]["status"] if runs else "ready" if incoming or (stage == STAGES[0] and not closed) else "awaiting_input"
                 stages.append(dict(id=stage.id,status=status,incoming=incoming,outgoing=outgoing,runs=runs))

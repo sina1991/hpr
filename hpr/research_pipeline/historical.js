@@ -1,5 +1,5 @@
 "use strict";
-let histDefaults=null, histJob=null, uploadHash=null, pollTimer=null, histBusy=false;
+let histDefaults=null, histJob=null, uploadHash=null, pollTimer=null, histBusy=false, latestHistoricalRun=null;
 const fmt=n=>n==null?"—":Number(n).toLocaleString("fa-IR");
 const setHistMessage=v=>$("hist-message").textContent=v;
 const histPath=(job,action)=>"jobs/"+encodeURIComponent(job)+"/historical/"+action;
@@ -49,6 +49,8 @@ async function historicalSpec(job){
 }
 function renderDataset(card,payload){
  card.append(el("p",payload.symbol+" · "+payload.source+" · "+payload.period+" · UTC"));
+ const snapshotDetails=el("details","","snapshot-details");
+ snapshotDetails.append(el("summary","بازه‌ها و اطلاعات Snapshot"));
  for(const [kind,p] of Object.entries(payload.partitions)){
   const box=el("div","","hist-summary");
   box.append(el("strong",kind==="research"?"Research Dataset":"Final Holdout · رزرو مستقل"),
@@ -57,23 +59,37 @@ function renderDataset(card,payload){
    el("p","شکاف داخلی: "+fmt(p.internal_gaps)+" · دقایق بدون کندل: "+fmt(p.internal_missing_minutes)),
    el("p",p.quality==="passed"?"کنترل ساختاری موفق":"داده ناکافی — "+p.issues.join("؛ ")),
    el("p","Snapshot SHA256: "+p.sha256,"meta"));
-  card.append(box);
+  snapshotDetails.append(box);
  }
  const plan=payload.quality_plan;
  if(plan){
   card.append(el("p","آغاز OOS: "+plan.oos_start+" UTC · پوشش روزانه ≥ "+plan.thresholds.min_daily_coverage_pct+"% · شکاف ≤ "+plan.thresholds.max_daily_gap_minutes+" دقیقه"));
-  for(const [name,report] of Object.entries(payload.quality_reports)){
-   const box=el("div","","hist-summary");box.append(el("strong",name+" · "+label(report.decision)));
-   for(const issue of report.issues)box.append(el("p",({minimum_candles:"تعداد کندل کافی نیست",minimum_weekdays:"روز کاری کافی نیست",minimum_contiguous_windows:"پنجره پیوسته کافی نیست",weekday_coverage_or_gap:"پوشش یا شکاف روز کاری نامعتبر"})[issue]||issue));
+  const names=["training","oos","holdout"].filter(name=>payload.quality_reports[name]);
+  card.append(el("p",names.map(name=>({training:"Training",oos:"OOS",holdout:"Holdout"})[name]+" · "+label(payload.quality_reports[name].decision)).join(" | ")));
+  for(const name of names){
+   const report=payload.quality_reports[name];
+   if(report.decision==="passed")continue;
+   const box=el("div","","hist-summary quality-fail");
+   box.append(el("strong","مانع ارسال: "+name.toUpperCase()));
+   for(const issue of report.issues){
+    if(issue!=="weekday_coverage_or_gap")
+     box.append(el("p",({minimum_candles:"تعداد کندل کافی نیست",minimum_weekdays:"روز کاری کافی نیست",minimum_contiguous_windows:"پنجره پیوسته کافی نیست"})[issue]||issue));
+   }
    for(const day of report.daily.filter(d=>d.status!=="passed")){
-    box.append(el("p",day.date+" · پوشش "+day.coverage_pct+"% · شکاف "+day.largest_missing_minutes+" دقیقه · "+(day.gap_start_utc||"—")+" → "+(day.gap_end_exclusive_utc||"—")+" UTC","meta"));
+    const reasons=[];
+    if(day.coverage_pct<plan.thresholds.min_daily_coverage_pct)reasons.push("پوشش "+day.coverage_pct+"٪ کمتر از حد "+plan.thresholds.min_daily_coverage_pct+"٪");
+    if(day.largest_missing_minutes>plan.thresholds.max_daily_gap_minutes)reasons.push("شکاف "+day.largest_missing_minutes+" دقیقه بیشتر از حد "+plan.thresholds.max_daily_gap_minutes);
+    if(!day.count&&!reasons.length)reasons.push("روز بدون کندل");
+    box.append(el("p",day.date+" · "+reasons.join("؛ ")));
+    if(day.gap_start_utc)box.append(el("p",day.gap_start_utc+" → "+day.gap_end_exclusive_utc+" UTC","meta"));
    }
    card.append(box);
   }
-  if(Object.values(payload.quality_reports).some(r=>r.decision!=="passed"))
-   card.append(el("p","گزارش روزهای ردشده را بررسی کنید و در همین Job درخواست اصلاح‌شده بسازید."));
- }
+  if(names.some(name=>payload.quality_reports[name].decision!=="passed"))
+   card.append(el("p","پس از بررسی علت، در تنظیمات پایین همین Job درخواست اصلاح‌شده بسازید."));
 
+ }
+ card.append(snapshotDetails);
 }
 function renderHistoricalRun(box,r,stage){
  const p=r.progress||{};
@@ -82,7 +98,7 @@ function renderHistoricalRun(box,r,stage){
  if(p.total){const bar=el("progress","");bar.max=p.total;bar.value=p.done||0;box.append(bar,el("p",fmt(p.done)+"/"+fmt(p.total)+" روز · "+fmt(p.reused_days)+" روز از کش"));}
  if(p.retry_at){box.append(el("p","تلاش "+fmt(p.retry_attempt)+"/"+fmt(p.retry_limit)+" · "+(p.http_status?"HTTP "+p.http_status+" · ":"")+(p.retry_day||"")+" · تلاش بعدی: "+new Date(p.retry_at*1000).toISOString()+" · "+fmt(Math.max(0,Math.ceil(p.retry_at-Date.now()/1000)))+" ثانیه"));}
  if(["failed","paused","stopped"].includes(r.status)&&r.engine_version==="historical-data-1"&&stage.status!=="sent"){
-  const b=el("button","ادامه همان درخواست");b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{await api(histPath(job,r.id+"/resume"),{});setHistMessage("ادامه درخواست ثبت شد؛ روزهای موجود دوباره دریافت نمی‌شوند.");await refreshHistoricalJob(job);}catch(e){setHistMessage(e.message);b.disabled=false;}});box.append(b);
+  const b=el("button","ادامه همان درخواست");b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{await api(histPath(job,r.id+"/resume"),{});$("hist-preview-result").replaceChildren();setHistMessage("ادامه درخواست ثبت شد؛ روزهای موجود دوباره دریافت نمی‌شوند.");await refreshHistoricalJob(job);}catch(e){setHistMessage(e.message);b.disabled=false;}});box.append(b);
  }
 }
 async function refreshHistoricalJob(job){
@@ -110,8 +126,15 @@ function restoreHistorical(stage){
 function historicalRender(stage){
  const job=current.job.id;
  if(histJob!==job){
-  histJob=job;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);
+  histJob=job;latestHistoricalRun=null;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);
  }
+ const newest=stage.runs[0];
+ const marker=newest?newest.id+":"+newest.status:null;
+ if(latestHistoricalRun&&marker!==latestHistoricalRun&&newest?.status==="completed"){
+  $("hist-preview-result").replaceChildren();
+  setHistMessage("");
+ }
+ latestHistoricalRun=marker;
  $("hist-start-button").disabled=histBusy||stage.status==="sent";$("hist-preview").disabled=histBusy;
  clearTimeout(pollTimer);
  if(stage.runs.some(r=>r.status==="running")||stage.runs.some(r=>r.progress?.retry_at>Date.now()/1000&&r.status==="failed")){
@@ -137,7 +160,7 @@ async function historicalAction(action){
   const result=await api(histPath(job,action),spec);
   if(current?.job.id!==job)return;
   if(action==="preview"){renderPreview(result);setHistMessage("بررسی پوشش داده انجام شد.");}
-  else {setHistMessage(result.duplicate?"این درخواست قبلاً ثبت شده است · "+label(result.run.status)+"؛ از همان نتیجه یا ادامه همان اجرا استفاده کنید.":"درخواست ثبت شد؛ ساخت بسته پس از بررسی داده انجام می‌شود.");await refreshHistoricalJob(job);}
+  else {$("hist-preview-result").replaceChildren();setHistMessage(result.duplicate?"این درخواست قبلاً ثبت شده است · "+label(result.run.status)+"؛ از همان نتیجه یا ادامه همان اجرا استفاده کنید.":"درخواست ثبت شد؛ ساخت بسته پس از بررسی داده انجام می‌شود.");await refreshHistoricalJob(job);}
  }catch(e){if(current?.job.id===job)setHistMessage(e.message);}finally{histBusy=false;if(current&&activeStage==="historical_data")historicalRender(current.stages[0]);}
 }
 $("historical-form").addEventListener("submit",e=>{e.preventDefault();historicalAction("start");});
@@ -147,4 +170,5 @@ $("hist-holdout").addEventListener("change",toggleHistorical);
 $("hist-period").addEventListener("change",applyPreset);
 for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>{$("hist-period").value="custom";applySplit();});
 $("hist-file").addEventListener("change",()=>{uploadHash=null;$("hist-upload-status").textContent="";});
+$("historical-form").addEventListener("change",()=>{$("hist-preview-result").replaceChildren();if(!histBusy)setHistMessage("");});
 if(activeStage==="historical_data")api("historical/defaults").then(d=>{histDefaults=d;restoreHistorical(current?.stages[0]);for(const id of ["hist-start","hist-end","hist-holdout-start","hist-holdout-end"])$(id).max=d.end_exclusive;}).catch(e=>setHistMessage(e.message));

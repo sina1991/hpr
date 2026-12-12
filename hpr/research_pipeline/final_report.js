@@ -177,6 +177,15 @@ function reportRender(stage) {
  const source = stage.incoming[0], saved = stage.outgoing[0];
  $("report-start").disabled = reportBusy || !source || !!saved;
  $("report-message").textContent = saved ? "گزارش ذخیره شده است." : source ? "بستهٔ پایانی آمادهٔ تولید گزارش است." : "بستهٔ پایانی پژوهش را به این داشبورد ارسال کنید.";
+ if (saved?.archived) {
+  reportId = null;
+  ++reportSequence;
+  $("report-result").replaceChildren();
+  $("report-exports").hidden = true;
+  $("report-ledger").hidden = true;
+  $("report-message").textContent = "گزارش در بایگانیِ نمای شماست. از بخش «بایگانی من» آن را بازگردانید.";
+  return;
+ }
  if (saved && reportId !== saved.id) {
   reportId = saved.id;
   reportShow(saved);

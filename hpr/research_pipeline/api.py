@@ -38,6 +38,11 @@ class JobInput(BaseModel):
     name: str
 
 
+class ArchiveInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    archived: bool
+
+
 class HandoffInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     package_id: str
@@ -165,6 +170,10 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/api/jobs/{job}/packages/{package}")
     def package(job: str, package: str, request: Request):
         return call(store.package, account(request), job, package)
+
+    @app.post(prefix + "/api/jobs/{job}/packages/{package}/archive")
+    def archive(job: str, package: str, body: ArchiveInput, request: Request):
+        return call(store.archive_package, account(request), job, package, body.archived)
 
     @app.post(prefix + "/api/jobs/{job}/handoff")
     def send(job: str, body: HandoffInput, request: Request):
