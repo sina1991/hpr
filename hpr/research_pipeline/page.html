@@ -45,7 +45,7 @@
 
 </section>
 <section id="strategy-controls" hidden>
-<h3>Strategy Configuration · مشخصات استراتژی</h3>
+<div class="stage-intro"><h3>انتخاب سناریو</h3><p>پارامترها را مشخص کنید، سپس پیش‌نمایش بگیرید و بسته را بسازید.</p></div>
 <p id="strategy-wait" class="notice" hidden>ابتدا بسته تأییدشده Dataset را از Historical Data ارسال کنید.</p>
 <form id="strategy-form" hidden>
 <div class="field-grid"><label>استراتژی<select id="strategy-choice"><option value="range_breakout">Range Breakout</option></select></label><label>داده پژوهش<input id="strategy-market" readonly></label></div>
@@ -68,14 +68,16 @@
 <p>خرید: SL پشت کف محدوده؛ فروش: SL پشت سقف محدوده. فاصله ریسک از قیمت واقعی ورود تا SL محاسبه می‌شود؛ TP با R:R تعیین می‌شود. اگر SL در سمت نادرست قیمت ورود باشد سفارش رد می‌شود.</p>
 <p class="meta">TP = Entry + RR × (Entry − SL)</p>
 </fieldset>
-<fieldset><legend>03 · Trade Management</legend><div class="field-grid"><label>Break Even<input readonly value="Off"></label><label>Max Duration<input readonly value="Unlimited"></label><label>تعداد پوزیشن<input readonly value="One per scenario"></label></div><p>اندازه پوزیشن، درصد ریسک، Pip/Tick Size، Spread، Slippage و Commission در مرحلهٔ Backtest Quality &amp; Execution تعیین می‌شوند.</p></fieldset>
+
+<details class="stage-advanced"><summary>قواعد ثابت مدیریت معامله</summary><fieldset><legend>03 · Trade Management</legend><div class="field-grid"><label>Break Even<input readonly value="Off"></label><label>Max Duration<input readonly value="Unlimited"></label><label>تعداد پوزیشن<input readonly value="One per scenario"></label></div><p>اندازه پوزیشن، درصد ریسک، Pip/Tick Size، Spread، Slippage و Commission در مرحلهٔ Backtest Quality &amp; Execution تعیین می‌شوند.</p></fieldset></details>
+
 <section class="strategy-count" aria-live="polite"><h3>تعداد ترکیب‌های استراتژی</h3><strong id="strategy-count">—</strong><p id="strategy-formula"></p><p id="strategy-count-note"></p></section>
-<div class="hist-actions"><button type="button" id="strategy-reset">بازنشانی پیش‌فرض‌ها</button><button type="button" id="strategy-preview">بررسی و پیش‌نمایش</button><button type="submit" id="strategy-save" disabled>تولید بسته Strategy Specification</button></div>
+<div class="hist-actions"><button type="button" id="strategy-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-preview" type="button" id="strategy-preview">بررسی و پیش‌نمایش</button><button class="stage-primary" type="submit" id="strategy-save" disabled>تولید بسته Strategy Specification</button></div>
 </form>
 <p id="strategy-message" role="status" aria-live="polite"></p><div id="strategy-preview-result"></div>
 </section>
 <section id="execution-controls" hidden>
-<h3>Backtest Quality &amp; Execution</h3><p id="execution-wait" class="notice" hidden>ابتدا بسته Strategy Specification را از مرحله قبل ارسال کنید.</p>
+<div class="stage-intro"><h3>آماده‌سازی اجرا</h3><p>سرمایه، حجم و هزینه‌ها را بررسی کنید. سپس پیش‌نمایش را تأیید و بستهٔ اجرا را ثبت کنید.</p></div><p id="execution-wait" class="notice" hidden>ابتدا بسته Strategy Specification را از مرحله قبل ارسال کنید.</p>
 <form id="execution-form" hidden>
 <fieldset><legend>01 · تقسیم زمانی پژوهش</legend><p id="exec-range-info"></p><div class="field-grid">
 <label>شروع Research (UTC)<input type="date" id="exec-start" required></label>
@@ -91,28 +93,34 @@
 <label class="check"><input type="checkbox" id="exec-mode-fixed_volume"> Fixed Volume · لات ثابت در هر معامله</label></div>
 <p>مقادیر درصد را با ویرگول جدا کنید. بودجه ریسک، هزینه رفت‌وبرگشت را لحاظ می‌کند؛ شکاف قیمت می‌تواند زیان واقعی را بالاتر ببرد. حجم به سمت پایین گرد می‌شود.</p>
 </fieldset>
-<fieldset><legend>03 · Instrument &amp; Execution Costs</legend><div class="field-grid">
+
+<details class="stage-advanced"><summary>مشخصات نماد و هزینه‌های اجرا</summary><fieldset><legend>03 · Instrument &amp; Execution Costs</legend><div class="field-grid">
 <label>Contract Size (Units / Lot)<input id="exec-contract_size" inputmode="decimal" dir="ltr"></label>
 <label>Lot Step<input id="exec-lot_step" inputmode="decimal" dir="ltr"></label><label>Min Lot<input id="exec-min_lot" inputmode="decimal" dir="ltr"></label><label>Max Lot<input id="exec-max_lot" inputmode="decimal" dir="ltr"></label>
 <label>Pip Size (واحد قیمت)<input id="exec-pip_size" inputmode="decimal" dir="ltr"></label><label>Tick Size (واحد قیمت)<input id="exec-tick_size" inputmode="decimal" dir="ltr"></label>
 <label>Spread (واحد قیمت)<input id="exec-spread" inputmode="decimal" dir="ltr"></label><label>Slippage / Side (واحد قیمت)<input id="exec-slippage" inputmode="decimal" dir="ltr"></label><label>Commission / Side (USD ثابت)<input id="exec-commission" inputmode="decimal" dir="ltr"></label></div>
-<p class="notice">Pip، Tick و Contract پیش‌فرض‌اند، نه مشخصات تأییدشده بروکر. قیمت منبع مرجع است و هزینه‌ها به صورت Half Spread + Slippage اعمال می‌شوند؛ Commission دلار ثابت هر سمت، نه دلار بر لات. هزینه صفر می‌تواند خوش‌بینانه باشد. Swap، Margin و نقدشوندگی شبیه‌سازی نمی‌شوند.</p></fieldset>
-<fieldset><legend>04 · Quality Gate · برای هر بخش مستقل</legend><div class="field-grid">
+<p class="notice">Pip، Tick و Contract پیش‌فرض‌اند، نه مشخصات تأییدشده بروکر. قیمت منبع مرجع است و هزینه‌ها به صورت Half Spread + Slippage اعمال می‌شوند؛ Commission دلار ثابت هر سمت، نه دلار بر لات. هزینه صفر می‌تواند خوش‌بینانه باشد. Swap، Margin و نقدشوندگی شبیه‌سازی نمی‌شوند.</p></fieldset></details>
+
+
+<details class="stage-advanced"><summary>معیارهای کیفیت داده</summary><fieldset><legend>04 · Quality Gate · برای هر بخش مستقل</legend><div class="field-grid">
 <label>حداقل کندل بسته<input id="exec-min_candles" inputmode="numeric" dir="ltr"></label><label>حداقل روز کاری UTC<input id="exec-min_weekdays" inputmode="numeric" dir="ltr"></label><label>حداقل پوشش هر روز کاری (%)<input id="exec-min_daily_coverage_pct" inputmode="decimal" dir="ltr"></label><label>بیشترین شکاف در هر روز کاری (دقیقه)<input id="exec-max_daily_gap_minutes" inputmode="numeric" dir="ltr"></label><label>حداقل پنجره پیوسته N+2<input id="exec-min_eligible_windows" inputmode="numeric" dir="ltr"></label></div>
-<p>تقویم تقریبی دوشنبه تا جمعه UTC است؛ تعطیلی و توقف رسمی از منبع قابل تأیید نیست. شنبه و یکشنبه در پوشش الزامی نیستند. بررسی روزانه شامل ابتدا و انتهای روز و بازه‌های ناقص در مرز OOS است.</p></fieldset>
-<fieldset><legend>05 · قوانین ثابت شبیه‌سازی</legend><ul><li>ورود فقط در Open دقیق بعد از کندل تأیید؛ بدون Look-ahead در قرارداد</li><li>SL first در برخورد مبهم M1؛ شکاف بازگشایی با قیمت Open</li><li>یک پوزیشن، تسویه انتهای هر بخش، سرمایه مستقل؛ Drawdown از Close</li><li>Optimization فقط Training؛ OOS در مرحله ۷؛ Holdout در مرحله ۹</li></ul></fieldset>
+<p>تقویم تقریبی دوشنبه تا جمعه UTC است؛ تعطیلی و توقف رسمی از منبع قابل تأیید نیست. شنبه و یکشنبه در پوشش الزامی نیستند. بررسی روزانه شامل ابتدا و انتهای روز و بازه‌های ناقص در مرز OOS است.</p></fieldset></details>
+
+
+<details class="stage-advanced"><summary>قوانین ثابت شبیه‌سازی</summary><fieldset><legend>05 · قوانین ثابت شبیه‌سازی</legend><ul><li>ورود فقط در Open دقیق بعد از کندل تأیید؛ بدون Look-ahead در قرارداد</li><li>SL first در برخورد مبهم M1؛ شکاف بازگشایی با قیمت Open</li><li>یک پوزیشن، تسویه انتهای هر بخش، سرمایه مستقل؛ Drawdown از Close</li><li>Optimization فقط Training؛ OOS در مرحله ۷؛ Holdout در مرحله ۹</li></ul></fieldset></details>
+
 <section class="strategy-count" aria-live="polite"><h3>ترکیب‌های اجرایی</h3><strong id="execution-count">—</strong><p id="execution-formula"></p></section>
-<div class="hist-actions"><button type="button" id="execution-reset">بازنشانی پیش‌فرض‌ها</button><button type="button" id="execution-preview">کنترل کیفیت و پیش‌نمایش</button><button type="submit" id="execution-save" disabled>ثبت بسته Execution Specification</button></div>
+<div class="hist-actions"><button type="button" id="execution-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-preview" type="button" id="execution-preview">کنترل کیفیت و پیش‌نمایش</button><button class="stage-primary" type="submit" id="execution-save" disabled>ثبت بسته Execution Specification</button></div>
 </form>
 <p id="execution-message" role="status" aria-live="polite"></p><div id="execution-preview-result"></div></section>
 <section id="optimization-controls" hidden>
-<h3>Optimization · فقط Training</h3>
+<div class="stage-intro"><h3>اجرای آموزش</h3><p>تنظیمات ورودی را مرور کنید، سپس همهٔ ترکیب‌های Training را اجرا کنید.</p></div>
 <p id="opt-info" class="notice"></p>
-<div id="opt-config"></div>
-<div class="hist-actions"><button id="opt-start">اجرای همه ترکیب‌ها</button><button id="opt-pause">Pause</button><button id="opt-resume">Resume</button><button id="opt-stop">Stop</button></div>
+<details class="stage-advanced stage-reference"><summary>مشخصات ورودی و محیط اجرا</summary><div id="opt-config"></div></details>
+<div class="hist-actions"><button class="stage-primary" id="opt-start">اجرای همه ترکیب‌ها</button><button id="opt-pause">Pause</button><button id="opt-resume">Resume</button><button id="opt-stop">Stop</button></div>
 <p id="opt-message" role="status" aria-live="polite"></p>
 <div id="opt-progress"></div><div id="opt-summary"></div>
-<section id="opt-results" hidden>
+<section id="opt-results" class="stage-results" hidden>
 <h3>جدول نتایج آموزش</h3><p>تا پنج ترکیب برای مقایسه انتخاب کنید. مرتب‌سازی جدول به معنی انتخاب نامزد نهایی نیست؛ OOS هنوز اجرا نشده است.</p>
 <div class="hist-actions"><label>ترتیب<select id="opt-sort"><option value="id">Scenario ID</option><option value="net_profit">Net Profit ↓</option><option value="max_drawdown_pct">Drawdown ↑</option><option value="trades">Trades ↓</option><option value="win_rate">Win Rate ↓</option><option value="profit_factor">Profit Factor ↓</option></select></label><button id="opt-prev">صفحه قبل</button><button id="opt-next">صفحه بعد</button><span id="opt-page"></span></div>
 <div class="opt-table-wrap"><table id="opt-table" dir="ltr"></table></div>
@@ -120,10 +128,12 @@
 <div id="opt-exports" class="hist-actions" hidden><a id="opt-json">گزارش کامل JSON</a><a id="opt-csv">تمام ترکیب‌ها CSV</a><button id="opt-print">چاپ / PDF صفحه</button></div>
 </section></section>
 <section id="selection-controls" hidden>
-<h3>Advanced Scenario Selection · Training Only</h3>
+<div class="stage-intro"><h3>انتخاب نامزدها</h3><p>معیارهای صلاحیت و دامنهٔ ارسال به OOS را مشخص کنید. روش‌ها و وزن‌ها در بخش‌های بازشدنی هستند.</p></div>
 <p id="sel-info" class="notice"></p>
 <form id="sel-form">
-<fieldset><legend>01 · روش‌های انتخاب</legend><p>همه رتبه‌بندی‌ها بر اساس آموزش و جداگانه برای روش حجم انجام می‌شوند؛ هیچ داده OOS یا Holdout خوانده نمی‌شود.</p><div class="hist-actions"><button type="button" id="sel-all">انتخاب همه متدها</button><button type="button" id="sel-none">پاک کردن انتخاب</button></div><div class="field-grid" id="sel-methods"></div><details id="sel-guide"></details></fieldset>
+
+<details class="stage-advanced"><summary>روش‌های رتبه‌بندی</summary><fieldset><legend>01 · روش‌های انتخاب</legend><p>همه رتبه‌بندی‌ها بر اساس آموزش و جداگانه برای روش حجم انجام می‌شوند؛ هیچ داده OOS یا Holdout خوانده نمی‌شود.</p><div class="hist-actions"><button type="button" id="sel-all">انتخاب همه متدها</button><button type="button" id="sel-none">پاک کردن انتخاب</button></div><div class="field-grid" id="sel-methods"></div><details id="sel-guide"></details></fieldset></details>
+
 <fieldset><legend>02 · فیلتر صلاحیت و دامنه آزمون بعدی</legend><div class="field-grid">
 <label>حداقل تعداد معامله<input id="sel-min_trades" type="number" min="1" required></label>
 <label>حداقل Profit Factor<input id="sel-min_pf" type="number" min="0" step="any" required></label>
@@ -133,38 +143,50 @@
 <label class="check"><input type="checkbox" id="sel-profitable_only"> فقط سودآور در رتبه‌بندی</label>
 <label class="check"><input type="checkbox" id="sel-allow_lossless"> اجازه عبور PF نامعین در صورت سود مثبت و بدون زیان</label>
 </div><div class="field-grid" id="sel-modes"></div><p class="notice">در دامنه اکتشافی، سناریوهای ردشده نیز با برچسب عدم صلاحیت ارسال می‌شوند؛ حداقل یک سناریو باید از فیلتر عبور کند. اگر هیچ نامزد قابل ارسال نباشد، فقط Final Report مجاز است.</p></fieldset>
-<fieldset><legend>03 · هزینه‌های تنش روی Training</legend><label>افزایش هزینه نسبت به محیط پایه — هر خط: Spread Tick, Slippage Tick, Commission USD/side<textarea id="sel-stress" rows="3" dir="ltr"></textarea></label><p>مثال 2,1,1 یعنی ۲ Tick افزایش Spread، ۱ Tick افزایش Slippage و یک دلار افزایش Commission در هر سمت. حداکثر چهار پروفایل؛ برای هر سناریوی واجد شرایط بک‌تست مجدد واقعی. امتیاز، کمترین سود خالص بین پایه و تنش است. این کار ممکن است طولانی باشد.</p></fieldset>
-<fieldset><legend>04 · وزن Balanced Score</legend><div class="field-grid" id="sel-weights"></div><p>وزن صفر = حذف شاخص؛ امتیاز درصدی نسبی از ۰ تا ۱، مقادیر نامعین سهم صفر دارند. Consensus میانگین رتبه‌های متدهای انتخاب‌شده است؛ Pareto بر اساس سود و Drawdown مستقل از وزن‌هاست.</p></fieldset>
-<div class="hist-actions"><button type="button" id="sel-reset">بازنشانی پیش‌فرض‌ها</button><button id="sel-start" type="submit">اجرای انتخاب سناریوها</button><button id="sel-pause" type="button">Pause</button><button id="sel-resume" type="button">Resume</button><button id="sel-stop" type="button">Stop</button></div>
+
+<details class="stage-advanced"><summary>تنش هزینه‌ها</summary><fieldset><legend>03 · هزینه‌های تنش روی Training</legend><label>افزایش هزینه نسبت به محیط پایه — هر خط: Spread Tick, Slippage Tick, Commission USD/side<textarea id="sel-stress" rows="3" dir="ltr"></textarea></label><p>مثال 2,1,1 یعنی ۲ Tick افزایش Spread، ۱ Tick افزایش Slippage و یک دلار افزایش Commission در هر سمت. حداکثر چهار پروفایل؛ برای هر سناریوی واجد شرایط بک‌تست مجدد واقعی. امتیاز، کمترین سود خالص بین پایه و تنش است. این کار ممکن است طولانی باشد.</p></fieldset></details>
+
+
+<details class="stage-advanced"><summary>وزن‌های Balanced Score</summary><fieldset><legend>04 · وزن Balanced Score</legend><div class="field-grid" id="sel-weights"></div><p>وزن صفر = حذف شاخص؛ امتیاز درصدی نسبی از ۰ تا ۱، مقادیر نامعین سهم صفر دارند. Consensus میانگین رتبه‌های متدهای انتخاب‌شده است؛ Pareto بر اساس سود و Drawdown مستقل از وزن‌هاست.</p></fieldset></details>
+
+<div class="hist-actions"><button type="button" id="sel-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-primary" id="sel-start" type="submit">اجرای انتخاب سناریوها</button><button id="sel-pause" type="button">Pause</button><button id="sel-resume" type="button">Resume</button><button id="sel-stop" type="button">Stop</button></div>
 </form>
 <p id="sel-message" role="status" aria-live="polite"></p><div id="sel-progress"></div><div id="sel-summary"></div>
-<section id="sel-results" hidden><h3>نتایج انتخاب · نامزدها و رتبه‌بندی</h3>
+<section id="sel-results" class="stage-results" hidden><h3>نتایج انتخاب · نامزدها و رتبه‌بندی</h3>
 <div id="sel-method-summary"></div><div class="hist-actions"><label>نمایش<select id="sel-view"></select></label><label>روش حجم<select id="sel-view-mode"></select></label><button id="sel-prev">صفحه قبل</button><button id="sel-next">صفحه بعد</button><span id="sel-page"></span></div>
 <div class="opt-table-wrap"><table id="sel-table" dir="ltr"></table></div><div id="sel-detail"></div>
 <div class="hist-actions"><a id="sel-json">JSON کامل</a><a id="sel-csv">CSV رتبه‌بندی</a><button id="sel-print">چاپ / PDF صفحه</button></div></section>
 </section>
 <section id="oos-controls" hidden>
-<h3>Out-of-Sample · آزمون خارج نمونه</h3>
-<p id="oos-info" class="notice"></p><div id="oos-config"></div>
+<div class="stage-intro"><h3>آزمون خارج نمونه</h3><p>حد پذیرش را تعیین کنید و آزمون OOS را شروع کنید.</p></div>
+<p id="oos-info" class="notice"></p><details class="stage-advanced stage-reference"><summary>مشخصات ورودی و محیط اجرا</summary><div id="oos-config"></div></details>
 <form id="oos-form" hidden>
 <fieldset><legend>01 · معیارهای پذیرش قبل از مشاهده OOS</legend><p>همه نامزدهای بسته ورودی با پارامترها و هزینه پایه ثابت، سرمایه اولیه مستقل، بدون انتقال پوزیشن از آموزش اجرا می‌شوند. سود خالص مثبت الزامی است. معیارها پس از اولین درخواست قفل می‌شوند تا تنظیم مجدد بر اساس نتیجه ممکن نباشد.</p>
 <div class="field-grid"><label>حداقل معاملات OOS<input id="oos-min_trades" type="number" min="1" required></label><label>حداقل Profit Factor<input id="oos-min_pf" type="number" min="0" step="any" required></label><label>حداکثر Drawdown (%)<input id="oos-max_drawdown_pct" type="number" min="0" step="any" required></label><label class="check"><input id="oos-allow_lossless" type="checkbox"> پذیرش سود مثبت بدون زیان (PF نامعین)</label></div>
 <p class="notice">نامزدهای اکتشافی ردشده در Training نیز آزمایش می‌شوند ولی حتی با عملکرد مثبت OOS، مجاز به انتقال به Robustness نیستند. انتخاب براساس OOS نیازمند تأیید مستقل Holdout است.</p>
-<div class="hist-actions"><button type="button" id="oos-reset">بازنشانی پیش‌فرض‌ها</button><button type="submit" id="oos-start">اجرای OOS و قفل معیارها</button><button type="button" id="oos-pause">Pause</button><button type="button" id="oos-resume">Resume</button><button type="button" id="oos-stop">Stop</button></div></fieldset></form>
+<div class="hist-actions"><button type="button" id="oos-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-primary" type="submit" id="oos-start">اجرای OOS و قفل معیارها</button><button type="button" id="oos-pause">Pause</button><button type="button" id="oos-resume">Resume</button><button type="button" id="oos-stop">Stop</button></div></fieldset></form>
 <p id="oos-message" role="status" aria-live="polite"></p><div id="oos-progress"></div><div id="oos-summary"></div>
-<section id="oos-results" hidden><p id="oos-partial" class="notice" hidden>نتایج فعلی ناقص‌اند؛ گزارش نهایی و ارسال بسته تنها پس از پایان تمام نامزدها فعال می‌شوند.</p><h3>01 · مقایسه روش‌های انتخاب</h3><p>هر روش با عضویت و رتبه اصلی Training ارزیابی می‌شود؛ بدون رتبه‌بندی مجدد. یک نامزد می‌تواند عضو چند روش باشد.</p><div class="opt-table-wrap"><table id="oos-methods" dir="ltr"></table></div>
+<section id="oos-results" class="stage-results" hidden><p id="oos-partial" class="notice" hidden>نتایج فعلی ناقص‌اند؛ گزارش نهایی و ارسال بسته تنها پس از پایان تمام نامزدها فعال می‌شوند.</p><h3>01 · مقایسه روش‌های انتخاب</h3><p>هر روش با عضویت و رتبه اصلی Training ارزیابی می‌شود؛ بدون رتبه‌بندی مجدد. یک نامزد می‌تواند عضو چند روش باشد.</p><div class="opt-table-wrap"><table id="oos-methods" dir="ltr"></table></div>
 <h3>02 · نتایج هر سناریو</h3><div class="hist-actions"><label>وضعیت<select id="oos-view"><option value="all">همه نامزدها</option><option value="passed">آماده Robustness</option><option value="failed">رد شده OOS</option><option value="exploratory">اکتشافی (رد شده Training)</option></select></label><label>متد<select id="oos-method"></select></label><label>روش حجم<select id="oos-mode"><option value="">همه</option><option value="initial_risk">Fixed Initial Risk</option><option value="equity_risk">Dynamic Equity Risk</option><option value="fixed_volume">Fixed Volume</option></select></label><button id="oos-prev">صفحه قبل</button><button id="oos-next">صفحه بعد</button><span id="oos-page"></span></div>
 <div class="opt-table-wrap"><table id="oos-table" dir="ltr"></table></div>
 <div id="oos-detail"></div><div id="oos-exports" class="hist-actions" hidden><a id="oos-json">JSON کامل</a><a id="oos-csv">CSV کامل</a><button type="button" id="oos-print">چاپ / PDF صفحه</button></div></section>
 </section>
-<section id="robustness-controls" hidden><h2>Robustness · پایداری نامزدها</h2>
-<p id="rob-info" class="notice"></p><div id="rob-config"></div><form id="rob-form" hidden>
-<p>هر چهار آزمون الزامی هستند. معیارها پس از اولین درخواست همین Job قفل می‌شوند. پارامترها و ریسک اصلی ثابت می‌مانند.</p><fieldset><legend>01 · Parameter Sensitivity</legend><p>تغییر تنها یک پارامتر به مقدار مجاور در Grid اصلی، هزینه پایه روی OOS؛ سود مثبت، حفظ سود کافی و افت مجاز.</p><div class="field-grid"><label>حداقل تعداد همسایه<input required type="number" id="rob-min_neighbor_count" min="1" max="10" step="1"></label><label>حداقل قبولی همسایه‌ها (%)<input required type="number" id="rob-min_neighbor_pass_pct" min="0" max="100" step="any"></label><label>حداقل حفظ سود همسایه (%)<input required type="number" id="rob-min_neighbor_retention_pct" min="0" max="100" step="any"></label></div></fieldset><fieldset><legend>02 · Cost Stress</legend><p>هر خط: افزایش Spread (tick)، Slippage (tick)، Commission (USD/side). تمام پروفایل‌ها باید موفق باشند.</p><label>پروفایل‌ها (حداکثر ۴)<textarea id="rob-stress" rows="3" required dir="ltr"></textarea></label><div class="field-grid"><label>حداقل حفظ سود در هزینه بیشتر (%)<input required type="number" id="rob-min_cost_retention_pct" min="0" max="100" step="any"></label><label>حداکثر Drawdown در حساسیت، هزینه و پنجره‌ها (%)<input required type="number" id="rob-max_stress_dd_pct" min="0" max="100000" step="any"></label></div></fieldset><fieldset><legend>03 · Walk Forward</legend><p>آزمون پنجره‌های زمانی Research با پارامتر ثابت، سرمایه مستقل و هزینه پایه؛ بدون Optimize مجدد؛ مستقل از انتخاب قبلی نیست.</p><label>حالت<select id="rob-walk_mode"><option value="both">Rolling + Anchored</option><option value="rolling">Rolling</option><option value="anchored">Anchored</option></select></label><div class="field-grid"><label>روزهای آموزش<input required type="number" id="rob-train_days" min="1" max="92" step="1"></label><label>روزهای آزمون<input required type="number" id="rob-test_days" min="1" max="92" step="1"></label><label>حداقل پنجره کامل برای هر حالت<input required type="number" id="rob-min_folds" min="1" max="92" step="1"></label><label>حداقل معاملات هر بخش پنجره<input required type="number" id="rob-min_fold_trades" min="1" max="100000" step="1"></label><label>حداقل پنجره‌های عبوری (%)<input required type="number" id="rob-min_fold_pass_pct" min="0" max="100" step="any"></label></div><p id="rob-fold-preview"></p></fieldset><fieldset><legend>04 · Monte Carlo</legend><p>نمونه‌گیری IID سود/زیان دلاری معاملات OOS با جایگذاری؛ نه بازاجرای حجم پویا. هیچ مسیر ورشکستگی (موجودی صفر یا کمتر) قابل قبول نیست.</p><div class="field-grid"><label>تعداد مسیرهای شبیه‌سازی<input required type="number" id="rob-mc_paths" min="10" max="2000" step="1"></label><label>Seed ثابت<input required type="number" id="rob-mc_seed" min="0" max="2147483647" step="1"></label><label>حداقل معاملات نمونه OOS<input required type="number" id="rob-mc_min_trades" min="1" max="100000" step="1"></label><label>حداقل مسیرهای سودآور (%)<input required type="number" id="rob-mc_min_positive_pct" min="0" max="100" step="any"></label><label>حداکثر صدک ۹۵ افت (%)<input required type="number" id="rob-mc_max_p95_dd_pct" min="0" max="100000" step="any"></label></div></fieldset><div class="hist-actions"><button type="button" id="rob-reset">بازنشانی پیش‌فرض‌ها</button><button type="submit" id="rob-start">اجرای Robustness و قفل معیارها</button><button type="button" id="rob-pause">Pause</button><button type="button" id="rob-resume">Resume</button><button type="button" id="rob-stop">Stop</button></div></form>
+<section id="robustness-controls" hidden><div class="stage-intro"><h3>آزمون پایداری</h3><p>هر چهار آزمون با مقادیر فعلی اجرا می‌شوند. فقط گزینه‌ای را باز کنید که می‌خواهید تغییر دهید.</p></div>
+<p id="rob-info" class="notice"></p><details class="stage-advanced stage-reference"><summary>مشخصات ورودی و محیط اجرا</summary><div id="rob-config"></div></details><form id="rob-form" hidden>
+<p>هر چهار آزمون الزامی هستند. معیارها پس از اولین درخواست همین Job قفل می‌شوند. پارامترها و ریسک اصلی ثابت می‌مانند.</p>
+<details class="stage-advanced"><summary>حساسیت پارامترها</summary><fieldset><legend>01 · Parameter Sensitivity</legend><p>تغییر تنها یک پارامتر به مقدار مجاور در Grid اصلی، هزینه پایه روی OOS؛ سود مثبت، حفظ سود کافی و افت مجاز.</p><div class="field-grid"><label>حداقل تعداد همسایه<input required type="number" id="rob-min_neighbor_count" min="1" max="10" step="1"></label><label>حداقل قبولی همسایه‌ها (%)<input required type="number" id="rob-min_neighbor_pass_pct" min="0" max="100" step="any"></label><label>حداقل حفظ سود همسایه (%)<input required type="number" id="rob-min_neighbor_retention_pct" min="0" max="100" step="any"></label></div></fieldset></details>
+
+<details class="stage-advanced"><summary>تنش هزینه‌ها</summary><fieldset><legend>02 · Cost Stress</legend><p>هر خط: افزایش Spread (tick)، Slippage (tick)، Commission (USD/side). تمام پروفایل‌ها باید موفق باشند.</p><label>پروفایل‌ها (حداکثر ۴)<textarea id="rob-stress" rows="3" required dir="ltr"></textarea></label><div class="field-grid"><label>حداقل حفظ سود در هزینه بیشتر (%)<input required type="number" id="rob-min_cost_retention_pct" min="0" max="100" step="any"></label><label>حداکثر Drawdown در حساسیت، هزینه و پنجره‌ها (%)<input required type="number" id="rob-max_stress_dd_pct" min="0" max="100000" step="any"></label></div></fieldset></details>
+
+<details class="stage-advanced"><summary>تنظیمات Walk Forward</summary><fieldset><legend>03 · Walk Forward</legend><p>آزمون پنجره‌های زمانی Research با پارامتر ثابت، سرمایه مستقل و هزینه پایه؛ بدون Optimize مجدد؛ مستقل از انتخاب قبلی نیست.</p><label>حالت<select id="rob-walk_mode"><option value="both">Rolling + Anchored</option><option value="rolling">Rolling</option><option value="anchored">Anchored</option></select></label><div class="field-grid"><label>روزهای آموزش<input required type="number" id="rob-train_days" min="1" max="92" step="1"></label><label>روزهای آزمون<input required type="number" id="rob-test_days" min="1" max="92" step="1"></label><label>حداقل پنجره کامل برای هر حالت<input required type="number" id="rob-min_folds" min="1" max="92" step="1"></label><label>حداقل معاملات هر بخش پنجره<input required type="number" id="rob-min_fold_trades" min="1" max="100000" step="1"></label><label>حداقل پنجره‌های عبوری (%)<input required type="number" id="rob-min_fold_pass_pct" min="0" max="100" step="any"></label></div><p id="rob-fold-preview"></p></fieldset></details>
+
+<details class="stage-advanced"><summary>تنظیمات Monte Carlo</summary><fieldset><legend>04 · Monte Carlo</legend><p>نمونه‌گیری IID سود/زیان دلاری معاملات OOS با جایگذاری؛ نه بازاجرای حجم پویا. هیچ مسیر ورشکستگی (موجودی صفر یا کمتر) قابل قبول نیست.</p><div class="field-grid"><label>تعداد مسیرهای شبیه‌سازی<input required type="number" id="rob-mc_paths" min="10" max="2000" step="1"></label><label>Seed ثابت<input required type="number" id="rob-mc_seed" min="0" max="2147483647" step="1"></label><label>حداقل معاملات نمونه OOS<input required type="number" id="rob-mc_min_trades" min="1" max="100000" step="1"></label><label>حداقل مسیرهای سودآور (%)<input required type="number" id="rob-mc_min_positive_pct" min="0" max="100" step="any"></label><label>حداکثر صدک ۹۵ افت (%)<input required type="number" id="rob-mc_max_p95_dd_pct" min="0" max="100000" step="any"></label></div></fieldset></details>
+<div class="hist-actions"><button type="button" id="rob-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-primary" type="submit" id="rob-start">اجرای Robustness و قفل معیارها</button><button type="button" id="rob-pause">Pause</button><button type="button" id="rob-resume">Resume</button><button type="button" id="rob-stop">Stop</button></div></form>
 <p id="rob-message" role="status" aria-live="polite"></p><div id="rob-progress"></div><div id="rob-summary"></div>
-<section id="rob-results" hidden><p id="rob-partial" class="notice">نتایج موقت؛ ارسال و صادرات بعد از تکمیل همه نامزدها.</p><h3>نتیجه چهار آزمون به تفکیک سناریو</h3><div class="hist-actions"><label>فیلتر<select id="rob-view"><option value="all">همه</option><option value="passed">عبور از هر چهار آزمون</option><option value="failed">رد شده</option></select></label><button id="rob-prev">صفحه قبل</button><button id="rob-next">صفحه بعد</button><span id="rob-page"></span></div>
+<section id="rob-results" class="stage-results" hidden><p id="rob-partial" class="notice">نتایج موقت؛ ارسال و صادرات بعد از تکمیل همه نامزدها.</p><h3>نتیجه چهار آزمون به تفکیک سناریو</h3><div class="hist-actions"><label>فیلتر<select id="rob-view"><option value="all">همه</option><option value="passed">عبور از هر چهار آزمون</option><option value="failed">رد شده</option></select></label><button id="rob-prev">صفحه قبل</button><button id="rob-next">صفحه بعد</button><span id="rob-page"></span></div>
 <div class="opt-table-wrap"><table id="rob-table" dir="ltr"></table></div><div id="rob-detail"></div><div id="rob-exports" class="hist-actions" hidden><a id="rob-json">JSON کامل</a><a id="rob-csv">CSV کامل</a><button type="button" id="rob-print">چاپ / PDF صفحه</button></div></section></section>
 <section id="final-validation-controls" hidden>
-<h2>Final Validation · آزمون نهایی مستقل</h2>
+<div class="stage-intro"><h3>آزمون نهایی مستقل</h3><p>معیارها را بررسی کنید، تأیید استفاده از Holdout را بزنید و آزمون را اجرا کنید.</p></div>
 <p id="fv-info" class="notice"></p><div id="fv-config"></div>
 <form id="fv-form" hidden>
 <fieldset><legend>01 · معیارهای پذیرش قبل از مشاهده Holdout</legend>
@@ -172,13 +194,13 @@
 <div class="field-grid"><label>حداقل معاملات<input type="number" id="fv-min_trades" min="1" max="10000000" required></label><label>حداقل Profit Factor<input type="number" id="fv-min_pf" min="0" max="100000" step="any" required></label><label>حداکثر Drawdown (%)<input type="number" id="fv-max_drawdown_pct" min="0" max="100000" step="any" required></label><label>حداقل حفظ بازده روزانه نسبت به OOS (%)<input type="number" id="fv-min_retention_pct" min="0" max="100" step="any" required></label><label class="check"><input type="checkbox" id="fv-allow_lossless"> پذیرش سود مثبت بدون زیان (PF نامعین)</label></div>
 <p class="notice">شروع آزمون، بازه Holdout را برای این حساب و Job مصرف و قفل می‌کند؛ حتی اگر اجرا متوقف شود یا رد شود. نتیجه شکست به Final Report می‌رود، نه نامزد دوم.</p>
 <label class="check"><input type="checkbox" id="fv-confirm_unseen" required> تأیید می‌کنم که قیمت‌ها و نتایج این بازه را قبلاً برای انتخاب یا تنظیم استراتژی بررسی نکرده‌ام.</label>
-<div class="hist-actions"><button type="button" id="fv-reset">بازنشانی پیش‌فرض‌ها</button><button type="submit" id="fv-start">اجرای یک‌باره Final Validation</button><button type="button" id="fv-pause">Pause</button><button type="button" id="fv-resume">Resume</button><button type="button" id="fv-stop">Stop</button></div></fieldset></form>
+<div class="hist-actions"><button type="button" id="fv-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-primary" type="submit" id="fv-start">اجرای یک‌باره Final Validation</button><button type="button" id="fv-pause">Pause</button><button type="button" id="fv-resume">Resume</button><button type="button" id="fv-stop">Stop</button></div></fieldset></form>
 <p id="fv-message" role="status" aria-live="polite"></p><div id="fv-progress"></div>
-<section id="fv-results" hidden><div id="fv-summary"></div><h3>01 · مقایسه Training / OOS / Holdout</h3><p>سرمایه اولیه هر بخش مستقل است؛ بازده روزانه نرمال‌شده نسبت به طول تقویمی بازه، سود مرکب روزانه نیست.</p><div id="fv-metrics"></div><div id="fv-curve"></div><h3>02 · کیفیت Holdout و معیارهای پذیرش</h3><div id="fv-quality"></div><h3>03 · معاملات Holdout</h3><div class="hist-actions"><button id="fv-prev">صفحه قبل</button><button id="fv-next">صفحه بعد</button><span id="fv-page"></span></div><div class="opt-table-wrap"><table id="fv-trades" dir="ltr"></table></div><div id="fv-trade-detail"></div>
+<section id="fv-results" class="stage-results" hidden><div id="fv-summary"></div><h3>01 · مقایسه Training / OOS / Holdout</h3><p>سرمایه اولیه هر بخش مستقل است؛ بازده روزانه نرمال‌شده نسبت به طول تقویمی بازه، سود مرکب روزانه نیست.</p><div id="fv-metrics"></div><div id="fv-curve"></div><h3>02 · کیفیت Holdout و معیارهای پذیرش</h3><div id="fv-quality"></div><h3>03 · معاملات Holdout</h3><div class="hist-actions"><button id="fv-prev">صفحه قبل</button><button id="fv-next">صفحه بعد</button><span id="fv-page"></span></div><div class="opt-table-wrap"><table id="fv-trades" dir="ltr"></table></div><div id="fv-trade-detail"></div>
 <div class="hist-actions"><a id="fv-json">JSON کامل + معاملات و سفارش‌ها</a><a id="fv-csv">CSV خلاصه و معاملات</a><button type="button" id="fv-print">چاپ / PDF صفحه</button></div></section>
 </section>
 <section id="paper-controls" hidden>
-<h2>Forward / Paper · اجرای پیش‌رونده آزمایشی</h2><p id="pap-info" class="notice"></p><div id="pap-config"></div>
+<div class="stage-intro"><h3>آزمایش پیش‌رونده</h3><p>حالت و تاریخ‌ها را انتخاب کنید و پس از تأیید شبیه‌سازی، برنامه را ثبت کنید.</p></div><p id="pap-info" class="notice"></p><div id="pap-config"></div>
 <form id="pap-form" hidden>
 <fieldset><legend>01 · برنامه و نوع شواهد</legend>
 <div class="field-grid"><label>حالت<select id="pap-mode"><option value="prospective">Prospective Paper · برنامه آینده</option><option value="replay">Forward Replay · بازپخش تاریخی</option></select></label><label>شروع UTC<input type="date" id="pap-start" required></label><label>پایان غیرشامل UTC<input type="date" id="pap-end_exclusive" required></label></div>
@@ -186,9 +208,9 @@
 </fieldset><fieldset><legend>02 · معیارهای پذیرش قفل‌شده</legend><p>سود خالص مثبت اجباری است. اندازه پوزیشن، SL، RR، سرمایه و هزینه‌ها ثابت از Final Validation هستند.</p>
 <div class="field-grid"><label>حداقل معاملات<input type="number" id="pap-min_trades" min="1" max="10000000" required></label><label>حداقل Profit Factor<input type="number" id="pap-min_pf" min="0" max="100000" step="any" required></label><label>حداکثر Drawdown (%)<input type="number" id="pap-max_drawdown_pct" min="0" max="100000" step="any" required></label><label class="check"><input type="checkbox" id="pap-allow_lossless"> پذیرش سود مثبت بدون زیان (PF نامعین)</label></div>
 <label class="check"><input type="checkbox" id="pap-confirm_paper" required> تأیید می‌کنم فقط شبیه‌سازی، بدون بروکر و سرمایه واقعی؛ بازه و معیارها پس از ثبت قابل تغییر نیستند.</label>
-<div class="hist-actions"><button type="button" id="pap-reset">بازنشانی پیش‌فرض‌ها</button><button type="submit" id="pap-start-button">ثبت و اجرای Paper</button><button type="button" id="pap-pause">Pause</button><button type="button" id="pap-resume">Resume</button><button type="button" id="pap-stop">Stop و گزارش عدم تکمیل</button></div></fieldset></form>
+<div class="hist-actions"><button type="button" id="pap-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-primary" type="submit" id="pap-start-button">ثبت و اجرای Paper</button><button type="button" id="pap-pause">Pause</button><button type="button" id="pap-resume">Resume</button><button type="button" id="pap-stop">Stop و گزارش عدم تکمیل</button></div></fieldset></form>
 <p id="pap-message" aria-live="polite" role="status"></p><div id="pap-progress"></div>
-<section id="pap-results" hidden><p id="pap-provisional" class="notice">نتایج فعلی موقت‌اند؛ معیارهای پذیرش پس از تکمیل برنامه بررسی می‌شوند.</p>
+<section id="pap-results" class="stage-results" hidden><p id="pap-provisional" class="notice">نتایج فعلی موقت‌اند؛ معیارهای پذیرش پس از تکمیل برنامه بررسی می‌شوند.</p>
 <div id="pap-summary"></div><h3>01 · وضعیت سرمایه و پوزیشن شبیه‌سازی‌شده</h3><div id="pap-metrics"></div><div id="pap-curve"></div><div id="pap-position"></div>
 <h3>02 · دریافت روزانه و شکاف داده</h3><div id="pap-receipts"></div><div id="pap-quality"></div>
 <h3>03 · دفتر معاملات، سفارش‌ها و سیگنال‌ها</h3><div class="hist-actions"><label>نمایش<select id="pap-ledger-kind"><option value="trades">Trades</option><option value="orders">Orders</option><option value="signals">Signals</option></select></label><button id="pap-prev">صفحه قبل</button><button id="pap-next">صفحه بعد</button><span id="pap-page"></span></div>
@@ -196,11 +218,11 @@
 <div id="pap-exports" class="hist-actions" hidden><a id="pap-json">JSON کامل</a><a id="pap-csv">CSV کامل</a><button type="button" id="pap-print">چاپ / PDF صفحه</button></div></section>
 </section>
 <section id="report-controls" hidden>
-<h2>Final Report · گزارش پژوهش</h2>
+<div class="stage-intro"><h3>گزارش پژوهش</h3><p>گزارش را بسازید؛ سپس جدول عملکرد و خروجی‌ها را بررسی کنید.</p></div>
 <p id="report-message" class="notice" role="status"></p>
-<div class="hist-actions"><button type="button" id="report-start">تولید گزارش نهایی</button>
+<div class="hist-actions"><button class="stage-primary" type="button" id="report-start">تولید گزارش نهایی</button>
 <span id="report-exports" hidden><a id="report-json">JSON کامل</a> · <a id="report-csv">CSV شاخص‌ها و معاملات</a> · <button id="report-print" type="button">چاپ / ذخیره PDF</button></span></div>
-<div id="report-result"></div>
+<div id="report-result" class="stage-results"></div>
 <section id="report-ledger" hidden>
 <h3>دفتر معاملات</h3>
 <div class="hist-actions"><label>بازه <select id="report-period"><option>Holdout</option><option>Paper</option></select></label>

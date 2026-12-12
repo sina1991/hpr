@@ -150,6 +150,9 @@ def main():
                 assert "4752" in page.locator("#execution-formula").inner_text()
                 page.locator("#execution-reset").click()
                 assert "3168" in page.locator("#execution-formula").inner_text()
+                quality=page.locator("#exec-min_candles").locator("xpath=ancestor::details")
+                assert not page.locator("#exec-min_candles").is_visible()
+                quality.locator("summary").click()
                 page.locator("#exec-min_candles").fill("20000")
                 page.locator("#execution-preview").click()
                 page.get_by_text("داده ناکافی؛ مجاز به Optimization نیست",exact=True).wait_for()
@@ -187,7 +190,9 @@ def main():
                 page.locator("#incoming .package").wait_for()
                 page.locator("#incoming").get_by_text("مشخصات فنی بسته",exact=True).click()
                 assert opt["id"] in page.locator("#incoming").inner_text()
-                page.locator("#sel-methods input").last.wait_for()
+                page.locator("#sel-methods input").last.wait_for(state="attached")
+                assert not page.locator("#sel-methods input").last.is_visible()
+                page.locator("#sel-form").get_by_text("روش‌های رتبه‌بندی",exact=True).click()
                 assert page.locator("#sel-methods input:checked").count()==20
                 page.locator("#sel-none").click()
                 assert page.locator("#sel-methods input:checked").count()==0
@@ -221,7 +226,7 @@ def main():
                 result=opt_wait(client,job2)["outgoing"][0]
                 assert handoff(client,job2,result["id"],"scenario_selection").status_code==200
                 page.goto(url+"stages/scenario_selection?job="+job2)
-                page.locator("#sel-methods input").last.wait_for()
+                page.locator("#sel-methods input").last.wait_for(state="attached")
                 page.locator("#sel-min_trades").fill("1")
                 page.locator("#sel-min_pf").fill("0")
                 page.locator("#sel-max_drawdown_pct").fill("100000")
@@ -264,8 +269,13 @@ def main():
                 page.locator("#incoming .package").wait_for()
                 page.locator("#rob-form").wait_for()
                 settings={"min_cost_retention_pct":0,"max_stress_dd_pct":100000,"min_neighbor_pass_pct":0,"min_neighbor_retention_pct":0,"train_days":2,"test_days":2,"min_folds":1,"min_fold_trades":1,"min_fold_pass_pct":0,"mc_paths":20,"mc_min_trades":1,"mc_min_positive_pct":0,"mc_max_p95_dd_pct":100000}
+                panels=page.locator("#rob-form details.stage-advanced > summary")
+                assert panels.count()==4
+                assert not page.locator("#rob-stress").is_visible()
+                for panel in panels.all():panel.click()
                 page.locator("#rob-stress").fill("1,0,0")
                 for k,v in settings.items():page.locator("#rob-"+k).fill(str(v))
+                for panel in panels.all():panel.click()
                 page.locator("#rob-start").click()
                 page.get_by_role("button",name="ارسال به Final Validation",exact=True).wait_for(timeout=60000)
                 assert page.locator("#rob-mc_seed").is_disabled()

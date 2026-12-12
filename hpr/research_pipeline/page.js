@@ -15,7 +15,7 @@ function message(value) {$("message").textContent=value;}
 function link(stage, job) {return "research-pipeline/stages/"+stage+(job?"?job="+encodeURIComponent(job):"");}
 function renderNav() {
  $("stages").replaceChildren();
- stages.forEach(s=>{const a=el("a",String(s.phase).padStart(2,"0")+" · "+s.title);a.href=link(s.id,current?.job.id);if(s.id===activeStage)a.setAttribute("aria-current","page");const state=current?.stages.find(x=>x.id===s.id);a.append(el("small",state?label(state.status):"بدون پژوهش"));$("stages").append(a);});
+ stages.forEach(s=>{const a=el("a",String(s.phase).padStart(2,"0")+" · "+s.title);a.href=link(s.id,current?.job.id);if(s.id===activeStage)a.setAttribute("aria-current","page");const state=current?.stages.find(x=>x.id===s.id);if(state)a.dataset.status=state.status;a.append(el("small",state?label(state.status):"بدون پژوهش"));$("stages").append(a);});
 }
 function renderPackages(id, packages, incoming) {
  const target=$(id), openGroups=new Set([...target.querySelectorAll("details[data-group][open]")].map(x=>x.dataset.group));
@@ -29,7 +29,7 @@ function renderPackages(id, packages, incoming) {
    item.append(el("p",p.type+" · "+label(p.decision)+" · "+p.id.slice(0,8)),restore);
    host.append(item);return;
   }
-  const card=el("article","","package");card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)));
+  const card=el("article","","package");card.dataset.decision=p.decision;card.append(el("strong",p.type),el("p",(incoming?"آماده استفاده":label(p.status))+" · "+label(p.decision)));
   if(p.payload.dataset_version&&p.payload.partitions&&typeof renderDataset==="function")renderDataset(card,p.payload);
   if(p.payload.strategy_spec_version&&typeof renderStrategyPackage==="function")renderStrategyPackage(card,p.payload);
   if(p.payload.execution_spec_version&&typeof renderExecutionPackage==="function")renderExecutionPackage(card,p.payload);
@@ -40,7 +40,7 @@ function renderPackages(id, packages, incoming) {
   if(p.payload.validation_result_version&&typeof renderFinalPackage==="function")renderFinalPackage(card,p.payload);
   if(p.payload.paper_result_version&&typeof renderPaperPackage==="function")renderPaperPackage(card,p.payload);
   const details=el("details","");details.append(el("summary","مشخصات فنی بسته"),el("p","ID: "+p.id+" · "+p.stage+" · "+p.engine_version,"meta"),el("p","SHA256: "+p.sha256,"meta"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
-  if(!incoming && p.status==="ready_to_send"&&!(p.payload.quality_plan&&p.decision!=="passed")){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
+  if(!incoming && p.status==="ready_to_send"&&!(p.payload.quality_plan&&p.decision!=="passed")){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title,"stage-primary");b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
   if(!incoming)card.append(archiveButton(p));
   host.append(card);
  }
@@ -74,7 +74,7 @@ function renderPackages(id, packages, incoming) {
 function render() {
  renderNav();$("stage").hidden=!current;$("research-audit").hidden=!current;if(!current)return;
  const s=current.stages.find(x=>x.id===activeStage), spec=stages.find(x=>x.id===activeStage);if(!s)return;
- $("stage-title").textContent=spec.title;$("stage-status").textContent=label(s.status)+" · مرحله توسعه "+spec.phase;
+ $("stage-title").textContent=spec.title;$("stage-status").dataset.status=s.status;$("stage-status").textContent=label(s.status)+" · مرحله توسعه "+spec.phase;
  if(s.outgoing.some(p=>p.status==="ready_to_send"&&!p.archived))$("stage-status").textContent+=" · اجرای فنی با موفقیت پایان یافت؛ بسته آماده ارسال است."
  renderPackages("incoming",s.incoming,true);renderPackages("outgoing",s.outgoing,false);
  const live=s.runs.find(run=>run.status==="running")||(activeStage==="historical_data"&&s.runs[0]?.status==="failed"?s.runs[0]:null);
@@ -126,3 +126,9 @@ $("research-audit").addEventListener("toggle",async ()=>{
   $("audit-items").replaceChildren(el("li","سازنده: "+current.job.created_by.slice(0,12)),...rows);
  }catch(e){if(current?.job.id===job)$("audit-items").replaceChildren(el("li",e.message));}
 });
+
+// Native validation can reach fields inside an advanced section before submission.
+$("stage").addEventListener("invalid",event=>{
+ const details=event.target.closest(".stage-advanced");
+ if(details)details.open=true;
+},true);

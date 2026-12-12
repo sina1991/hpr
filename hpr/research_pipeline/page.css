@@ -69,3 +69,63 @@
 #hist-preview{background:Canvas;color:CanvasText;border:1px solid #3475ce}
 @media(max-width:480px){#historical-controls .field-grid{grid-template-columns:1fr}.hist-submit button{flex:1 1 11rem}.hist-date-line{gap:.3rem .6rem}}
 #hist-holdout-summary{display:inline-block;margin-inline-start:.35rem;font-weight:400}
+
+/* Consistent hierarchy across the research stages. */
+#stage {
+  --stage-blue:#3475ce;
+  --stage-amber:#b47513;
+  --stage-green:#08734d;
+  --stage-red:#b94a48;
+}
+#stage>section[id$="-controls"]:not(#historical-controls) {
+  border:1px solid var(--line);border-radius:12px;padding:14px;margin:16px 0;min-width:0;
+}
+.stage-intro {
+  border-inline-start:4px solid var(--stage-blue);border-radius:8px;
+  padding:.65rem .85rem;margin-block-end:.8rem;background:color-mix(in srgb,var(--stage-blue) 8%,Canvas);
+}
+.stage-intro h3{margin:0 0 .2rem}
+.stage-intro p{margin:0}
+#stage form>fieldset {
+  border-inline-start:4px solid var(--stage-blue);
+  background:color-mix(in srgb,var(--stage-blue) 6%,Canvas);
+}
+#stage form .hist-advanced fieldset{background:Canvas}
+.stage-advanced {
+  margin-block:.65rem;padding:.55rem .8rem;border:1px solid var(--line);
+  border-inline-start:4px solid var(--stage-amber);border-radius:8px;
+  background:color-mix(in srgb,var(--stage-amber) 8%,Canvas);min-width:0;
+}
+.stage-advanced summary{cursor:pointer;font-weight:650}
+.stage-advanced[open] summary{margin-block-end:.5rem}
+.stage-advanced fieldset{background:Canvas;margin-block:.6rem 0}
+.stage-advanced p:last-child{margin-block-end:0}
+.stage-reference:has(>div:empty){display:none}
+#stage .stage-primary{background:var(--stage-green);color:#fff;font-weight:700}
+#stage .stage-preview{background:Canvas;color:CanvasText;border-color:var(--stage-blue)}
+#stage .hist-actions button:not(.stage-primary):not(.stage-preview):not(#hist-start-button){
+  background:Canvas;color:CanvasText;
+}
+#stage .hist-actions button[id$="-stop"]{color:CanvasText;border-color:var(--stage-red)}
+.stage-results:not(:empty){
+  margin-block:1rem;padding:.75rem;border:1px solid var(--line);
+  border-inline-start:4px solid var(--stage-blue);border-radius:8px;min-width:0;
+}
+#stage .field-grid>*{min-width:0}
+#stage .field-grid :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0}
+#stage input[readonly]{background:color-mix(in srgb,CanvasText 5%,Canvas)}
+#stage :is(button,input,select,textarea,summary):focus-visible{outline:2px solid LinkText;outline-offset:3px}
+#stage-status{border-inline-start:4px solid var(--stage-blue);padding-inline-start:.55rem}
+#stage-status:is([data-status=sent],[data-status=completed]){border-color:var(--stage-green)}
+#stage-status:is([data-status=failed],[data-status=stopped]){border-color:var(--stage-red)}
+#stage-status:is([data-status=paused],[data-status=awaiting_input]){border-color:var(--stage-amber)}
+.package[data-decision=passed]{border-inline-start:4px solid var(--stage-green)}
+.package:is([data-decision=insufficient_data],[data-decision=failed],[data-decision=no_qualified_strategy]){border-inline-start:4px solid var(--stage-red)}
+#stages a:is([data-status=completed],[data-status=sent]) small{font-weight:700;text-decoration:underline;text-decoration-color:#20815e;text-underline-offset:.2em}
+@media(max-width:480px){
+  #stage>section[id$="-controls"]:not(#historical-controls){padding:10px}
+  #stage .field-grid{grid-template-columns:1fr}
+  #stage .hist-actions{align-items:center}
+  #stage .hist-actions .stage-primary{flex:1 1 11rem}
+}
+@media print{.stage-reference{display:none!important}.stage-results{border:0!important;padding:0!important}}
