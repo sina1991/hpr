@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script><script defer src="research-pipeline/assets/oos.js"></script><script defer src="research-pipeline/assets/robustness.js"></script><script defer src="research-pipeline/assets/final_validation.js"></script><script defer src="research-pipeline/assets/forward_paper.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script><script defer src="research-pipeline/assets/oos.js"></script><script defer src="research-pipeline/assets/robustness.js"></script><script defer src="research-pipeline/assets/final_validation.js"></script><script defer src="research-pipeline/assets/forward_paper.js"></script><script defer src="research-pipeline/assets/final_report.js"></script></head>
 <body><main>
 <header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش · مرحله توسعه ۷ از ۱۲</p></div><a href="./">بازگشت به Historical Data فعلی</a></header>
 <section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
@@ -178,6 +178,19 @@
 <h3>03 · دفتر معاملات، سفارش‌ها و سیگنال‌ها</h3><div class="hist-actions"><label>نمایش<select id="pap-ledger-kind"><option value="trades">Trades</option><option value="orders">Orders</option><option value="signals">Signals</option></select></label><button id="pap-prev">صفحه قبل</button><button id="pap-next">صفحه بعد</button><span id="pap-page"></span></div>
 <div class="opt-table-wrap"><table id="pap-table" dir="ltr"></table></div><div id="pap-detail"></div>
 <div id="pap-exports" class="hist-actions" hidden><a id="pap-json">JSON کامل</a><a id="pap-csv">CSV کامل</a><button type="button" id="pap-print">چاپ / PDF صفحه</button></div></section>
+</section>
+<section id="report-controls" hidden>
+<h2>Final Report · گزارش پژوهش</h2>
+<p id="report-message" class="notice" role="status"></p>
+<div class="hist-actions"><button type="button" id="report-start">تولید گزارش نهایی</button>
+<span id="report-exports" hidden><a id="report-json">JSON کامل</a> · <a id="report-csv">CSV شاخص‌ها و معاملات</a> · <button id="report-print" type="button">چاپ / ذخیره PDF</button></span></div>
+<div id="report-result"></div>
+<section id="report-ledger" hidden>
+<h3>دفتر معاملات</h3>
+<div class="hist-actions"><label>بازه <select id="report-period"><option>Holdout</option><option>Paper</option></select></label>
+<button id="report-prev" type="button">قبلی</button><button id="report-next" type="button">بعدی</button><span id="report-page"></span></div>
+<div id="report-trades"></div>
+</section>
 </section>
 <h3>درخواست‌های اجرا</h3><div id="runs"></div><p class="notice" id="future-notice">این صفحه زیرساخت مشترک است. موتور اجرای این داشبورد در مرحله توسعه مربوط به آن متصل خواهد شد؛ هیچ نتیجه‌ای به شکل آزمایشی یا ساختگی تولید نمی‌شود.</p></section>
 </main></body></html>

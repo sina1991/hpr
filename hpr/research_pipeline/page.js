@@ -51,7 +51,9 @@ function render() {
  $("robustness-controls").hidden=activeStage!=="robustness";
  $("final-validation-controls").hidden=activeStage!=="final_validation";
  $("paper-controls").hidden=activeStage!=="forward_paper";
- $("future-notice").hidden=["historical_data","strategy_configuration","backtest_quality","optimization","scenario_selection","oos","robustness","final_validation","forward_paper"].includes(activeStage);
+ $("report-controls").hidden=activeStage!=="final_report";
+ $("future-notice").hidden=["historical_data","strategy_configuration","backtest_quality","optimization","scenario_selection","oos","robustness","final_validation","forward_paper","final_report"].includes(activeStage);
+ if(activeStage==="final_report")reportRender(s);
  if(activeStage==="forward_paper")papRender(s);
  if(activeStage==="final_validation")fvRender(s);
  if(activeStage==="robustness")robRender(s);

@@ -16,6 +16,7 @@ from .execution import ExecutionConfiguration, ExecutionInput, ENGINE as EXECUTI
 
 from .optimization import TrainingOptimization, ENGINE as OPT_ENGINE, STAGE as OPT_STAGE
 from .selection import ScenarioSelection, SelectionInput, ENGINE as SEL_ENGINE, STAGE as SEL_STAGE, METHODS, COMPONENTS
+from .final_report import FinalReport
 from .forward_paper import ForwardPaper, PaperInput, ENGINE as PAPER_ENGINE, STAGE as PAPER_STAGE
 from .final_validation import FinalValidation, FinalInput, ENGINE as FINAL_ENGINE, STAGE as FINAL_STAGE
 from .robustness import Robustness, RobustnessInput, ENGINE as ROB_ENGINE, STAGE as ROB_STAGE
@@ -80,6 +81,22 @@ def register(app, root, account, render_page, histories):
     app.state.final_validation = final_validation
     paper = ForwardPaper(root,store,final_validation,history)
     app.state.forward_paper = paper
+    def verify_dataset(owner, job, package):
+        for descriptor in package["payload"]["partitions"].values():
+            verified_snapshot(root, job, descriptor)
+
+    report = FinalReport(store, {
+        (STAGE, ENGINE): verify_dataset,
+        (STRATEGY_STAGE, STRATEGY_ENGINE): strategy.verify_package,
+        (EXECUTION_STAGE, EXECUTION_ENGINE): execution.verify_package,
+        (OPT_STAGE, OPT_ENGINE): optimization.verify_package,
+        (SEL_STAGE, SEL_ENGINE): selection.verify_package,
+        (OOS_STAGE, OOS_ENGINE): oos.verify_package,
+        (ROB_STAGE, ROB_ENGINE): robustness.verify_package,
+        (FINAL_STAGE, FINAL_ENGINE): final_validation.verify_package,
+        (PAPER_STAGE, PAPER_ENGINE): paper.verify_package,
+    }, optimization, oos, robustness, final_validation, paper)
+    app.state.final_report = report
     prefix = "/research-pipeline"
     assets = Path(__file__).parent
 
@@ -106,7 +123,7 @@ def register(app, root, account, render_page, histories):
     @app.get(prefix + "/assets/{name}")
     def asset(name: str, request: Request):
         account(request)
-        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js", "final_validation.js", "forward_paper.js"}:
+        if name not in {"page.js", "page.css", "historical.js", "strategy.js", "execution.js", "optimization.js", "selection.js", "oos.js", "robustness.js", "final_validation.js", "forward_paper.js", "final_report.js"}:
             raise HTTPException(404)
         return FileResponse(assets / name)
 
@@ -384,3 +401,20 @@ def register(app, root, account, render_page, histories):
     def paper_export(job: str,run: str,request: Request,format: Literal["json","csv"]="json"):
         content=call(paper.export,account(request),job,run,format)
         return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Paper-{run}.{format}"'})
+
+    @app.post(prefix + "/api/jobs/{job}/report/start")
+    def report_start(job: str, body: OptimizationStart, request: Request):
+        return call(report.start,account(request),job)
+
+    @app.get(prefix + "/api/jobs/{job}/report")
+    def report_read(job: str,request: Request):
+        return call(report.result,account(request),job)
+
+    @app.get(prefix + "/api/jobs/{job}/report/trades/{period}")
+    def report_trades(job: str,period: Literal["Holdout","Paper"],request: Request,offset: int=Query(0,ge=0),limit: int=Query(50,ge=1,le=200)):
+        return call(report.ledger,account(request),job,period,offset,limit)
+
+    @app.get(prefix + "/api/jobs/{job}/report/export")
+    def report_export(job: str, request: Request, format: Literal["json","csv"]="json"):
+        content=call(report.export,account(request),job,format)
+        return StreamingResponse(content,media_type="application/json" if format=="json" else "text/csv",headers={"Content-Disposition":f'attachment; filename="HPR-Report-{job}.{format}"'})
