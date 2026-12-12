@@ -31,11 +31,11 @@ function renderPackages(id, packages, incoming) {
  if(p.payload.validation_result_version&&typeof renderFinalPackage==="function")renderFinalPackage(card,p.payload);
  if(p.payload.paper_result_version&&typeof renderPaperPackage==="function")renderPaperPackage(card,p.payload);
  const details=el("details","");details.append(el("summary","مشخصات بسته"),el("pre",JSON.stringify(p.payload,null,2),"meta"));card.append(details);
- if(!incoming && p.status==="ready_to_send"){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
+ if(!incoming && p.status==="ready_to_send"&&!(p.payload.quality_plan&&p.decision!=="passed")){const dest=stages.find(s=>s.id===p.destination);const b=el("button","ارسال به "+dest.title);b.addEventListener("click",async()=>{b.disabled=true;const job=current.job.id;try{const result=await api("jobs/"+job+"/handoff",{package_id:p.id,destination:p.destination});location.href=new URL(link(result.destination,job),document.baseURI).href;}catch(e){message(e.message);b.disabled=false;}});card.append(b);}
  target.append(card);});
 }
 function render() {
- renderNav();$("stage").hidden=!current;if(!current)return;
+ renderNav();$("stage").hidden=!current;$("research-audit").hidden=!current;if(!current)return;
  const s=current.stages.find(x=>x.id===activeStage), spec=stages.find(x=>x.id===activeStage);if(!s)return;
  $("stage-title").textContent=spec.title;$("stage-status").textContent=label(s.status)+" · مرحله توسعه "+spec.phase;
  if(s.outgoing.some(p=>p.status==="ready_to_send"))$("stage-status").textContent+=" · اجرای فنی با موفقیت پایان یافت؛ بسته آماده ارسال است."
@@ -64,8 +64,19 @@ function render() {
  if(activeStage==="strategy_configuration"&&typeof strategyRender==="function")strategyRender(s);
  if(activeStage==="historical_data"&&typeof historicalRender==="function")historicalRender(s);
 }
-async function load(id) {const seq=++loadSequence;current=null;render();$("job-id").textContent="";if(!id)return;const data=await api("jobs/"+encodeURIComponent(id));if(seq!==loadSequence)return;current=data;$("job-id").textContent="Job: "+id;render();}
+async function load(id) {const seq=++loadSequence;current=null;$("research-audit").open=false;$("audit-items").replaceChildren();render();$("job-id").textContent="";if(!id)return;const data=await api("jobs/"+encodeURIComponent(id));if(seq!==loadSequence)return;current=data;$("job-id").textContent="Job: "+id;render();}
 async function refreshJobs(selected) {const jobs=await api("jobs");$("jobs").replaceChildren(new Option("انتخاب پژوهش",""));jobs.forEach(j=>$("jobs").append(new Option(j.name+" · "+j.id.slice(0,8),j.id)));$("jobs").value=selected||"";await load($("jobs").value);}
 $("jobs").addEventListener("change",()=>{const id=$("jobs").value;history.replaceState(null,"",id?location.pathname+"?job="+encodeURIComponent(id):location.pathname);load(id).catch(e=>message(e.message));});
 $("create").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const job=await api("jobs",{name:$("name").value});$("name").value="";history.replaceState(null,"",location.pathname+"?job="+job.id);await refreshJobs(job.id);message("پژوهش ایجاد شد؛ آماده شروع مرحله اول.");}catch(e){message(e.message);}finally{button.disabled=false;}});
 (async()=>{try{stages=await api("stages");renderNav();await refreshJobs(new URLSearchParams(location.search).get("job"));}catch(e){message(e.message);}})();
+
+$("research-audit").addEventListener("toggle",async ()=>{
+ const job=current?.job.id;
+ if(!$("research-audit").open||!job)return;
+ try{
+  const log=await api("jobs/"+encodeURIComponent(job)+"/audit");
+  if(current?.job.id!==job)return;
+  const rows=log.map(row=>el("li",new Date(row.at*1000).toISOString()+" · "+row.action+" · حساب "+row.actor.slice(0,12)));
+  $("audit-items").replaceChildren(el("li","سازنده: "+current.job.created_by.slice(0,12)),...rows);
+ }catch(e){if(current?.job.id===job)$("audit-items").replaceChildren(el("li",e.message));}
+});

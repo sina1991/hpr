@@ -95,7 +95,9 @@ function executionRender(stage){
   if(received)api(execPath(job,"defaults")).then(d=>{
    if(current?.job.id!==job)return;
    execDefaults=d;
-   $("exec-range-info").textContent="Dataset: "+d.research_start+" → "+d.research_end_exclusive+(d.range_truncated?" · پیش‌فرض محدود به ۹۳ روز پایانی؛ بازه را می‌توانید تغییر دهید.":"");
+   for(const key of [...EXEC_DATES,"min_candles","min_weekdays","min_daily_coverage_pct","max_daily_gap_minutes","min_eligible_windows"])
+    $("exec-"+key).readOnly=!!d.quality_locked;
+   $("exec-range-info").textContent="Dataset: "+d.research_start+" → "+d.research_end_exclusive+(d.quality_locked?" · مرزها و معیارها در Historical Data قفل شده‌اند.":d.range_truncated?" · پیش‌فرض محدود به ۹۳ روز پایانی؛ بازه را می‌توانید تغییر دهید.":"");
    for(const key of ["start","end_exclusive"]){$("exec-"+key).min=d.research_start;$("exec-"+key).max=d.research_end_exclusive;}
    const saved=current.stages.find(s=>s.id==="backtest_quality");const config=saved.outgoing.find(p=>p.status==="sent")?.payload.config||saved.runs.find(r=>r.engine_version==="execution-spec-1")?.parameters;
    executionFill(config||d.config);

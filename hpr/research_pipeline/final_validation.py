@@ -91,23 +91,23 @@ class FinalValidation:
     def conflict(self,db,owner,dataset,hold,exclude_run=None):
         """Conservative owner-wide ledger; never expose another job's content."""
         a,b=self.bounds(hold);symbol=dataset["payload"]["symbol"]
-        if db.execute("""SELECT 1 FROM holdout_claims WHERE owner=? AND run_id!=?
+        if db.execute("""SELECT 1 FROM holdout_claims WHERE (owner=? OR ?) AND run_id!=?
                        AND (snapshot_sha256=? OR (symbol=? AND start_utc<? AND end_exclusive_utc>?))""",
-                       (owner,exclude_run or "",hold["sha256"],symbol,b,a)).fetchone():
+                       (owner,self.store.shared,exclude_run or "",hold["sha256"],symbol,b,a)).fetchone():
             return "holdout_previously_claimed"
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paper_claims'").fetchone() and db.execute(
-            "SELECT 1 FROM paper_claims WHERE owner=? AND symbol=? AND start_utc<? AND end_exclusive_utc>?",(owner,symbol,b,a)).fetchone():
+            "SELECT 1 FROM paper_claims WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?",(owner,self.store.shared,symbol,b,a)).fetchone():
             return "holdout_overlaps_prior_paper"
         # Include every historical request (even incomplete) to conservatively prevent
         # validation on a range already requested for research in any job/source.
         for r in db.execute("""SELECT r.parameters FROM runs r JOIN jobs j ON j.id=r.job_id
-                              WHERE j.owner=? AND r.stage='historical_data' AND r.engine_version='historical-data-1'""",(owner,)):
+                              WHERE (j.owner=? OR ?) AND r.stage='historical_data' AND r.engine_version='historical-data-1'""",(owner,self.store.shared)):
             x=json.loads(r["parameters"]);rr=x["ranges"]["research"]
             if x["symbol"]==symbol and overlap(a,b,date_bound(rr["start"]),date_bound(rr["end_exclusive"])):
                 return "holdout_overlaps_prior_research"
         # Exact byte identity is also prohibited if a research dataset was relabelled.
         for r in db.execute("""SELECT p.job_id,p.id FROM packages p JOIN jobs j ON j.id=p.job_id
-                              WHERE j.owner=? AND p.type='dataset' AND p.engine_version='historical-data-1'""",(owner,)):
+                              WHERE (j.owner=? OR ?) AND p.type='dataset' AND p.engine_version='historical-data-1'""",(owner,self.store.shared)):
             x=self.store._package(db,r["job_id"],r["id"])["payload"]["partitions"]["research"]
             if x["sha256"]==hold["sha256"]:return "holdout_overlaps_prior_research"
         return None
@@ -117,7 +117,7 @@ class FinalValidation:
         a,b=self.bounds(hold)
         if b-a>93*86400:return "holdout_exceeds_93_days"
         with self.store.tx() as db:
-            existing=db.execute("SELECT run_id FROM holdout_claims WHERE job_id=? AND owner=?",(job,owner)).fetchone()
+            existing=db.execute("SELECT run_id FROM holdout_claims WHERE job_id=? AND (owner=? OR ?)",(job,owner,self.store.shared)).fetchone()
             if existing:return "locked_to_this_job"
             return self.conflict(db,owner,dataset,hold) or "available"
 
@@ -156,7 +156,7 @@ class FinalValidation:
     def check_claim(self,db,owner,job,run,dataset,hold,check_conflict=False):
         a,b=self.bounds(hold)
         claim=db.execute("SELECT * FROM holdout_claims WHERE run_id=?",(run,)).fetchone()
-        if not claim or (claim["owner"],claim["job_id"],claim["symbol"],claim["start_utc"],claim["end_exclusive_utc"],claim["snapshot_sha256"])!=(owner,job,dataset["payload"]["symbol"],a,b,hold["sha256"]):
+        if not claim or (not self.store.shared and claim["owner"] != owner) or (claim["job_id"],claim["symbol"],claim["start_utc"],claim["end_exclusive_utc"],claim["snapshot_sha256"])!=(job,dataset["payload"]["symbol"],a,b,hold["sha256"]):
             raise PipelineError("Holdout reservation mismatch")
         if check_conflict:
             reason=self.conflict(db,owner,dataset,hold,run)
@@ -186,6 +186,7 @@ class FinalValidation:
             with self.store.tx() as db:
                 r=self.store._run(db,owner,job,run)
                 if r["status"] not in ("paused","failed"):raise PipelineError("Run status changed")
+                self.store.record(db, job, owner, "stopped", run)
                 db.execute("UPDATE runs SET status='stopped',updated_at=? WHERE id=?",(int(time.time()),run))
         else:
             self.store.interrupt(owner,job,run,row["attempt"],"paused" if action=="pause" else "stopped")

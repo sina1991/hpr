@@ -1,4 +1,5 @@
 """Account-scoped read and handoff routes. Workers use PipelineStore directly."""
+import os
 from pathlib import Path
 from typing import Literal
 from datetime import date
@@ -7,7 +8,7 @@ from ..historical import history_range, MAX_UPLOAD
 from .historical_data import HistoricalPipeline, normalize, utc_today, verified_snapshot, ENGINE, STAGE
 from fastapi import HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from .stages import BY_ID, registry
 from .strategy_configuration import StrategyConfiguration, StrategyInput, defaults as strategy_defaults, ENGINE as STRATEGY_ENGINE, STAGE as STRATEGY_STAGE
 from .store import PipelineStore, PipelineError, NotFound
@@ -54,13 +55,30 @@ class HistoricalInput(BaseModel):
     csv_sha: str | None = None
     confirmed: bool = False
 
+    oos_start: date | None = None
+    min_daily_coverage_pct: float = Field(80, ge=50, le=100)
+    max_daily_gap_minutes: int = Field(240, ge=0, le=720)
+
     def normalized(self):
-        return normalize(self.symbol,self.source,self.start,self.end_exclusive,
+        spec = normalize(self.symbol,self.source,self.start,self.end_exclusive,
                          self.holdout_start,self.holdout_end_exclusive,self.csv_sha,self.confirmed)
+        if self.oos_start is not None:
+            if not self.start < self.oos_start < self.end_exclusive or (self.end_exclusive-self.start).days > 93:
+                raise PipelineError("OOS must split the research period, which may span at most 93 days")
+            if self.holdout_start and (self.holdout_end_exclusive-self.holdout_start).days > 93:
+                raise PipelineError("Holdout may span at most 93 days")
+            spec["quality_plan"] = dict(oos_start=self.oos_start.isoformat(),
+                thresholds=dict(min_daily_coverage_pct=self.min_daily_coverage_pct,
+                                max_daily_gap_minutes=self.max_daily_gap_minutes,
+                                min_candles=1000,min_weekdays=3,min_eligible_windows=100))
+        return spec
 
 
 def register(app, root, account, render_page, histories):
-    store = PipelineStore(Path(root) / "research-pipeline.sqlite3")
+    shared = os.environ.get("HPR_PIPELINE_SHARED") == "1"
+    if shared and os.environ.get("HPR_REQUIRE_ACCOUNT") != "1":
+        raise RuntimeError("Shared research requires gateway authentication")
+    store = PipelineStore(Path(root) / "research-pipeline.sqlite3", shared=shared)
     store.recover_interrupted()
     app.state.research_pipeline = store
     history = HistoricalPipeline(root,store,histories)
@@ -153,6 +171,8 @@ def register(app, root, account, render_page, histories):
         owner = account(request)
         package = call(store.package,owner,job,body.package_id)
         if package["stage"]==STAGE and package["engine_version"]==ENGINE:
+            if package["payload"].get("quality_plan") and package["decision"] != "passed":
+                raise HTTPException(409, "Resolve historical data quality in this job before sending")
             for descriptor in package["payload"]["partitions"].values():
                 call(verified_snapshot,root,job,descriptor)
         if package["stage"]==STRATEGY_STAGE and package["engine_version"]==STRATEGY_ENGINE:
@@ -173,14 +193,18 @@ def register(app, root, account, render_page, histories):
             call(paper.verify_package,owner,job,package)
         return call(store.send, owner, job, body.package_id, body.destination)
 
+    @app.get(prefix + "/api/jobs/{job}/audit")
+    def research_audit(job: str, request: Request):
+        return call(store.audit, account(request), job)
+
     @app.get(prefix + "/api/historical/defaults")
     def historical_defaults(request: Request):
         account(request)
-        today = utc_today()
+        today = utc_today().replace(day=1)
         start,end = history_range(3,today)
         prior,_ = history_range(1,start)
         one,_ = history_range(1,today)
-        return dict(start=start,end_exclusive=end,holdout_start=prior,holdout_end_exclusive=start,one_month_start=one)
+        return dict(start=start,end_exclusive=end,holdout_start=prior,holdout_end_exclusive=start,one_month_start=one,quality_preflight=shared,shared_workspace=shared)
 
     @app.post(prefix + "/api/jobs/{job}/historical/preview")
     def historical_preview(job: str, body: HistoricalInput, request: Request):
@@ -190,6 +214,8 @@ def register(app, root, account, render_page, histories):
     @app.post(prefix + "/api/jobs/{job}/historical/start")
     def historical_start(job: str, body: HistoricalInput, request: Request):
         owner = account(request)
+        if shared and body.oos_start is None:
+            raise HTTPException(422, "Set the OOS boundary before preparing historical data")
         return call(history.start,owner,job,call(body.normalized))
 
     @app.post(prefix + "/api/jobs/{job}/historical/{run}/resume")

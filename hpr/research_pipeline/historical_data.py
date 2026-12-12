@@ -43,8 +43,8 @@ def normalize(symbol, source, start, end, holdout_start=None, holdout_end=None, 
     if holdout_start is not None:
         segments.append(("holdout", holdout_start, holdout_end))
     for _, first, last in segments:
-        if not date(2000,1,1) <= first < last <= utc_today():
-            raise PipelineError("Use a nonempty UTC date range ending no later than today (exclusive)")
+        if not date(2000,1,1) <= first < last <= utc_today().replace(day=1):
+            raise PipelineError("Use a nonempty UTC date range ending no later than the first UTC day of this month (exclusive)")
     if sum((last-first).days for _,first,last in segments) > MAX_RANGE_DAYS:
         raise PipelineError("Combined range exceeds 366 days")
     if holdout_start is not None and not (holdout_end <= start or end <= holdout_start):
@@ -324,6 +324,23 @@ class HistoricalPipeline:
                         progress(phase="downloading",done=done)
             return {key:cache_state(history,first,last,True) for key,first,last in ranges(spec)}
 
+    def quality_report(self,spec,acquired):
+        from .execution import partition_quality
+        plan=spec["quality_plan"]
+        research=spec["ranges"]["research"]
+        split=date.fromisoformat(plan["oos_start"])
+        parts=[("training","research",date.fromisoformat(research["start"]),split),
+               ("oos","research",split,date.fromisoformat(research["end_exclusive"]))]
+        if "holdout" in spec["ranges"]:
+            hold=spec["ranges"]["holdout"]
+            parts.append(("holdout","holdout",date.fromisoformat(hold["start"]),date.fromisoformat(hold["end_exclusive"])))
+        result={}
+        for name,source,begin,finish in parts:
+            a,b=legacy.day_stamp(begin),legacy.day_stamp(finish)
+            candles=[Candle(*row[:6]) for row in acquired[source][1] if a<=row[0]<b]
+            result[name]=partition_quality(candles,a,b,plan["thresholds"],120,detail_gaps=True)
+        return result
+
     def run(self, owner, job, run):
         ident,attempt,spec=run["id"],run["attempt"],run["parameters"]
         state={}
@@ -347,6 +364,12 @@ class HistoricalPipeline:
                          price_side=spec["price_side"],csv_sha=spec["csv_sha"],partitions=partitions,
                          holdout_policy="reserved_not_for_optimization" if "holdout" in partitions else "not_reserved",
                          quality_scope="structural_and_daily_coverage_only")
+            if spec.get("quality_plan"):
+                reports=self.quality_report(spec,acquired)
+                payload.update(quality_plan=spec["quality_plan"],quality_reports=reports,
+                               quality_scope="locked_training_oos_holdout_utc_weekday")
+                if any(report["decision"]!="passed" for report in reports.values()):
+                    decision="insufficient_data"
             progress(phase="completed",retry_at=None)
             self.store.finish(owner,job,ident,attempt,payload,decision)
         except Exception as exc:

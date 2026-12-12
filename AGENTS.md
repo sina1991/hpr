@@ -44,3 +44,5 @@ git diff --check
 - فاز ۱۱ بسته ارسال‌شده هر مسیر موفق یا ردشده را با verifier مربوط، lineage/owner/hash کنترل کند؛ paper_result با ForwardPaper.verify_package و شواهد prospective/replay، stop و quality. گزارش واقعی و صریح از مراحل انجام‌نشده؛ قرارداد STAGE-10-HANDOFF.md.
 
 - پیش از مرحله ۱۲ [تحویل مرحله ۱۱](docs/research-pipeline/STAGE-11-HANDOFF.md) را بخوان. بسته research_report ثابت، مسیرهای prefixed و SQLite و artifacts پژوهش را در نصب و مهاجرت حفظ کن.
+
+- پیش از تغییر Historical Data یا مالکیت Job، [قرارداد ماه‌های کامل و پژوهش مشترک](docs/research-pipeline/SHARED-HISTORICAL-DATA.md) را بخوان. حالت مشترک به SSO نیاز دارد و همهٔ حساب‌های HPR می‌توانند همان Job و CSV و گزارش را ادامه دهند. مرز کیفیت قفل‌شده و سوابق اقدام‌کننده را در تغییرات بعدی حفظ کن.

@@ -8,6 +8,7 @@ Type=simple
 DynamicUser=yes
 WorkingDirectory=/opt/hpr-historical-data
 Environment=HPR_REQUIRE_ACCOUNT=1
+Environment=HPR_PIPELINE_SHARED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/hpr-historical-data/.venv/bin/python -m hpr historical-dashboard --port 8769 --root-path /hpr-historical-data --data-dir /var/lib/hpr-historical-data
 StateDirectory=hpr-historical-data

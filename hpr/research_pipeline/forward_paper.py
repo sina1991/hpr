@@ -176,9 +176,9 @@ class ForwardPaper:
         return r
 
     def conflict(self,db,owner,symbol,a,b,exclude=None):
-        if db.execute("""SELECT 1 FROM paper_claims WHERE owner=? AND symbol=? AND run_id!=? AND start_utc<? AND end_exclusive_utc>?""",(owner,symbol,exclude or "",b,a)).fetchone():return "Paper period already claimed by this account"
-        if db.execute("""SELECT 1 FROM holdout_claims WHERE owner=? AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,symbol,b,a)).fetchone():return "Paper period overlaps a prior Holdout"
-        for r in db.execute("""SELECT r.parameters FROM runs r JOIN jobs j ON j.id=r.job_id WHERE j.owner=? AND r.stage='historical_data' AND r.engine_version='historical-data-1'""",(owner,)):
+        if db.execute("""SELECT 1 FROM paper_claims WHERE (owner=? OR ?) AND symbol=? AND run_id!=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,exclude or "",b,a)).fetchone():return "Paper period already claimed by this account"
+        if db.execute("""SELECT 1 FROM holdout_claims WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,b,a)).fetchone():return "Paper period overlaps a prior Holdout"
+        for r in db.execute("""SELECT r.parameters FROM runs r JOIN jobs j ON j.id=r.job_id WHERE (j.owner=? OR ?) AND r.stage='historical_data' AND r.engine_version='historical-data-1'""",(owner,self.store.shared)):
             x=json.loads(r["parameters"])
             if x["symbol"]==symbol and any(overlap(a,b,date_bound(d["start"]),date_bound(d["end_exclusive"])) for d in x["ranges"].values()):return "Paper period overlaps prior historical research or reservation"
         return None
@@ -208,7 +208,7 @@ class ForwardPaper:
     def claim(self,db,owner,run,p,s,check=False):
         a,b=legacy.day_stamp(s.start),legacy.day_stamp(s.end_exclusive);symbol=p["payload"]["dataset"]["symbol"]
         r=db.execute("SELECT * FROM paper_claims WHERE run_id=?",(run,)).fetchone()
-        if not r or (r["owner"],r["symbol"],r["start_utc"],r["end_exclusive_utc"])!=(owner,symbol,a,b):raise PipelineError("Paper claim mismatch")
+        if not r or (not self.store.shared and r["owner"] != owner) or (r["symbol"],r["start_utc"],r["end_exclusive_utc"])!=(symbol,a,b):raise PipelineError("Paper claim mismatch")
         if check:
             err=self.conflict(db,owner,symbol,a,b,run)
             if err:raise PipelineError(err)
@@ -229,6 +229,7 @@ class ForwardPaper:
                 row=self.store._run(db,owner,job,run)
                 if row["status"] not in ("running","paused","failed","stopped"):raise PipelineError("Paper already completed")
                 if row["status"]=="running" and row["progress"].get("stop_requested"):return row
+                self.store.record(db, job, owner, "stop_requested", run)
                 progress=dict(row["progress"],stop_requested=True,phase="finalizing_stop")
                 db.execute("UPDATE runs SET status='running',attempt=attempt+1,progress=?,error=NULL,updated_at=? WHERE id=?",(canonical(progress),self.now(),run))
                 row=self.store._run(db,owner,job,run)

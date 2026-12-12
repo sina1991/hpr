@@ -157,7 +157,7 @@ def parse_research(root,job,descriptor,start,end,split):
     return result
 
 
-def partition_quality(bars,start,end,config,max_window):
+def partition_quality(bars,start,end,config,max_window,*,detail_gaps=False):
     """Conservative weekday proxy; weekends are reported, not treated as missing market time."""
     by_day=defaultdict(list)
     gaps=missing=longest=run=eligible=0
@@ -180,15 +180,21 @@ def partition_quality(bars,start,end,config,max_window):
         label=datetime.fromtimestamp(day,timezone.utc).date()
         if label.weekday()<5:
             weekdays+=1;expected+=minutes;observed+=len(ts)
-            prev=a-60;gap=0
+            prev=a-60;gap=0;gap_start=None
             for t in ts:
-                gap=max(gap,(t-prev)//60-1);prev=t
-            gap=max(gap,(b-prev)//60-1)
+                size=(t-prev)//60-1
+                if size>gap:gap,gap_start=size,prev+60
+                prev=t
+            size=(b-prev)//60-1
+            if size>gap:gap,gap_start=size,prev+60
             coverage=len(ts)*100/minutes
             status="passed" if ts and coverage>=config["min_daily_coverage_pct"] and gap<=config["max_daily_gap_minutes"] else "insufficient_data"
             worst_gap=max(worst_gap,gap)
             daily.append(dict(date=label.isoformat(),expected_minutes=minutes,count=len(ts),coverage_pct=round(coverage,4),
                               largest_missing_minutes=gap,status=status))
+            if detail_gaps:
+                daily[-1].update(gap_start_utc=utc_minute(gap_start) if gap_start is not None else None,
+                                 gap_end_exclusive_utc=utc_minute(gap_start+gap*60) if gap_start is not None else None)
         day+=86400
     bad=[d["date"] for d in daily if d["status"]!="passed"]
     if len(bars)<max(config["min_candles"],max_window+2):issues.append("minimum_candles")
@@ -236,6 +242,10 @@ class ExecutionConfiguration:
             raise PipelineError("Research ancestry mismatch")
         return package,research
 
+    def quality_plan(self,owner,job,package):
+        ref=package["payload"]["dataset"]
+        return self.store.package(owner,job,ref["package_id"])["payload"].get("quality_plan")
+
     def defaults(self,owner,job):
         package,research=self.received(owner,job)
         lower,upper=date_bound(research["start"]),date_bound(research["end_exclusive"])
@@ -245,7 +255,11 @@ class ExecutionConfiguration:
         if span>=3*86400:split=start+max(1,(span//86400)*2//3)*86400
         config=ExecutionInput(start=utc_minute(start)[:10],end_exclusive=utc_minute(upper)[:10],oos_start=utc_minute(split),
                               **instrument(package["payload"]["dataset"]["symbol"])).model_dump(mode="json")
-        return dict(config=config,research_start=research["start"],research_end_exclusive=research["end_exclusive"],
+        plan=self.quality_plan(owner,job,package)
+        if plan:
+            config.update(start=research["start"],end_exclusive=research["end_exclusive"],
+                          oos_start=plan["oos_start"]+"T00:00",**plan["thresholds"])
+        return dict(config=config,quality_locked=bool(plan),research_start=research["start"],research_end_exclusive=research["end_exclusive"],
                     max_days=MAX_DAYS,max_combinations=MAX_SCENARIOS,policy=POLICY,
                     strategy_combinations=package["payload"]["grid"]["combination_count"],
                     range_truncated=lower<start)
@@ -256,6 +270,11 @@ class ExecutionConfiguration:
         package,research=self.received(owner,job)
         if not date_bound(research["start"])<=start<split<end<=date_bound(research["end_exclusive"]):
             raise PipelineError("Training and OOS must be within the research partition")
+        plan=self.quality_plan(owner,job,package)
+        if plan and (config["start"]!=research["start"] or config["end_exclusive"]!=research["end_exclusive"]
+                     or split!=date_bound(plan["oos_start"]) or
+                     any(config[k]!=v for k,v in plan["thresholds"].items())):
+            raise PipelineError("Dataset dates and quality thresholds are locked in Historical Data")
         strat=package["payload"]["config"]
         train_config=optimization_config(strat,config,start,split)
         oos_config=optimization_config(strat,config,split,end)

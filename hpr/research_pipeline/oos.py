@@ -179,6 +179,7 @@ class OutOfSample:
             with self.store.tx() as db:
                 r=self.store._run(db,owner,job,run)
                 if r["status"] not in ("paused","failed"):raise PipelineError("Run status changed")
+                self.store.record(db, job, owner, "stopped", run)
                 db.execute("UPDATE runs SET status='stopped',updated_at=? WHERE id=?",(int(time.time()),run))
         else:
             self.store.interrupt(owner,job,run,row["attempt"],"paused" if action=="pause" else "stopped")

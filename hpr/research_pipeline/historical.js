@@ -13,18 +13,26 @@ function dateBeforeMonth(value){
  const target=new Date(Date.UTC(y,m-2,1));const finalDay=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();
  target.setUTCDate(Math.min(d,finalDay));return target.toISOString().slice(0,10);
 }
+function applySplit(){
+ const a=Date.parse($("hist-start").value), b=Date.parse($("hist-end").value);
+ if(Number.isFinite(a)&&b-a>=2*86400000)$("hist-oos").value=new Date(a+Math.floor((b-a)/86400000*2/3)*86400000).toISOString().slice(0,10);
+}
 function applyPreset(){
  if(!histDefaults)return;
  const p=$("hist-period").value;if(p==="custom")return;
  $("hist-start").value=p==="1"?histDefaults.one_month_start:histDefaults.start;
  $("hist-end").value=histDefaults.end_exclusive;
  $("hist-holdout-end").value=$("hist-start").value;
- $("hist-holdout-start").value=dateBeforeMonth($("hist-start").value);
+ $("hist-holdout-start").value=dateBeforeMonth($("hist-start").value);applySplit();
 }
 async function historicalSpec(job){
  const form=$("historical-form");if(!form.reportValidity())throw Error("تاریخ‌ها را کامل کنید.");
  const source=$("hist-source").value;
  const body={symbol:$("hist-symbol").value,source,start:$("hist-start").value,end_exclusive:$("hist-end").value};
+ if(histDefaults?.quality_preflight){
+  if(!$("hist-oos").value)throw Error("آغاز OOS را مشخص کنید.");
+  Object.assign(body,{oos_start:$("hist-oos").value,min_daily_coverage_pct:Number($("hist-coverage").value),max_daily_gap_minutes:Number($("hist-gap").value)});
+ }
  if($("hist-holdout").checked){body.holdout_start=$("hist-holdout-start").value;body.holdout_end_exclusive=$("hist-holdout-end").value;}
  if(source==="csv"){
   if(!$("hist-confirm").checked)throw Error("UTC، نماد و M1 بودن فایل را تأیید کنید.");
@@ -33,7 +41,7 @@ async function historicalSpec(job){
    if(!file||file.size>16*1024*1024)throw Error("فایل CSV حداکثر ۱۶ MiB انتخاب کنید.");
    const response=await fetch(base+histPath(job,"upload"),{method:"POST",headers:{"Content-Type":"text/csv"},body:file});
    const data=await response.json();if(!response.ok)throw Error(data.detail||"خطای بارگذاری فایل");if(current?.job.id!==job)throw Error("پژوهش تغییر کرد؛ فایل برای پژوهش قبلی ثبت شد.");uploadHash=data.sha256;
-   $("hist-upload-status").textContent="فایل خصوصی ثبت شد · "+fmt(data.count)+" کندل";
+   $("hist-upload-status").textContent="فایل پژوهش ثبت شد · "+fmt(data.count)+" کندل";
   }
   body.csv_sha=uploadHash;body.confirmed=true;
  }
@@ -51,6 +59,21 @@ function renderDataset(card,payload){
    el("p","Snapshot SHA256: "+p.sha256,"meta"));
   card.append(box);
  }
+ const plan=payload.quality_plan;
+ if(plan){
+  card.append(el("p","آغاز OOS: "+plan.oos_start+" UTC · پوشش روزانه ≥ "+plan.thresholds.min_daily_coverage_pct+"% · شکاف ≤ "+plan.thresholds.max_daily_gap_minutes+" دقیقه"));
+  for(const [name,report] of Object.entries(payload.quality_reports)){
+   const box=el("div","","hist-summary");box.append(el("strong",name+" · "+label(report.decision)));
+   for(const issue of report.issues)box.append(el("p",({minimum_candles:"تعداد کندل کافی نیست",minimum_weekdays:"روز کاری کافی نیست",minimum_contiguous_windows:"پنجره پیوسته کافی نیست",weekday_coverage_or_gap:"پوشش یا شکاف روز کاری نامعتبر"})[issue]||issue));
+   for(const day of report.daily.filter(d=>d.status!=="passed")){
+    box.append(el("p",day.date+" · پوشش "+day.coverage_pct+"% · شکاف "+day.largest_missing_minutes+" دقیقه · "+(day.gap_start_utc||"—")+" → "+(day.gap_end_exclusive_utc||"—")+" UTC","meta"));
+   }
+   card.append(box);
+  }
+  if(Object.values(payload.quality_reports).some(r=>r.decision!=="passed"))
+   card.append(el("p","گزارش روزهای ردشده را بررسی کنید و در همین Job درخواست اصلاح‌شده بسازید."));
+ }
+
 }
 function renderHistoricalRun(box,r,stage){
  const p=r.progress||{};
@@ -68,12 +91,18 @@ async function refreshHistoricalJob(job){
 }
 function restoreHistorical(stage){
  const saved=stage?.runs.find(r=>r.engine_version==="historical-data-1")?.parameters;
+ $("hist-quality-plan").hidden=!histDefaults?.quality_preflight;
+ $("hist-end").max=histDefaults?.end_exclusive||"";
+ $("hist-holdout-end").max=histDefaults?.end_exclusive||"";
+ $("hist-coverage").value=saved?.quality_plan?.thresholds.min_daily_coverage_pct??80;
+ $("hist-gap").value=saved?.quality_plan?.thresholds.max_daily_gap_minutes??240;
  uploadHash=null;$("hist-file").value="";$("hist-upload-status").textContent="";$("hist-confirm").checked=false;
  $("hist-symbol").value=saved?.symbol||"XAUUSD";$("hist-source").value=saved?.source||"dukascopy";
  if(saved){
   $("hist-period").value="custom";$("hist-start").value=saved.ranges.research.start;$("hist-end").value=saved.ranges.research.end_exclusive;
   $("hist-holdout").checked=!!saved.ranges.holdout;
   $("hist-holdout-start").value=saved.ranges.holdout?.start||"";$("hist-holdout-end").value=saved.ranges.holdout?.end_exclusive||"";
+  if(saved.quality_plan)$("hist-oos").value=saved.quality_plan.oos_start;else applySplit();
   if(saved.csv_sha){uploadHash=saved.csv_sha;$("hist-confirm").checked=true;$("hist-upload-status").textContent="فایل قبلی پژوهش آماده استفاده است.";}
  }else{$("hist-period").value="3";$("hist-holdout").checked=true;applyPreset();}
  toggleHistorical();
@@ -116,6 +145,6 @@ $("hist-preview").addEventListener("click",()=>historicalAction("preview"));
 $("hist-source").addEventListener("change",toggleHistorical);
 $("hist-holdout").addEventListener("change",toggleHistorical);
 $("hist-period").addEventListener("change",applyPreset);
-for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>$("hist-period").value="custom");
+for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>{$("hist-period").value="custom";applySplit();});
 $("hist-file").addEventListener("change",()=>{uploadHash=null;$("hist-upload-status").textContent="";});
 if(activeStage==="historical_data")api("historical/defaults").then(d=>{histDefaults=d;restoreHistorical(current?.stages[0]);for(const id of ["hist-start","hist-end","hist-holdout-start","hist-holdout-end"])$(id).max=d.end_exclusive;}).catch(e=>setHistMessage(e.message));

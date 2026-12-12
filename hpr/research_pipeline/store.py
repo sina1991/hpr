@@ -48,7 +48,8 @@ def decoded(row):
 
 
 class PipelineStore:
-    def __init__(self, path):
+    def __init__(self, path, *, shared=False):
+        self.shared = shared
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.tx() as db:
@@ -75,6 +76,11 @@ class PipelineStore:
                     package_id TEXT NOT NULL REFERENCES packages(id), created_at INTEGER NOT NULL,
                     PRIMARY KEY(job_id, destination)
                 );
+                CREATE TABLE IF NOT EXISTS pipeline_audit (
+                    id INTEGER PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+                    actor TEXT NOT NULL, action TEXT NOT NULL, reference TEXT NOT NULL, at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS pipeline_audit_job ON pipeline_audit(job_id,id);
                 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner, created_at);
             """)
 
@@ -98,7 +104,7 @@ class PipelineStore:
             db.execute("UPDATE runs SET status='paused',error='Service interrupted; resume required',updated_at=? WHERE status='running'", (int(time.time()),))
 
     def _job(self, db, owner, job):
-        row = db.execute("SELECT id,name,created_at FROM jobs WHERE id=? AND owner=?", (job, owner)).fetchone()
+        row = db.execute("SELECT id,name,created_at,owner AS created_by FROM jobs WHERE id=? AND (owner=? OR ?)", (job, owner, self.shared)).fetchone()
         if row is None:
             raise NotFound("Research job not found")
         return dict(row)
@@ -113,7 +119,17 @@ class PipelineStore:
 
     def jobs(self, owner):
         with self.tx() as db:
-            return [dict(r) for r in db.execute("SELECT id,name,created_at FROM jobs WHERE owner=? ORDER BY created_at DESC,id", (owner,))]
+            return [dict(r) for r in db.execute("SELECT id,name,created_at,owner AS created_by FROM jobs WHERE owner=? OR ? ORDER BY created_at DESC,id", (owner,self.shared))]
+
+    def record(self, db, job, actor, action, reference):
+        db.execute("INSERT INTO pipeline_audit(job_id,actor,action,reference,at) VALUES (?,?,?,?,?)",
+                   (job, actor, action, reference, int(time.time())))
+
+    def audit(self, actor, job):
+        with self.tx() as db:
+            self._job(db, actor, job)
+            return [dict(row) for row in db.execute(
+                "SELECT actor,action,reference,at FROM pipeline_audit WHERE job_id=? ORDER BY id DESC LIMIT 100", (job,))]
 
     def _inputs(self, db, job, stage):
         rows = db.execute("""SELECT p.id,p.sha256 FROM handoffs h JOIN packages p ON p.id=h.package_id
@@ -143,6 +159,8 @@ class PipelineStore:
             old = db.execute("SELECT * FROM runs WHERE job_id=? AND stage=? AND fingerprint=?", (job,stage,fp)).fetchone()
             if old:
                 return {"duplicate": True, "run": decoded(old)}
+            if self.shared and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=? AND status='running'", (job,stage)).fetchone():
+                raise PipelineError("This stage already has a running request")
             if self._sent(db, job, stage):
                 raise PipelineError("Stage lineage is locked; create a new research job")
             if stage in {"oos","robustness","final_validation","forward_paper"} and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=?", (job,stage)).fetchone():
@@ -152,6 +170,7 @@ class PipelineStore:
             db.execute("""INSERT INTO runs (id,job_id,stage,fingerprint,parameters,inputs,schema_version,engine_version,status,attempt,created_at,updated_at)
                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                        (run,job,stage,fp,canonical(parameters),canonical(inputs),SCHEMA_VERSION,engine_version,"running",1,now,now))
+            self.record(db, job, owner, "start", run)
             if on_new is not None:
                 on_new(db, run)  # Internal reservation hook; same atomic transaction.
             return {"duplicate": False, "run": self._run(db, owner, job, run)}
@@ -185,6 +204,7 @@ class PipelineStore:
             raise PipelineError("Invalid interruption")
         with self.tx() as db:
             self._active(db, owner, job, run, attempt)
+            self.record(db, job, owner, status, run)
             db.execute("UPDATE runs SET status=?,error=?,updated_at=? WHERE id=?", (status,error,int(time.time()),run))
 
     def resume(self, owner, job, run):
@@ -192,7 +212,10 @@ class PipelineStore:
             row = self._run(db, owner, job, run)
             if row["status"] not in {"paused","failed","stopped"} or self._sent(db, job, row["stage"]):
                 raise PipelineError("Execution cannot be resumed")
+            if self.shared and db.execute("SELECT 1 FROM runs WHERE job_id=? AND stage=? AND status='running'", (job,row["stage"])).fetchone():
+                raise PipelineError("This stage already has a running request")
             db.execute("UPDATE runs SET status='running',attempt=attempt+1,error=NULL,updated_at=? WHERE id=?", (int(time.time()),run))
+            self.record(db, job, owner, "resume", run)
             return self._run(db, owner, job, run)
 
     def finish(self, owner, job, run, attempt, payload, decision="not_evaluated", *, on_finish=None):
@@ -211,6 +234,7 @@ class PipelineStore:
             db.execute("INSERT INTO packages VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (package,job,run,row["stage"],content["type"],row["schema_version"],row["engine_version"],decision,canonical(payload),digest(content),now))
             db.execute("UPDATE runs SET status='completed',error=NULL,updated_at=? WHERE id=?", (now,run))
+            self.record(db, job, owner, "finish", package)
             return self._package(db, job, package)
 
     def _package(self, db, job, package):
@@ -235,6 +259,8 @@ class PipelineStore:
         with self.tx() as db:
             self._job(db, owner, job)
             p = self._package(db, job, package)
+            if p["stage"] == "historical_data" and p["payload"].get("quality_plan") and p["decision"] != "passed":
+                raise PipelineError("Resolve historical data quality in this job before sending")
             if target not in BY_ID or destination(p["stage"], p["decision"]) != target:
                 raise PipelineError("Package is not eligible for this destination")
             old = db.execute("SELECT package_id FROM handoffs WHERE job_id=? AND destination=?", (job,target)).fetchone()
@@ -245,6 +271,7 @@ class PipelineStore:
             if db.execute("SELECT 1 FROM handoffs WHERE job_id=? AND destination='final_report'", (job,)).fetchone():
                 raise PipelineError("Research has already reached its final report")
             db.execute("INSERT INTO handoffs VALUES (?,?,?,?)", (job,target,package,int(time.time())))
+            self.record(db, job, owner, "send:"+target, package)
             db.execute("UPDATE runs SET status='stopped',error='Alternative lineage selected',updated_at=? WHERE job_id=? AND stage=? AND status='running'", (int(time.time()),job,p["stage"]))
             return {"duplicate": False, "destination": target}
 
@@ -260,7 +287,8 @@ class PipelineStore:
                 outgoing = []
                 for r in db.execute("SELECT id FROM packages WHERE job_id=? AND stage=? ORDER BY created_at DESC,rowid DESC", (job,stage.id)):
                     p = self._package(db, job, r["id"])
-                    target = destination(stage.id, p["decision"])
+                    needs_correction = stage.id == "historical_data" and p["payload"].get("quality_plan") and p["decision"] != "passed"
+                    target = None if needs_correction else destination(stage.id, p["decision"])
                     sent = handoffs.get(target) == p["id"]
                     p.update(destination=target, status="completed" if stage.id == "final_report" else "sent" if sent else "ready_to_send" if target and target not in handoffs and not self._sent(db,job,stage.id) and not closed else "not_eligible")
                     outgoing.append(p)

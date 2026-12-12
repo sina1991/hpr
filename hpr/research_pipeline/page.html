@@ -3,25 +3,31 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/"><title>HPR Research Pipeline</title><link rel="stylesheet" href="research-pipeline/assets/page.css"><script defer src="research-pipeline/assets/page.js"></script><script defer src="research-pipeline/assets/historical.js"></script><script defer src="research-pipeline/assets/strategy.js"></script><script defer src="research-pipeline/assets/execution.js"></script><script defer src="research-pipeline/assets/optimization.js"></script><script defer src="research-pipeline/assets/selection.js"></script><script defer src="research-pipeline/assets/oos.js"></script><script defer src="research-pipeline/assets/robustness.js"></script><script defer src="research-pipeline/assets/final_validation.js"></script><script defer src="research-pipeline/assets/forward_paper.js"></script><script defer src="research-pipeline/assets/final_report.js"></script></head>
 <body><main>
 <header><div><h1>HPR Research Pipeline</h1><p>گردش پژوهش از داده تا گزارش نهایی</p></div><div class="hist-actions"><a href="/projects/">Projects</a><a href="./">Historical Data</a></div></header>
-<section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><p id="message" role="status" aria-live="polite"></p></section>
+<section class="panel"><h2>پژوهش</h2><form id="create"><label for="name">نام پژوهش جدید</label><input id="name" maxlength="120" required placeholder="مثلاً XAUUSD · Range Breakout"><button>ایجاد پژوهش</button></form><label for="jobs">پژوهش موجود</label><select id="jobs"><option value="">انتخاب پژوهش</option></select><p id="job-id" dir="ltr"></p><details id="research-audit" hidden><summary>سابقه اقدامات پژوهش</summary><ul id="audit-items"></ul></details><p id="message" role="status" aria-live="polite"></p></section>
 <nav id="stages" aria-label="مراحل پژوهش"></nav>
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
 <h3>تنظیمات دریافت و ساخت Dataset</h3>
 <form id="historical-form">
 <div class="field-grid">
 <label>نماد<select id="hist-symbol"><option>XAUUSD</option><option>EURUSD</option></select></label>
-<label>منبع<select id="hist-source"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB</option><option value="csv">CSV خصوصی</option></select></label>
+<label>منبع<select id="hist-source"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB</option><option value="csv">CSV پژوهش</option></select></label>
 <label>تایم‌فریم<input readonly value="M1 · UTC"></label>
 <label>بازه پژوهش<select id="hist-period"><option value="3">۳ ماه</option><option value="1">۱ ماه</option><option value="custom">دلخواه</option></select></label>
 <label>شروع پژوهش (UTC)<input type="date" id="hist-start" required></label>
 <label>پایان پژوهش (UTC، غیرشامل)<input type="date" id="hist-end" required></label>
 </div>
+<fieldset id="hist-quality-plan" hidden><legend>کنترل کیفیت پیش از پژوهش · UTC</legend>
+<div class="field-grid">
+<label>آغاز OOS (Training تا قبل از این تاریخ)<input type="date" id="hist-oos"></label>
+<label>حداقل پوشش روز کاری (%)<input type="number" id="hist-coverage" min="50" max="100" step="any" value="80"></label>
+<label>بیشترین شکاف روز کاری (دقیقه)<input type="number" id="hist-gap" min="0" max="720" value="240"></label>
+</div><p>پایان بازه حداکثر ابتدای ماه جاری است. کنترل بر پایهٔ روز کاری UTC است.</p></fieldset>
 <fieldset><legend>بازه مستقل Final Validation</legend>
 <label class="check"><input type="checkbox" id="hist-holdout" checked> رزرو Holdout · جدا از آموزش و OOS</label>
 <div class="field-grid" id="hist-holdout-fields"><label>شروع Holdout<input type="date" id="hist-holdout-start"></label><label>پایان Holdout (غیرشامل)<input type="date" id="hist-holdout-end"></label></div>
 <p class="notice">پیش‌فرض یک ماه پیش از بازه پژوهش است؛ مستقل اما نه آزمون پیش‌رونده. تاریخ پایان شامل نمی‌شود. می‌توانید بازه بعد از پژوهش یا بازه غیرهمپوشان دیگری انتخاب کنید.</p>
 </fieldset>
-<fieldset id="hist-csv" hidden><legend>فایل CSV خصوصی پژوهش</legend><label>فایل M1<input type="file" id="hist-file" accept=".csv,text/csv"></label><label class="check"><input type="checkbox" id="hist-confirm"> نماد، UTC و M1 بودن فایل را تأیید می‌کنم</label><p id="hist-upload-status"></p></fieldset>
+<fieldset id="hist-csv" hidden><legend>فایل CSV پژوهش پژوهش</legend><label>فایل M1<input type="file" id="hist-file" accept=".csv,text/csv"></label><label class="check"><input type="checkbox" id="hist-confirm"> نماد، UTC و M1 بودن فایل را تأیید می‌کنم</label><p id="hist-upload-status"></p></fieldset>
 <div class="hist-actions"><button type="button" id="hist-preview">بررسی داده موجود</button><button type="submit" id="hist-start-button">دریافت / ساخت بسته</button></div>
 </form>
 <p id="hist-message" role="status" aria-live="polite"></p>

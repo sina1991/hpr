@@ -338,3 +338,5 @@ A replay advances while the operator's browser sends steps.
 [راهنمای Final Report و تحویل مرحله ۱۱](docs/research-pipeline/STAGE-11-HANDOFF.md)
 
 [راهنمای یکپارچه‌سازی Projects، نصب و بازگشت مرحله ۱۲](docs/research-pipeline/STAGE-12-HANDOFF.md)
+
+[راهنمای Historical Data با ماه‌های کامل، تأیید اولیه و پژوهش مشترک](docs/research-pipeline/SHARED-HISTORICAL-DATA.md)
