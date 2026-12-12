@@ -3,10 +3,20 @@ let histDefaults=null, histJob=null, uploadHash=null, pollTimer=null, histBusy=f
 const fmt=n=>n==null?"—":Number(n).toLocaleString("fa-IR");
 const setHistMessage=v=>$("hist-message").textContent=v;
 const histPath=(job,action)=>"jobs/"+encodeURIComponent(job)+"/historical/"+action;
+function historicalDates(){
+ const custom=$("hist-period").value==="custom";
+ $("hist-custom-dates").hidden=!custom;
+ const first=$("hist-start").value, end=Date.parse($("hist-end").value);
+ $("hist-date-summary").textContent=first&&Number.isFinite(end)&&Date.parse(first)<end?
+  first+" → "+new Date(end-86400000).toISOString().slice(0,10):"—";
+}
+
 function toggleHistorical(){
  const csv=$("hist-source").value==="csv", holdout=$("hist-holdout").checked;
  $("hist-csv").hidden=!csv;$("hist-holdout-fields").hidden=!holdout;
+ $("hist-holdout-summary").textContent=holdout?"رزرو فعال":"رزرو غیرفعال";
  $("hist-holdout-start").required=holdout;$("hist-holdout-end").required=holdout;
+ historicalDates();
 }
 function dateBeforeMonth(value){
  const [y,m,d]=value.split("-").map(Number);
@@ -19,18 +29,22 @@ function applySplit(){
 }
 function applyPreset(){
  if(!histDefaults)return;
- const p=$("hist-period").value;if(p==="custom")return;
+ const p=$("hist-period").value;if(p==="custom"){historicalDates();return;}
  $("hist-start").value=p==="1"?histDefaults.one_month_start:histDefaults.start;
  $("hist-end").value=histDefaults.end_exclusive;
  $("hist-holdout-end").value=$("hist-start").value;
- $("hist-holdout-start").value=dateBeforeMonth($("hist-start").value);applySplit();
+ $("hist-holdout-start").value=dateBeforeMonth($("hist-start").value);applySplit();historicalDates();
 }
 async function historicalSpec(job){
- const form=$("historical-form");if(!form.reportValidity())throw Error("تاریخ‌ها را کامل کنید.");
+ const form=$("historical-form");
+ const invalid=form.querySelector(":invalid");
+ if(invalid?.closest("#hist-advanced"))$("hist-advanced").open=true;
+ if(!form.reportValidity())throw Error("فیلد مشخص‌شده را بررسی کنید.");
+
  const source=$("hist-source").value;
  const body={symbol:$("hist-symbol").value,source,start:$("hist-start").value,end_exclusive:$("hist-end").value};
  if(histDefaults?.quality_preflight){
-  if(!$("hist-oos").value)throw Error("آغاز OOS را مشخص کنید.");
+  if(!$("hist-oos").value){$("hist-advanced").open=true;throw Error("آغاز OOS را مشخص کنید.");}
   Object.assign(body,{oos_start:$("hist-oos").value,min_daily_coverage_pct:Number($("hist-coverage").value),max_daily_gap_minutes:Number($("hist-gap").value)});
  }
  if($("hist-holdout").checked){body.holdout_start=$("hist-holdout-start").value;body.holdout_end_exclusive=$("hist-holdout-end").value;}
@@ -115,7 +129,10 @@ function restoreHistorical(stage){
  uploadHash=null;$("hist-file").value="";$("hist-upload-status").textContent="";$("hist-confirm").checked=false;
  $("hist-symbol").value=saved?.symbol||"XAUUSD";$("hist-source").value=saved?.source||"dukascopy";
  if(saved){
-  $("hist-period").value="custom";$("hist-start").value=saved.ranges.research.start;$("hist-end").value=saved.ranges.research.end_exclusive;
+  $("hist-start").value=saved.ranges.research.start;$("hist-end").value=saved.ranges.research.end_exclusive;
+  const preset=$("hist-end").value===histDefaults?.end_exclusive?
+   $("hist-start").value===histDefaults.start?"3":$("hist-start").value===histDefaults.one_month_start?"1":"custom":"custom";
+  $("hist-period").value=preset;
   $("hist-holdout").checked=!!saved.ranges.holdout;
   $("hist-holdout-start").value=saved.ranges.holdout?.start||"";$("hist-holdout-end").value=saved.ranges.holdout?.end_exclusive||"";
   if(saved.quality_plan)$("hist-oos").value=saved.quality_plan.oos_start;else applySplit();
@@ -126,7 +143,7 @@ function restoreHistorical(stage){
 function historicalRender(stage){
  const job=current.job.id;
  if(histJob!==job){
-  histJob=job;latestHistoricalRun=null;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);
+  histJob=job;$("hist-advanced").open=false;latestHistoricalRun=null;$("hist-preview-result").replaceChildren();setHistMessage("");restoreHistorical(stage);
  }
  const newest=stage.runs[0];
  const marker=newest?newest.id+":"+newest.status:null;
@@ -163,12 +180,15 @@ async function historicalAction(action){
   else {$("hist-preview-result").replaceChildren();setHistMessage(result.duplicate?"این درخواست قبلاً ثبت شده است · "+label(result.run.status)+"؛ از همان نتیجه یا ادامه همان اجرا استفاده کنید.":"درخواست ثبت شد؛ ساخت بسته پس از بررسی داده انجام می‌شود.");await refreshHistoricalJob(job);}
  }catch(e){if(current?.job.id===job)setHistMessage(e.message);}finally{histBusy=false;if(current&&activeStage==="historical_data")historicalRender(current.stages[0]);}
 }
+$("historical-form").addEventListener("invalid",e=>{
+ if(e.target.closest("#hist-advanced"))$("hist-advanced").open=true;
+},true);
 $("historical-form").addEventListener("submit",e=>{e.preventDefault();historicalAction("start");});
 $("hist-preview").addEventListener("click",()=>historicalAction("preview"));
 $("hist-source").addEventListener("change",toggleHistorical);
 $("hist-holdout").addEventListener("change",toggleHistorical);
 $("hist-period").addEventListener("change",applyPreset);
-for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>{$("hist-period").value="custom";applySplit();});
+for(const id of ["hist-start","hist-end"])$(id).addEventListener("change",()=>{$("hist-period").value="custom";applySplit();historicalDates();});
 $("hist-file").addEventListener("change",()=>{uploadHash=null;$("hist-upload-status").textContent="";});
 $("historical-form").addEventListener("change",()=>{$("hist-preview-result").replaceChildren();if(!histBusy)setHistMessage("");});
 if(activeStage==="historical_data")api("historical/defaults").then(d=>{histDefaults=d;restoreHistorical(current?.stages[0]);for(const id of ["hist-start","hist-end","hist-holdout-start","hist-holdout-end"])$(id).max=d.end_exclusive;}).catch(e=>setHistMessage(e.message));

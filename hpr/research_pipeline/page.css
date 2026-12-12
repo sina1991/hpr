@@ -54,3 +54,18 @@
 .package button.package-archive{margin-block-start:.35rem;font-size:.85rem}
 #active-run:empty{display:none}
 @media print{.package-archive,.package-group,#run-history,#active-run{display:none!important}}
+/* Historical Data form: blue inputs, amber advanced settings, green primary action. */
+#historical-controls .hist-basic{border-inline-start:4px solid #3475ce;background:color-mix(in srgb,#3475ce 7%,Canvas);margin-block:.8rem}
+#historical-controls .hist-basic legend{font-weight:700}
+#historical-controls .field-grid>*{min-width:0}
+#historical-controls .field-grid input,#historical-controls .field-grid select{width:100%;min-width:0}
+.hist-date-line{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;margin:0}
+.hist-date-line bdi{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist-date-line small{padding:.1rem .5rem;border-radius:.35rem;background:color-mix(in srgb,#3475ce 15%,Canvas)}
+.hist-advanced{border:1px solid var(--line);border-inline-start:4px solid #b47513;border-radius:8px;padding:.65rem .85rem;background:color-mix(in srgb,#b47513 8%,Canvas)}
+.hist-advanced>summary{cursor:pointer;font-weight:650}
+.hist-submit{margin-top:1rem}
+#hist-start-button{background:#08734d;color:#fff;font-weight:700}
+#hist-preview{background:Canvas;color:CanvasText;border:1px solid #3475ce}
+@media(max-width:480px){#historical-controls .field-grid{grid-template-columns:1fr}.hist-submit button{flex:1 1 11rem}.hist-date-line{gap:.3rem .6rem}}
+#hist-holdout-summary{display:inline-block;margin-inline-start:.35rem;font-weight:400}

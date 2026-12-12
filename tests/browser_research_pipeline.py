@@ -77,10 +77,17 @@ def main():
                     history.save(rows,[(day.isoformat(),len(rows))])
                 # Wait until preset dates have loaded, then choose exact cached range.
                 page.wait_for_function("document.getElementById('hist-end').value !== ''")
+                assert page.locator("#hist-advanced").get_attribute("open") is None
+                assert not page.locator("#hist-start").is_visible()
+                assert page.locator("#hist-date-summary").inner_text() != "—"
+                page.locator("#hist-advanced summary").click()
                 page.locator("#hist-holdout").uncheck()
+                assert page.locator("#hist-holdout-summary").inner_text() == "رزرو غیرفعال"
+                page.locator("#hist-advanced summary").click()
                 page.locator("#hist-period").select_option("custom")
                 page.locator("#hist-start").fill("2024-02-12")
                 page.locator("#hist-end").fill("2024-02-22")
+                assert page.locator("#hist-date-summary").inner_text() == "2024-02-12 → 2024-02-21"
                 page.locator("#hist-preview").click()
                 page.get_by_text("تمام روزها قبلاً دریافت شده‌اند؛ دانلود مجدد انجام نمی‌شود.").wait_for()
                 page.locator("#hist-start-button").click()

@@ -8,31 +8,41 @@
 <section class="panel" id="stage" hidden><h2 id="stage-title" dir="ltr"></h2><p id="stage-status"></p><div class="packages"><section><h3>بسته‌های دریافتی · آماده استفاده</h3><div id="incoming"></div></section><section><h3>بسته‌های تولیدشده · آماده ارسال</h3><div id="outgoing"></div></section></div><section id="historical-controls" hidden>
 <h3>تنظیمات دریافت و ساخت Dataset</h3>
 <form id="historical-form">
+<fieldset class="hist-basic">
+<legend>نماد، منبع و بازه</legend>
 <div class="field-grid">
 <label>نماد<select id="hist-symbol"><option>XAUUSD</option><option>EURUSD</option></select></label>
 <label>منبع<select id="hist-source"><option value="dukascopy">Dukascopy · BID</option><option value="forexsb">ForexSB</option><option value="csv">CSV پژوهش</option></select></label>
-<label>تایم‌فریم<input readonly value="M1 · UTC"></label>
-<label>بازه پژوهش<select id="hist-period"><option value="3">۳ ماه</option><option value="1">۱ ماه</option><option value="custom">دلخواه</option></select></label>
-<label>شروع پژوهش (UTC)<input type="date" id="hist-start" required></label>
-<label>پایان پژوهش (UTC، غیرشامل)<input type="date" id="hist-end" required></label>
+<label>بازه پژوهش<select id="hist-period"><option value="3">۳ ماه کامل</option><option value="1">۱ ماه کامل</option><option value="custom">تاریخ دلخواه</option></select></label>
 </div>
-<fieldset id="hist-quality-plan" hidden><legend>کنترل کیفیت پیش از پژوهش · UTC</legend>
-<div class="field-grid">
-<label>آغاز OOS (Training تا قبل از این تاریخ)<input type="date" id="hist-oos"></label>
-<label>حداقل پوشش روز کاری (%)<input type="number" id="hist-coverage" min="50" max="100" step="any" value="80"></label>
-<label>بیشترین شکاف روز کاری (دقیقه)<input type="number" id="hist-gap" min="0" max="720" value="240"></label>
-</div><p>پایان بازه حداکثر ابتدای ماه جاری است. کنترل بر پایهٔ روز کاری UTC است.</p></fieldset>
-<fieldset><legend>بازه مستقل Final Validation</legend>
-<label class="check"><input type="checkbox" id="hist-holdout" checked> رزرو Holdout · جدا از آموزش و OOS</label>
-<div class="field-grid" id="hist-holdout-fields"><label>شروع Holdout<input type="date" id="hist-holdout-start"></label><label>پایان Holdout (غیرشامل)<input type="date" id="hist-holdout-end"></label></div>
-<p class="notice">پیش‌فرض یک ماه پیش از بازه پژوهش است؛ مستقل اما نه آزمون پیش‌رونده. تاریخ پایان شامل نمی‌شود. می‌توانید بازه بعد از پژوهش یا بازه غیرهمپوشان دیگری انتخاب کنید.</p>
+<div class="field-grid" id="hist-custom-dates" hidden>
+<label>اولین روز پژوهش<input type="date" id="hist-start" required></label>
+<label>پایان پژوهش (غیرشامل)<input type="date" id="hist-end" required></label>
+</div>
+<p class="hist-date-line"><strong>روزهای پژوهش</strong> <bdi dir="ltr" id="hist-date-summary">—</bdi><small>M1 · UTC</small></p>
 </fieldset>
-<fieldset id="hist-csv" hidden><legend>فایل CSV پژوهش پژوهش</legend><label>فایل M1<input type="file" id="hist-file" accept=".csv,text/csv"></label><label class="check"><input type="checkbox" id="hist-confirm"> نماد، UTC و M1 بودن فایل را تأیید می‌کنم</label><p id="hist-upload-status"></p></fieldset>
-<div class="hist-actions"><button type="button" id="hist-preview">بررسی داده موجود</button><button type="submit" id="hist-start-button">دریافت / ساخت بسته</button></div>
+<fieldset id="hist-csv" class="hist-basic" hidden><legend>بارگذاری CSV</legend>
+<label>فایل M1<input type="file" id="hist-file" accept=".csv,text/csv"></label>
+<label class="check"><input type="checkbox" id="hist-confirm"> نماد، UTC و M1 بودن فایل را تأیید می‌کنم</label><p id="hist-upload-status"></p>
+</fieldset>
+<details id="hist-advanced" class="hist-advanced">
+<summary>تنظیمات پیشرفته · کیفیت داده و Holdout <small id="hist-holdout-summary"></small></summary>
+<fieldset id="hist-quality-plan" hidden><legend>تقسیم داده و معیار کیفیت</legend>
+<div class="field-grid">
+<label>روز شروع آزمون OOS<input type="date" id="hist-oos"></label>
+<label>حداقل پوشش روز کاری (%)<input type="number" id="hist-coverage" min="50" max="100" step="any" value="80"></label>
+<label>حداکثر شکاف مجاز (دقیقه)<input type="number" id="hist-gap" min="0" max="720" value="240"></label>
+</div><small>روزهای قبل از شروع OOS برای Training هستند. معیارها برای روز کاری UTC سنجیده می‌شوند.</small></fieldset>
+<fieldset><legend>بازهٔ آزمون نهایی (Holdout)</legend>
+<label class="check"><input type="checkbox" id="hist-holdout" checked> رزرو بازهٔ جداگانه برای آزمون نهایی</label>
+<div class="field-grid" id="hist-holdout-fields"><label>اولین روز Holdout<input type="date" id="hist-holdout-start"></label><label>پایان Holdout (غیرشامل)<input type="date" id="hist-holdout-end"></label></div>
+</fieldset>
+</details>
+<div class="hist-actions hist-submit"><button type="submit" id="hist-start-button">دریافت و ساخت بسته</button><button type="button" id="hist-preview">فقط بررسی کش</button></div>
 </form>
 <p id="hist-message" role="status" aria-live="polite"></p>
 <div id="hist-preview-result"></div>
-<p class="notice">«بررسی داده موجود» فقط وضعیت کش را نشان می‌دهد. نتیجهٔ کیفیت Training، OOS و Holdout پس از ساخت بسته در کارت خروجی می‌آید.</p>
+
 </section>
 <section id="strategy-controls" hidden>
 <h3>Strategy Configuration · مشخصات استراتژی</h3>
