@@ -53,6 +53,19 @@
 </section>
 <section id="strategy-controls" hidden>
 <div class="stage-intro"><h3>انتخاب سناریو</h3><p>پارامترها را مشخص کنید، سپس پیش‌نمایش بگیرید و بسته را بسازید.</p></div>
+<fieldset class="hist-basic" id="inventory"><legend>کاتالوگ استراتژی‌ها</legend>
+<p id="catalog-source" class="meta"></p>
+<div class="field-grid">
+<label>خانواده<select id="catalog-family"></select></label>
+<label>قابلیت<select id="catalog-mode">
+<option value="all">همه</option><option value="selectable">قابل انتخاب در این پژوهش</option>
+<option value="research">گردش پژوهش</option><option value="optimization">Optimization</option>
+<option value="backtest">Backtest</option><option value="replay">Replay</option>
+<option value="single">Backtest بدون Optimization</option><option value="volume">نیازمند حجم</option>
+<option value="data_issue">مانع داده</option></select></label>
+<label>جست‌وجوی نام یا شناسه<input id="catalog-query" type="search"></label></div>
+<p id="catalog-count" role="status"></p><div id="catalog-list"></div>
+</fieldset>
 <p id="strategy-wait" class="notice" hidden>ابتدا بسته تأییدشده Dataset را از Historical Data ارسال کنید.</p>
 <form id="strategy-form" hidden>
 <div class="field-grid"><label>استراتژی<select id="strategy-choice"><option value="range_breakout">Range Breakout</option></select></label><label>داده پژوهش<input id="strategy-market" readonly></label></div>
@@ -78,6 +91,8 @@
 
 <details class="stage-advanced"><summary>قواعد ثابت مدیریت معامله</summary><fieldset><legend>03 · Trade Management</legend><div class="field-grid"><label>Break Even<input readonly value="Off"></label><label>Max Duration<input readonly value="Unlimited"></label><label>تعداد پوزیشن<input readonly value="One per scenario"></label></div><p>اندازه پوزیشن، درصد ریسک، Pip/Tick Size، Spread، Slippage و Commission در مرحلهٔ Backtest Quality &amp; Execution تعیین می‌شوند.</p></fieldset></details>
 
+<button type="button" class="stage-preview" id="grid-inspect">شمارش معتبر و علت ناسازگاری</button>
+<p id="grid-result" role="status"></p>
 <section class="strategy-count" aria-live="polite"><h3>تعداد ترکیب‌های استراتژی</h3><strong id="strategy-count">—</strong><p id="strategy-formula"></p><p id="strategy-count-note"></p></section>
 <div class="hist-actions"><button type="button" id="strategy-reset">بازنشانی پیش‌فرض‌ها</button><button class="stage-preview" type="button" id="strategy-preview">بررسی و پیش‌نمایش</button><button class="stage-primary" type="submit" id="strategy-save" disabled>تولید بسته Strategy Specification</button></div>
 </form>

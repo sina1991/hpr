@@ -90,6 +90,29 @@ def main():
                 page.get_by_role("button",name="ارسال به Strategy Configuration",exact=True).click()
                 page.wait_for_url("**/stages/strategy_configuration?job=*")
                 page.locator("#incoming").get_by_text("نسخهٔ ثابت داده ·",exact=False).wait_for()
+                from hpr.strategy_settings import STRATEGY_FIELDS
+                page.locator("#catalog-list article").first.wait_for()
+                assert page.locator("#catalog-list article").count()==len(STRATEGY_FIELDS)
+                for width in (390,1280):
+                    page.set_viewport_size({"width":width,"height":900})
+                    page.locator("#catalog-mode").select_option("volume")
+                    assert page.locator("#catalog-list article").count()==2
+                    assert "بدون tick_volume مثبت" in page.locator("#catalog-list").inner_text()
+                    page.locator("#catalog-mode").select_option("single")
+                    assert page.locator("#catalog-list article").count()==len(STRATEGY_FIELDS)-1
+                    page.locator("#catalog-family").select_option("شکست")
+                    page.locator("#catalog-mode").select_option("selectable")
+                    assert page.locator("#catalog-list article").count()==1
+                    page.locator("#catalog-list summary").click()
+                    assert "range_bars" in page.locator("#catalog-list").inner_text()
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    page.locator("#catalog-list button").click()
+                    page.locator("#grid-inspect").click()
+                    page.locator("#grid-result").get_by_text("۱٬۵۸۴",exact=False).wait_for()
+                    page.locator("#catalog-family").select_option("")
+                page.locator("#strat-min_range_pips").fill("250")
+                page.locator("#grid-inspect").click()
+                page.locator("#grid-result").get_by_text("528",exact=False).wait_for()
                 assert not errors,errors
                 browser.close()
                 print("Dataset versions browser acceptance passed: proposal, cancel/confirm activation, pin, reload, handoff, 390/1280px, no JS errors")

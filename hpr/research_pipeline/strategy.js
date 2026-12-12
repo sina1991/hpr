@@ -16,7 +16,7 @@ function parseStrategyNumber(value){
  if(!Number.isFinite(number))throw Error("عدد باید متناهی باشد.");
  return number;
 }
-function strategyConfig(){
+function strategyConfig(inspect=false){
  if(!strategyDefaults)throw Error("پیش‌فرض‌ها هنوز دریافت نشده‌اند.");
  const config={...strategyDefaults.config,strategy:$("strategy-choice").value};
  for(const key of STRATEGY_EDITABLE){
@@ -28,6 +28,7 @@ function strategyConfig(){
    config[key]=values;
   }else config[key]=parseStrategyNumber(input.value);
  }
+ if(inspect)return config;
  for(const v of config.range_bars)if(!Number.isInteger(v)||v<2||v>120)throw Error("تعداد کندل‌ها: عدد صحیح بین ۲ تا ۱۲۰.");
  if(!Number.isInteger(config.sl_buffer_ticks)||config.sl_buffer_ticks<0||config.sl_buffer_ticks>100)throw Error("SL Buffer: عدد صحیح بین ۰ تا ۱۰۰.");
  if(config.min_range_pips<0||config.min_range_pips>100000||config.max_range_pips.some(v=>v<=0||v>100000||v<config.min_range_pips))throw Error("حداقل/حداکثر ارتفاع محدوده نامعتبر است.");
@@ -85,7 +86,7 @@ function strategyRender(stage){
  $("strategy-wait").hidden=!!received;$("strategy-form").hidden=!received;
  strategyLocked=stage.status==="sent";
  if(strategyJob!==job){
-  strategyJob=job;strategyReviewed=null;strategyMessage("");$("strategy-preview-result").replaceChildren();
+  strategyJob=job;loadCatalog(job);strategyReviewed=null;strategyMessage("");$("strategy-preview-result").replaceChildren();
   if(strategyDefaults){const saved=stage.outgoing.find(p=>p.status==="sent")?.payload.config||stage.runs.find(r=>r.engine_version==="strategy-config-1")?.parameters;strategyFill(saved||strategyDefaults.config);}
  }
  $("strategy-market").value=dataset?.symbol?dataset.symbol+" · "+dataset.period:"";
@@ -137,3 +138,82 @@ if(activeStage==="strategy_configuration")api("strategy/defaults").then(d=>{
  const saved=stage?.outgoing.find(p=>p.status==="sent")?.payload.config||stage?.runs.find(r=>r.engine_version==="strategy-config-1")?.parameters;
  strategyFill(saved||d.config);if(stage)strategyRender(stage);
 }).catch(e=>strategyMessage(e.message));
+
+let inventoryData=null, gridRevision=0;
+function catalogFields(box, fields){
+ for(const [key,p] of Object.entries(fields)){
+  const limits=[["minimum","≥"],["maximum","≤"],["exclusiveMinimum",">"],["exclusiveMaximum","<"]]
+   .filter(([name])=>name in p).map(([name,sign])=>sign+p[name]).join(" ");
+  const value=p.default===null?"خودکار":JSON.stringify(p.default);
+  const type=p.type==="integer"?"صحیح":"اعشاری";
+  box.append(el("p",key+" · "+(p.grid?"Grid با فهرست صریح":"تک‌مقداری")+" · "+value+" · "+type+" · "+p.unit+" "+limits+(p.nullable?" یا خودکار":"")));
+ }
+}
+function filterCatalog(){
+ if(!inventoryData)return;
+ const family=$("catalog-family").value, mode=$("catalog-mode").value;
+ const q=$("catalog-query").value.trim().toLowerCase();
+ const rows=inventoryData.strategies.filter(r=>(!family||family===r.family)&&
+  (mode==="all"||(mode==="single"?r.backtest&&!r.optimization:r[mode]))&&
+  (r.title+" "+r.id+" "+r.logic).toLowerCase().includes(q));
+ $("catalog-count").textContent=strategyNumber(rows.length)+" مورد از "+strategyNumber(inventoryData.strategies.length)+" · قابل انتخاب در این پژوهش "+strategyNumber(rows.filter(r=>r.selectable).length);
+ const list=$("catalog-list");list.replaceChildren();
+ for(const r of rows){
+  const card=el("article","","hist-summary");
+  card.append(el("strong",r.family+" · "+r.title),el("p",r.logic));
+  const paths=["Replay","Backtest","Optimization"].filter(k=>r[k.toLowerCase()]);
+  if(r.research)paths.push("گردش پژوهش");
+  card.append(el("p","پشتیبانی موتور · "+paths.join(" / ")),
+   el("p",(r.selectable?"قابل انتخاب":"اجرا نمی‌شود")+" · "+[r.reason,r.data_issue].filter(Boolean).join(" · "),r.selectable?"catalog-ok":"catalog-blocked"));
+  const details=el("details","","stage-advanced");
+  details.append(el("summary","پارامترها و قواعد ورود و خروج"),el("p",r.id+" · "+r.detector,"meta"),
+   el("p","M1 بسته · حداقل سابقه با تنظیمات پیش‌فرض "+r.warmup+" کندل + ورود بعدی · "+r.condition+(r.volume?" · tick_volume معتبر از آغاز جلسه":"")),
+   el("p",r.entry+" · SL "+r.sl+" · TP "+r.tp),el("strong","تنظیمات Replay و Backtest"));
+  catalogFields(details,r.parameters);
+  if(r.research){
+   details.append(el("strong","Grid پژوهش · حداکثر ۳۰ مقدار یکتا در هر محور و ۲۰۰۰۰ ترکیب"),
+    el("p","حداکثر ارتفاع نباید کمتر از حداقل باشد. نسبت بدنه در فرم به درصد وارد می‌شود."));
+   catalogFields(details,inventoryData.axes);
+  }
+  card.append(details);
+  if(r.selectable){
+   const b=el("button","انتخاب برای تنظیم Grid","stage-primary");b.type="button";
+   b.onclick=()=>{$("strategy-choice").value=r.id;$("strategy-form").scrollIntoView();};
+   card.append(b);
+  }
+  list.append(card);
+ }
+}
+async function loadCatalog(job){
+ clearGridResult();
+ inventoryData=null;
+ $("catalog-list").replaceChildren();
+ $("catalog-source").textContent="در حال بررسی داده پژوهش…";
+ $("catalog-count").textContent="";
+ $("catalog-query").value="";
+ $("catalog-mode").value="all";
+ try{
+  const data=await api(strategyPath(job,"catalog"));
+  if(current?.job.id!==job)return;
+  inventoryData=data;
+  const s=data.snapshot;
+  $("catalog-source").textContent=s?[s.scope,s.version?"ID / SHA256 "+s.version.id:"Dataset بدون نسخه", "Research SHA256 "+s.research_sha256,
+   "بیشترین توالی "+s.consecutive,"کندل با حجم مثبت "+s.positive_volume,"بررسی اولیه است. تشکیل الگو و پوشش جلسه در اجرا بررسی می‌شود."].join(" · "):"برای تطبیق داده ابتدا Dataset را ارسال کنید.";
+  data.strategies.sort((a,b)=>a.family.localeCompare(b.family,"fa")||a.title.localeCompare(b.title,"fa",{numeric:true}));
+  const families=[...new Set(data.strategies.map(r=>r.family))];
+  $("catalog-family").replaceChildren(new Option("همه خانواده‌ها",""),...families.map(f=>new Option(f,f)));
+  filterCatalog();
+ }catch(e){if(current?.job.id===job)$("catalog-source").textContent=e.message;}
+}
+for(const id of ["catalog-family","catalog-mode","catalog-query"])$(id).addEventListener("input",filterCatalog);
+function clearGridResult(){gridRevision++;$("grid-result").textContent="";}
+$("strategy-form").addEventListener("input",clearGridResult);
+$("strategy-reset").addEventListener("click",clearGridResult);
+$("grid-inspect").onclick=async()=>{
+ const revision=++gridRevision;
+ try{
+  const result=await api("strategy/grid",strategyConfig(true));
+  if(revision!==gridRevision)return;
+  $("grid-result").textContent="معتبر "+strategyNumber(result.valid)+" · "+result.rejected.map(x=>x.msg||x.axis+"="+x.value+" ("+x.count+") "+x.reason).join(" · ")+(result.blocked?" · ورودی را پیش از ثبت اصلاح کنید":"");
+ }catch(e){if(revision===gridRevision)$("grid-result").textContent=e.message;}
+};

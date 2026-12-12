@@ -129,3 +129,9 @@
   #stage .hist-actions .stage-primary{flex:1 1 11rem}
 }
 @media print{.stage-reference{display:none!important}.stage-results{border:0!important;padding:0!important}}
+#catalog-list{max-height:30rem;overflow:auto;overscroll-behavior:contain}
+#inventory{background:color-mix(in srgb,#2484df 9%,Canvas);overflow-wrap:anywhere}
+#inventory .catalog-ok{color:light-dark(#116039,#78e3aa);font-weight:bold}
+#inventory .catalog-blocked{color:light-dark(#963719,#ffb290)}
+#inventory details{background:color-mix(in srgb,#e9a323 14%,Canvas)}
+#inventory select{max-width:100%}

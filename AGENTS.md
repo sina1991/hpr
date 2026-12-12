@@ -59,3 +59,9 @@ git diff --check
 - قرارداد JSONL و Datasetهای قبلی را حفظ کن؛ `data_version` متادیتای افزوده است و باید در referenceهای مراحل و گزارش بماند. source/ranges در parameters اجراهای نسخه‌دار برای guardهای Holdout/Paper لازم‌اند. نسخهٔ جدید، claim قبلی Holdout یا قفل معیارها را پاک نمی‌کند.
 - تست نسخه‌بندی `tests/test_dataset_versions.py` و مرورگر `tests/browser_dataset_versions.py` به بررسی‌های قبلی اضافه‌اند. تحویل این مرحله: 436 passed, 1 skipped؛ هر دو مسیر مرورگر و آزمون چارت موفق. نصب عملیاتی انجام نشده است.
 - پایان هر مرحله شاخه/SHA، آزمون‌ها، تصمیم‌ها و باقی‌مانده را گزارش کن و بپرس «مرحله بعد را خودم انجام بدهم یا پرامپت واگذاری آماده کنم؟»؛ بدون پاسخ وارد مرحلهٔ بعد نشو.
+
+## اجرای دسته‌ای — مرحلهٔ ۲
+
+- [تحویل کاتالوگ و Grid](docs/research-pipeline/BATCH-STAGE-02-HANDOFF.md) جایگزین وضعیت «فقط مرحلهٔ ۱» است. شاخه feat/versioned-historical-data از تحویل 753f91c ادامه دارد.
+- catalog.py رجیستری قابلیت‌هاست. ۱۵۴ شناسه Replay و Backtest با ۷۲ منطق پایه، فقط range_breakout در Optimization و گردش پژوهش. برای تغییر پشتیبانی، اتصال واقعی موتور و tests/test_strategy_catalog.py را بررسی کن. مرز کیفیت، Snapshot و دسترسی مستقل Holdout حفظ شوند.
+- ۴۳۹ آزمون موفق و یک skipped، آزمون چارت و هر دو مسیر Chromium موفق. مرحلهٔ ۳ تنها پس از پاسخ کاربر و تأیید تعریف روند آغاز شود. قوانین داخلی مانند SMA20 پروفایل trend را در مقایسه حفظ کن.

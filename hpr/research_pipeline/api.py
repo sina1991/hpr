@@ -9,6 +9,7 @@ from .historical_data import HistoricalPipeline, normalize, utc_today, verified_
 from fastapi import HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from .catalog import catalog, inspect_grid
 from .stages import BY_ID, registry
 from .strategy_configuration import StrategyConfiguration, StrategyInput, defaults as strategy_defaults, ENGINE as STRATEGY_ENGINE, STAGE as STRATEGY_STAGE
 from .store import PipelineStore, PipelineError, NotFound
@@ -267,6 +268,15 @@ def register(app, root, account, render_page, histories):
             data.extend(part)
         return await run_in_threadpool(call,history.upload,owner,job,bytes(data))
 
+
+    @app.get(prefix + "/api/jobs/{job}/strategy/catalog")
+    def strategy_catalog(job: str, request: Request):
+        return call(catalog, root, store, account(request), job)
+
+    @app.post(prefix + "/api/strategy/grid")
+    def strategy_grid(body: dict, request: Request):
+        account(request)
+        return call(inspect_grid, body)
 
     @app.get(prefix + "/api/strategy/defaults")
     def strategy_default_settings(request: Request):
