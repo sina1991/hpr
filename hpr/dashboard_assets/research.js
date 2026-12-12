@@ -1,8 +1,17 @@
 let strategySettingsRevision=0;
-const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout"};
-const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout'})[mode]??mode;
-const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768"};
+const strategyControls = {immediate: "Immediate", pullback: "Pullback", immediate_25pip: "Immediate25", range_breakout: "RangeBreakout", paper_chain: "PaperChain"};
+const strategyLabel=mode=>({immediate:'Immediate',pullback:'Pullback',immediate_25pip:'Immediate · Pip SL',range_breakout:'Range Breakout',paper_chain:'Paper Chain'})[mode]??mode;
+const strategyColors = {immediate: "#60a5fa", pullback: "#fb923c", immediate_25pip: "#c084fc", range_breakout: "#f6c768", paper_chain: "#2dd4bf"};
 const $=id=>document.getElementById(id);
+const marketSymbol=document.body.dataset.symbol;
+const marketQuery=new URLSearchParams({symbol:marketSymbol});
+const marketPriceDigits=marketSymbol==='EURUSD'?5:2;
+$('marketSymbol').value=marketSymbol;
+$('liveSymbol').textContent=marketSymbol;
+$('marketSymbol').addEventListener('change',()=>{
+  window.location.assign(document.baseURI+'?'+new URLSearchParams({symbol:$('marketSymbol').value}));
+});
+const chainStatus={no_coverage:'نمونهٔ پیوسته موجود نیست',coverage_gap:'توقف استراتژی در شکاف نمونه‌ها'};
 let activeStrategy='immediate',report=null,timer=null,busy=false,eventLimit=100,tradeLimit=100;
 const reports=new Map(),runMessages=new Map();
 function selectedStrategies(){
@@ -11,9 +20,10 @@ function selectedStrategies(){
 }
 function researchParams(strategies=selectedStrategies()){
   if(!strategies)throw Error('حداقل یک استراتژی برای اجرا انتخاب کنید.');
-  return new URLSearchParams({strategies,use_saved:'true'});
+  return new URLSearchParams({strategies,use_saved:'true',symbol:marketSymbol});
 }
 const num=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:3});
+const formatQuote=x=>x==null?'—':Number(x).toFixed(marketPriceDigits);
 const dt=x=>new Date(x*1000).toISOString().slice(0,16).replace('T',' ');
 const iso=x=>new Date(x*1000).toISOString().slice(0,16);
 function updateSelectedRange(){
@@ -31,7 +41,7 @@ for(const id of ['start','end'])$(id).addEventListener('input',updateSelectedRan
 function table(id,headers,rows){const t=$(id);t.replaceChildren();let h=t.createTHead().insertRow();headers.forEach(v=>{let c=document.createElement('th');c.textContent=v;h.append(c)});let b=t.createTBody();rows.forEach(row=>{let r=b.insertRow();row.forEach(v=>r.insertCell().textContent=v)})}
 async function status(){
   try{
-    const response=await fetch('research/status');
+    const response=await fetch('research/status?'+marketQuery);
     if(!response.ok)throw Error('دیتابیس در دسترس نیست');
     const data=await response.json();
     $('status').textContent=data.count+' کندل بسته‌شده';
@@ -60,7 +70,7 @@ async function execute(live,scope=activeStrategy,strategies=selectedStrategies()
     const result=await response.json();
     if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'پارامتر نامعتبر');
     reports.set(scope,result);
-    runMessages.set(scope,'آخرین کندل: '+dt(result.candles.at(-1).time)+' UTC'+
+    runMessages.set(scope,result.results.map(r=>r.paper_chain&&chainStatus[r.paper_chain.status]).filter(Boolean).join(' · ')+(result.results.some(r=>r.paper_chain&&chainStatus[r.paper_chain.status])?' · ':'')+'آخرین کندل: '+dt(result.candles.at(-1).time)+' UTC'+
       (result.results.some(r=>r.order_history?.some(o=>o.rejection))?' · بعضی سفارش‌ها به‌دلیل سطح نامعتبر رد شدند.':''));
     if(activeStrategy===scope){
       $('backtestReport').open=true;
@@ -94,8 +104,8 @@ function drawBacktest(){
       num(r.metrics.win_rate),num(r.metrics.profit_factor),num(r.metrics.max_drawdown),r.open_position?.side||'—']));
   const events=s.events.filter(event=>event.qualified).slice(0,eventLimit);
   table('events',['زمان UTC','نوع','جهت','کف','سقف','اندازه','استراتژی‌های دارای سیگنال','نمودار'],
-    events.map(e=>[dt(e.confirmed_at),e.kind==="range_breakout"?"Range Breakout":"P-Gap",e.direction,
-      num(e.range_low??e.gap_low),num(e.range_high??e.gap_high),num(e.gap_size??(e.range_high-e.range_low)),
+    events.map(e=>[dt(e.confirmed_at),e.kind==="range_breakout"?"Range Breakout":e.kind==="paper_chain"?"Paper Chain":"P-Gap",e.direction,
+      formatQuote(e.range_low??e.gap_low),formatQuote(e.range_high??e.gap_high),formatQuote(e.gap_size??(e.range_high-e.range_low)),
       e.qualified_strategies?.map(strategyLabel).join('، ')||'—','']));
   Array.from($('events').tBodies[0].rows).forEach((row,index)=>{
     const button=document.createElement('button');
@@ -120,8 +130,8 @@ function showBacktestChart(trade=null,stamp=null){
 
 function drawBacktestTrades(){
   const trades=report.results.flatMap(result=>result.trades).slice(0,tradeLimit);
-  table('trades',['کد','روش','جهت','ورود UTC','خروج UTC','مبنای خروج','سود ($)','نمودار'],
-    trades.map(t=>[t.trade_ref??t.id,t.strategy,t.side,dt(t.entry_time),dt(t.exit_time),
+  table('trades',['کد','روش','جهت','ورود UTC','خروج UTC','علت','مبنای خروج','سود ($)','نمودار'],
+    trades.map(t=>[t.cycle==null?(t.trade_ref??t.id):t.cycle+'/'+t.stage+'/'+t.step,t.strategy,t.side,dt(t.entry_time),dt(t.exit_time),t.reason,
       t.exit_ambiguous?'M1 · ترتیب نامعلوم':({sample_10s:'10s',m1_range:'سایه M1',observed:'قیمت مشاهده‌شده'})[t.exit_evidence]??'—',num(t.net_profit),'']));
   Array.from($('trades').tBodies[0].rows).forEach((row,index)=>{
     const button=document.createElement('button');
@@ -151,7 +161,7 @@ $('stop').onclick=()=>{
 };
 $('moreEvents').onclick=()=>{eventLimit+=100;if(report)drawBacktest()};
 $('moreTrades').onclick=()=>{tradeLimit+=100;if(report)drawBacktest()};
-$('download').onclick=()=>{if(report)downloadJSON(report,'hpr-backtest-'+activeStrategy+'.json')};
+$('download').onclick=()=>{if(report)downloadJSON(report,'hpr-backtest-'+marketSymbol+'-'+activeStrategy+'.json')};
 $('equityPanel').ontoggle=()=>{if(report&&$('equityPanel').open)equity()};
 window.addEventListener('resize',()=>{if(report&&$('equityPanel').open)equity()});
 status();
@@ -221,7 +231,7 @@ async function loadStrategyEditor(mode){
   const load=++editorLoad;
   saveStrategy.disabled=importer.disabled=true;
   editorFields.replaceChildren();
-  if(mode==='compare')return;
+  if(mode==='compare'||mode==='paper_chain')return;
   exporter.href=strategyEndpoint(mode)+'/export';
   if(drafts.has(mode)){
     showStrategyFields(mode,drafts.get(mode));
@@ -304,7 +314,7 @@ function selectStrategyTab(tab){
   const workspace=$('strategyWorkspace');
   $(tab.getAttribute('aria-controls')).append(workspace);
   workspace.hidden=false;
-  $('strategySettingsPanel').hidden=activeStrategy==='compare';
+  $('strategySettingsPanel').hidden=activeStrategy==='compare'||activeStrategy==='paper_chain';
   for(const guide of guides)guide.hidden=guide.dataset.strategyGuide!==activeStrategy;
   $('compareChoices').hidden=activeStrategy!=='compare';
   loadStrategyEditor(activeStrategy);

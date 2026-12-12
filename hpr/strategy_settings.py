@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .backtest.engine import Config
 from .backtest.spike import SpikeConfig, SpikeDetector
 from .backtest.range_breakout import RangeBreakoutDetector
+from .backtest.paper_chain import PAPER_CHAIN
 
 FIXED_STOP_STRATEGY = "immediate_25pip"
 RANGE_BREAKOUT_STRATEGY = "range_breakout"
@@ -16,6 +17,7 @@ DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 STRATEGY_FIELDS = {
+    PAPER_CHAIN: frozenset(),
     "immediate": COMMON_FIELDS | {"sl_price", "sl_buffer"},
     "pullback": COMMON_FIELDS | {"sl_price", "sl_buffer", "wait"},
     FIXED_STOP_STRATEGY: COMMON_FIELDS | {"pip_size", "stop_pips"},

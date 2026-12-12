@@ -30,9 +30,12 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-source = Path("/var/lib/hpr-data/xauusd.sqlite3")
-target = Path("/var/lib/hprtest/xauusd.sqlite3")
-if not target.exists():
+for source in map(Path, ("/var/lib/hpr-data/xauusd.sqlite3", "/var/lib/hpr-eurousd/eurusd.sqlite3")):
+    target = Path("/var/lib/hprtest") / source.name
+    if target.is_symlink() or (target.exists() and source.exists() and target.samefile(source)):
+        raise SystemExit(f"HPR test data must be an independent SQLite file: {target}")
+    if target.exists():
+        continue
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         staging = Path(temp) / target.name
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as live:
@@ -40,8 +43,6 @@ if not target.exists():
                 live.backup(copied)
                 copied.execute("SELECT count(*) FROM candles").fetchone()
         staging.rename(target)
-elif target.is_symlink() or target.samefile(source):
-    raise SystemExit("HPR test data must be an independent SQLite file.")
 PY
 
 systemd-analyze verify "$repo/deployment/hprtest.service"
@@ -51,7 +52,8 @@ systemctl enable hprtest.service
 systemctl restart hprtest.service
 for attempt in {1..20}; do
     if curl -fsS --max-time 2 http://127.0.0.1:8767/research/chart?limit=30 >/dev/null 2>&1 &&
-       curl -fsS --max-time 2 http://127.0.0.1:8767/research/status 2>/dev/null; then
+       curl -fsS --max-time 2 http://127.0.0.1:8767/research/status 2>/dev/null &&
+       curl -fsS --max-time 2 'http://127.0.0.1:8767/research/status?symbol=EURUSD' 2>/dev/null; then
         printf '\nHPR test is ready on loopback.\n'
         exit 0
     fi

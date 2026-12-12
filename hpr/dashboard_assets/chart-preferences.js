@@ -1,5 +1,5 @@
 (() => {
-  const endpoint='research/chart-preferences';
+  const endpoint='research/chart-preferences?'+marketQuery;
   const controls=[...document.querySelectorAll('[data-chart-preference]')];
   const status=document.getElementById('chartPreferencesStatus');
   const pending=new Map(), edited=new Set();

@@ -1,5 +1,6 @@
 (() => {
  const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toFixed(2);
+ const quote=x=>x==null?'—':Number(x).toFixed(marketPriceDigits);
  let session=null,state=null,running=false,timer=null,busy=false,picking=false,focused=null,playhead=null;
  let showing=false, applied="";
  const settings=()=>new URLSearchParams([...new FormData($('form')),["strategies",selectedStrategies()],["start",$('start').value],["end",$('end').value],["settings_revision",strategySettingsRevision],["mode",$('replayMode').value]]).toString();
@@ -56,26 +57,28 @@
  function draw({chart=true}={}){
    if(!state)return;
    $('replayQuote').hidden=!showing;
-   $('replayQuote').textContent=stamp(state.clock)+' UTC | '+fmt(state.price)+' USD';
+   $('replayQuote').textContent=stamp(state.clock)+' UTC | '+quote(state.price)+' USD';
    const candles=[...state.candles.map(b=>({...b,is_open:false})),...(state.partial?[{...state.partial,is_open:true}]:[])];
    const results=Object.keys(strategyControls).filter(visible).map(strategy=>({strategy,trades:[...state.open_trades,...state.closed_trades].filter(t=>t.strategy===strategy)}));
    if(showing&&chart)frame({candles,events:state.events,results,levels:[...state.open_trades,...state.pending_orders,...(focused?[focused]:[])].filter(t=>visible(t.strategy))});
    const view=scopedReplay(),included=Object.keys(view.totals).length>0;
+   const chain=view.paper_chain;
+   const tradeCode=t=>t.cycle==null?(t.trade_ref??t.id):t.cycle+'/'+t.stage+'/'+t.step;
    const count=view.open_trades.length+view.closed_trades.length;
    $('tradeCount').textContent=count?' · '+count:'';
    $('replayExport').disabled=!included;
-   $('tradeReportState').textContent=!included?'Replay فعلی شامل این استراتژی نیست.':[count?'':view.pending_orders.length?'سفارش در صف است.':view.order_history.some(o=>o.rejection)?'سفارش با سطح نامعتبر رد شد. تاریخچه سفارش‌ها را ببینید.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
+   $('tradeReportState').textContent=!included?'Replay فعلی شامل این استراتژی نیست.':[chain?'مانده: '+fmt(chain.balance)+' USD · دوره '+chain.cycle+' · مرحله '+chain.stage+' · پله '+chain.step:'',chainStatus[chain?.status],count?'':view.pending_orders.length?'سفارش در صف است.':view.order_history.some(o=>o.rejection)?'سفارش با سطح نامعتبر رد شد. تاریخچه سفارش‌ها را ببینید.':'تا این لحظه معامله‌ای ثبت نشده است.',state.mode==='hybrid'&&state.coverage?'پوشش (دقیقه) · 10s: '+state.coverage.sample_minutes+' · M1: '+state.coverage.m1_minutes:''].filter(Boolean).join(' | ');
    const side=t=>t.direction===1?'Long':'Short';
-   const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);(r.cells.length<$(id).tHead.rows[0].cells.length?r.insertCell():r.cells[r.cells.length-1]).append(b)});
-   reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],view.open_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.quantity),fmt(t.unrealized)]),[9]);
+   const action=(id,rows,fn)=>Array.from($(id).tBodies[0].rows).forEach((r,i)=>{let b=document.createElement('button');b.type='button';b.textContent=id==='replayClosed'?'نمایش روی چارت':id==='replayPending'?'لغو':'بستن';b.onclick=()=>fn(rows[i]);if(rows[i].strategy==='paper_chain'&&id!=='replayClosed')return;(r.cells.length<$(id).tHead.rows[0].cells.length?r.insertCell():r.cells[r.cells.length-1]).append(b)});
+   reportTable('replayOpen',['کد','روش','جهت','سیگنال UTC','ورود UTC','Entry','SL','TP','حجم','PnL','عملیات'],view.open_trades.map(t=>[tradeCode(t),t.strategy,side(t),stamp(t.signal_time),stamp(t.entry_time),quote(t.entry_price),quote(t.sl),quote(t.tp),fmt(t.quantity),fmt(t.unrealized)]),[9]);
    action('replayOpen',view.open_trades,t=>manual('close',t.strategy));
-   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','نمودار'],view.closed_trades.map(t=>[t.trade_ref??t.id,t.strategy,side(t),fmt(t.entry_price),fmt(t.sl),fmt(t.tp),fmt(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":t.exit_evidence==="sample_10s"?" · 10s":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),'']),[10,12]);
+   reportTable('replayClosed',['کد','روش','جهت','Entry','SL','TP','Exit','ورود UTC','خروج UTC','علت','سود ناخالص','کارمزد','سود خالص','نمودار'],view.closed_trades.map(t=>[tradeCode(t),t.strategy,side(t),quote(t.entry_price),quote(t.sl),quote(t.tp),quote(t.exit_price),stamp(t.entry_time),stamp(t.exit_time),t.reason+(t.exit_ambiguous?" · ترتیب نامعلوم":t.exit_evidence==="m1_range"?" · سایه M1":t.exit_evidence==="sample_10s"?" · 10s":""),fmt(t.gross_profit),fmt(t.commission),fmt(t.net_profit),'']),[10,12]);
    action('replayClosed',view.closed_trades,t=>inspectTrade(t));
-   table('replayPending',['کد','روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC','عملیات'],view.pending_orders.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
+   table('replayPending',['کد','روش','نوع','جهت','قیمت مرجع/Limit','SL','TP','ایجاد UTC','انقضا UTC','عملیات'],view.pending_orders.map(t=>[tradeCode(t),t.strategy,t.type,side(t),quote(t.requested_price),quote(t.sl),quote(t.tp),stamp(t.created_at),t.expires_at==null?'—':stamp(t.expires_at)]));
    action('replayPending',view.pending_orders,t=>manual('cancel',t.strategy));
-   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],view.order_history.map(t=>[t.trade_ref??t.id,t.strategy,t.type,side(t),fmt(t.requested_price),fmt(t.sl),fmt(t.tp),t.rejection==='levels_at_signal'?'رد شد · سطح نامعتبر نسبت به ورود':t.rejection==='levels_at_fill'?'رد شد · سطح نامعتبر در قیمت اجرا':t.status,stamp(t.resolved_at)]));
+   table('replayOrders',['شناسه','روش','نوع','جهت','قیمت','SL','TP','وضعیت','زمان UTC'],view.order_history.map(t=>[tradeCode(t),t.strategy,t.type,side(t),quote(t.requested_price),quote(t.sl),quote(t.tp),t.rejection==='levels_at_signal'?'رد شد · سطح نامعتبر نسبت به ورود':t.rejection==='levels_at_fill'?'رد شد · سطح نامعتبر در قیمت اجرا':t.status,stamp(t.resolved_at)]));
    const totals=Object.entries(view.totals),sum=k=>totals.reduce((a,[,v])=>a+v[k],0);
-   const row=(m,v)=>[m,v.open,v.closed,fmt(v.realized),fmt(v.unrealized),fmt(v.realized+v.unrealized)];
+   const row=(m,v)=>[m,v.open,v.closed,fmt(v.realized),fmt(v.unrealized),fmt(v.unrealized==null?v.realized:v.realized+v.unrealized)];
    reportTable('replayTotals',['روش','باز','بسته','Realized','Unrealized','مجموع'],[...totals.map(([m,v])=>row(strategyLabel(m),v)),...(totals.length>1?[row('جمع حساب‌های مستقل',{open:sum('open'),closed:sum('closed'),realized:sum('realized'),unrealized:sum('unrealized')})]:[])],[3,4,5]);
    if(state.finished&&showing){pause();$('replayStatus').textContent='پایان داده — موقعیت‌های باز حفظ می‌شوند'}
  }
@@ -138,8 +141,8 @@
  $('startStrategyReplay').onclick=()=>init(true);
  window.addEventListener('hpr-strategy-tab-changed',()=>draw({chart:false}));
  $('replayExport').onclick=()=>{
-   if(state)downloadJSON(scopedReplay(),'hpr-replay-'+activeStrategy+'.json');
+   if(state)downloadJSON(scopedReplay(),'hpr-replay-'+marketSymbol+'-'+activeStrategy+'.json');
  };
 
- fetch('research/samples').then(r=>r.json()).then(s=>{$('sampleStatus').textContent='مشاهدات ثبت‌شده: '+s.count+(s.first!=null?' | از '+stamp(s.first)+' UTC':'')}).catch(()=>{});
+ fetch('research/samples?'+marketQuery).then(r=>r.json()).then(s=>{$('sampleStatus').textContent='مشاهدات ثبت‌شده: '+s.count+(s.first!=null?' | از '+stamp(s.first)+' UTC':'')}).catch(()=>{});
 })();

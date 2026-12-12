@@ -17,6 +17,7 @@ from .chart_preferences import chart_preferences, valid_preference
 from .config import Settings
 from .storage import Store
 from .backtest.reader import read_bars
+from .backtest.paper_chain import PAPER_CHAIN, PIP_SIZES, ChainDetector
 from .backtest.spike import SpikeConfig, combine_strategy_events, scan, scan_with_detector
 from .backtest.spike_strategy import EntryConfig, SpikeStrategy
 from .backtest.engine import Config, run
@@ -29,6 +30,16 @@ logger = logging.getLogger(__name__)
 def create_app(path=None, *, root_path=""):
     path = path or Settings.from_env().db_path
     live_path = os.environ.get("HPR_LIVE_DB_PATH") or path
+    eurusd_path = os.environ.get("HPR_EURUSD_DB_PATH")
+    markets = {"XAUUSD": (path, live_path)}
+    if eurusd_path:
+        markets["EURUSD"] = (eurusd_path, os.environ.get("HPR_EURUSD_LIVE_DB_PATH") or eurusd_path)
+
+    def market_paths(symbol):
+        if symbol not in markets:
+            raise HTTPException(404, "Market is not configured")
+        return markets[symbol]
+
     app = FastAPI(title="HPR Research", docs_url=None, redoc_url=None)
 
     def render_page(name):
@@ -37,8 +48,13 @@ def create_app(path=None, *, root_path=""):
         return page.replace('<base href="/">', f'<base href="{base}">', 1)
 
     @app.get("/", response_class=HTMLResponse)
-    def home():
-        return render_page("dashboard.html")
+    def home(symbol: str = "XAUUSD"):
+        market_paths(symbol)
+        page = render_page("dashboard.html").replace('data-symbol="XAUUSD"', f'data-symbol="{symbol}"')
+        if "EURUSD" in markets:
+            page = page.replace('<option value="XAUUSD">XAUUSD</option>',
+                                '<option value="XAUUSD">XAUUSD</option><option value="EURUSD">EURUSD</option>')
+        return page
 
     @app.get("/research/assets/{name}")
     def asset(name: str):
@@ -61,7 +77,8 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(503,"Market database unavailable") from exc
 
     @app.get("/research/status")
-    def status():
+    def status(symbol: str = "XAUUSD"):
+        path, _ = market_paths(symbol)
         try:
             lo, hi, count = Store(path,read_only=True).bounds()
             return dict(first=lo,last=hi,count=count)
@@ -70,17 +87,21 @@ def create_app(path=None, *, root_path=""):
 
     @app.get("/research/chart")
     def live_chart(request: Request, limit: int = 240, min_gap: float = 0, body: float = .6,
-                   location: float = .75, strategy: str | None = None):
+                   location: float = .75, strategy: str | None = None, symbol: str = "XAUUSD"):
+        _, live_path = market_paths(symbol)
         try:
             if not 30 <= limit <= 1000:
                 raise ValueError("limit must be 30..1000")
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
-            preset = read_preset(request, strategy) if strategy else None
+            preset = read_preset(request, strategy) if strategy and strategy != PAPER_CHAIN else None
             lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
             rows = store.candles(limit=limit + lookback, include_open=True)
-            detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
+            if strategy == PAPER_CHAIN:
+                detector = ChainDetector(PIP_SIZES[symbol])
+            else:
+                detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
             for row in rows:
                 if not row["is_open"]:
@@ -115,25 +136,30 @@ def create_app(path=None, *, root_path=""):
             raise HTTPException(401, "Settings require an authenticated account")
         return sha256(account.encode()).hexdigest()
 
+    def preference_key(account, symbol):
+        return account if symbol == "XAUUSD" else f"{account}:{symbol}"
+
     @app.get("/research/chart-preferences")
-    def get_chart_preferences(request: Request):
+    def get_chart_preferences(request: Request, symbol: str = "XAUUSD"):
+        market_paths(symbol)
         account = account_id(request)
         try:
-            values = chart_preferences(chart_preferences_path, account)
+            values = chart_preferences(chart_preferences_path, preference_key(account, symbol))
         except (sqlite3.Error, ValueError, AttributeError) as exc:
             logger.exception("Could not read chart preferences")
             raise HTTPException(503, "Chart settings unavailable") from exc
         return JSONResponse({"profile": account, "name": account_name(request), "settings": values}, headers={"Cache-Control": "no-store"})
 
     @app.patch("/research/chart-preferences")
-    def update_chart_preferences(request: Request, values: dict):
+    def update_chart_preferences(request: Request, values: dict, symbol: str = "XAUUSD"):
+        market_paths(symbol)
         account = account_id(request)
         if request.headers.get("x-hpr-profile") != account:
             raise HTTPException(409, "Chart settings belong to a different active session")
         if not values or any(not valid_preference(name, value) for name, value in values.items()):
             raise HTTPException(422, "Invalid chart settings")
         try:
-            settings = chart_preferences(chart_preferences_path, account, values)
+            settings = chart_preferences(chart_preferences_path, preference_key(account, symbol), values)
         except (sqlite3.Error, ValueError, AttributeError) as exc:
             logger.exception("Could not write chart preferences")
             raise HTTPException(503, "Chart settings unavailable") from exc
@@ -167,6 +193,8 @@ def create_app(path=None, *, root_path=""):
     def validate_preset(strategy, values):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
+        if strategy == PAPER_CHAIN:
+            raise HTTPException(422, "Paper Chain has fixed rules")
         if values.model_fields_set - STRATEGY_FIELDS[strategy]:
             raise HTTPException(422, "Settings do not apply to this strategy")
         if not math.isfinite(values.fixed_distance) or values.fixed_distance <= 0:
@@ -250,7 +278,8 @@ def create_app(path=None, *, root_path=""):
                      body:float=.6, location:float=.75, reward:float=2,
                      wait:int=10, capital:float=10000, quantity:float=1,
                      spread:float=0, slippage:float=0, commission:float=0, strategies:str="immediate,pullback", sl_buffer:float=.01,
-                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
+                     tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False, symbol:str="XAUUSD"):
+        path, _ = market_paths(symbol)
         try:
             with guard:
                 now=time.monotonic()
@@ -261,7 +290,9 @@ def create_app(path=None, *, root_path=""):
                 presets = {name:read_preset(request, name) for name in enabled} if use_saved else None
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
                               SpikeConfig(min_gap,body,location),mode,wait,reward,enabled,sl_buffer,
-                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets)
+                              tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets,
+                              chain_pip_size=PIP_SIZES[symbol])
+                replay.symbol = symbol
                 key=uuid.uuid4().hex
                 state=replay.state()
                 try:
@@ -337,7 +368,8 @@ def create_app(path=None, *, root_path=""):
         return {"ok":True}
 
     @app.get("/research/samples")
-    def samples():
+    def samples(symbol: str = "XAUUSD"):
+        path, _ = market_paths(symbol)
         from contextlib import closing
         try:
             with closing(Store(path,read_only=True).connect()) as db:
@@ -352,7 +384,8 @@ def create_app(path=None, *, root_path=""):
                  wait:int=10, capital:float=10000, quantity:float=1,
                  spread:float=0, slippage:float=0, commission:float=0,
                  live:bool=False, strategies:str="immediate,pullback", sl_buffer:float=.01, mode:str="hybrid",
-                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False):
+                 tp_price:float|None=None, sl_price:float|None=None, pip_size:float=.01, use_saved:bool=False, symbol:str="XAUUSD"):
+        path, _ = market_paths(symbol)
         key=uuid.uuid4().hex
         with guard:
             track(key,operator=operator(request),kind="Backtest",status="active",
@@ -378,13 +411,20 @@ def create_app(path=None, *, root_path=""):
             legacy_options = dict(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                   tp_price=tp_price, sl_price=sl_price, pip_size=pip_size)
             enabled = dict.fromkeys(strategies.split(","))
-            split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled
+            if PAPER_CHAIN in enabled and mode != "hybrid":
+                raise ValueError("Paper Chain requires Hybrid with covered 10-second samples")
+            split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled or PAPER_CHAIN in enabled
             for strategy in enabled:
                 preset = read_preset(request, strategy) if use_saved else None
+                options = dict(legacy_options, pip_size=PIP_SIZES[symbol]) if strategy == PAPER_CHAIN else legacy_options
                 result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
                                    strategy_settings={strategy:preset} if preset is not None else None,
-                                   **legacy_options)
-                if split_report:
+                                   **options)
+                if strategy == PAPER_CHAIN:
+                    events = result["paper_chain"].pop("events")
+                    scans[strategy] = dict(candles=len(bars), discontinuities=result["data"]["gaps"], events=events)
+                    result["qualified_spikes"] = len(events)
+                elif split_report:
                     effective = StrategySettings.model_validate(result["strategy_settings"])
                     config = ({"range_bars":effective.range_bars} if strategy == RANGE_BREAKOUT_STRATEGY
                               else asdict(effective.detector_config()))
@@ -401,7 +441,7 @@ def create_app(path=None, *, root_path=""):
             with guard:
                 if key in activity: track(key,status="finished",closed=sum(r["metrics"]["trades"] for r in results))
             completed=True
-            return dict(scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
+            return dict(symbol=symbol,scan=report,results=results,candles=[asdict(b) for b in bars],live=live)
         except ValueError as exc:
             raise HTTPException(400,str(exc))
         except sqlite3.Error:

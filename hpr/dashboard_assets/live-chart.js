@@ -38,7 +38,7 @@
   async function refresh(){
     if(busy||replaying)return;busy=true;
     try{
-      const q=new URLSearchParams({limit:1000,strategy:$('liveGapStrategy')?.value??'immediate'});
+      const q=new URLSearchParams({symbol:marketSymbol,limit:1000,strategy:$('liveGapStrategy')?.value??'immediate'});
       const response=await fetch('research/chart?'+q,{cache:'no-store'});
       if(!response.ok)throw Error('دریافت نمودار ناموفق بود');
       snapshot=await response.json();
