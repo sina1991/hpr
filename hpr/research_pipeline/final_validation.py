@@ -59,6 +59,10 @@ class FinalValidation:
                 run_id TEXT PRIMARY KEY REFERENCES runs(id),owner TEXT NOT NULL,job_id TEXT NOT NULL REFERENCES jobs(id),
                 symbol TEXT NOT NULL,start_utc INTEGER NOT NULL,end_exclusive_utc INTEGER NOT NULL,
                 snapshot_sha256 TEXT NOT NULL,created_at INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS batch_holdout(
+                job_id TEXT PRIMARY KEY REFERENCES jobs(id), batch TEXT NOT NULL, owner TEXT NOT NULL,
+                symbol TEXT NOT NULL, start_utc INTEGER NOT NULL, end_exclusive_utc INTEGER NOT NULL,
+                snapshot_sha256 TEXT NOT NULL, nomination TEXT NOT NULL, report TEXT)""")
             db.execute("CREATE INDEX IF NOT EXISTS holdout_owner_market ON holdout_claims(owner,symbol,start_utc,end_exclusive_utc)")
 
     def received(self,owner,job,verify=False):
@@ -91,6 +95,10 @@ class FinalValidation:
     def conflict(self,db,owner,dataset,hold,exclude_run=None):
         """Conservative owner-wide ledger; never expose another job's content."""
         a,b=self.bounds(hold);symbol=dataset["payload"]["symbol"]
+        if db.execute("""SELECT 1 FROM batch_holdout WHERE (owner=? OR ?)
+                       AND (snapshot_sha256=? OR (symbol=? AND start_utc<? AND end_exclusive_utc>?))""",
+                       (owner,self.store.shared,hold["sha256"],symbol,b,a)).fetchone():
+            return "holdout_previously_claimed"
         if db.execute("""SELECT 1 FROM holdout_claims WHERE (owner=? OR ?) AND run_id!=?
                        AND (snapshot_sha256=? OR (symbol=? AND start_utc<? AND end_exclusive_utc>?))""",
                        (owner,self.store.shared,exclude_run or "",hold["sha256"],symbol,b,a)).fetchone():

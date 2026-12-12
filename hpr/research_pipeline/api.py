@@ -270,7 +270,7 @@ def register(app, root, account, render_page, histories):
 
 
     from .batch import Batches
-    batches = Batches(root, store)
+    batches = Batches(root, store, final_validation)
 
     @app.post(prefix + "/api/jobs/{job}/batch/{action}")
     def batch_action(job: str, action: str, body: dict, request: Request):

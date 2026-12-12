@@ -379,6 +379,29 @@ async function loadBatchReport(path,id,target,action){
     setTimeout(()=>URL.revokeObjectURL(url),1000);
    };
    target.append(el("p","رتبه‌بندی نمایشی بر اساس تغییر سود خالص OOS پس از قفل انتخاب در Training"),family,save,list);
+   const holdout=el("section","");
+   target.append(holdout);
+   const candidates=report.rows.filter(row=>row.status==="evaluated"&&row.filtered.trades>0);
+   const existing=await api(path+"holdout_status",{id});
+   if(existing?.report){
+    holdout.append(el("strong","نتیجه Holdout"),el("pre",JSON.stringify(existing.report,null,2)));
+   }else if(candidates.length){
+    const select=el("select","");
+    for(const row of candidates)select.append(new Option(row.strategy,row.indices[1]));
+    if(existing){select.value=existing.nomination.index;select.disabled=true;}
+    const confirm=el("input","");confirm.type="checkbox";
+    const label=el("label","");label.append(confirm,document.createTextNode(" این بازه قبلاً برای انتخاب بررسی نشده است."));
+    const run=el("button","قفل نامزد و اجرای Holdout");
+    run.onclick=async()=>{
+     if(!confirm.checked)return;
+     run.disabled=true;
+     try{
+      const result=await api(path+"holdout_validate",{id,index:Number(select.value),confirm_unseen:true});
+      holdout.replaceChildren(el("strong","نتیجه Holdout"),el("pre",JSON.stringify(result,null,2)));
+     }catch(e){holdout.append(el("p",e.message));run.disabled=false;}
+    };
+    holdout.append(select,label,run);
+   }
    family.onchange();
   }else{
    target.append(el("p",selection.pairs.filter(p=>p.indices).length+" جفت از Training قفل شد."));

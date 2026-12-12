@@ -259,8 +259,9 @@ def indices(start, total):
 
 
 class Batches:
-    def __init__(self, root, store):
+    def __init__(self, root, store, final_validation=None):
         self.root, self.store = root, store
+        self.final_validation = final_validation
         with store.tx() as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS batches(job,id,manifest,actor,created,status,done,failed,error,PRIMARY KEY(job,id))"
@@ -331,6 +332,10 @@ class Batches:
         return {"selection": frozen, "report": report}
 
     def action(self, user, job, a, b):
+        if a in ("holdout_validate", "holdout_status"):
+            from .batch_holdout import holdout_action
+
+            return holdout_action(self, user, job, a, b)
         if a in ("report_nominate", "report_validate", "report_status"):
             return self.report(user, job, b.get("id"), a)
 

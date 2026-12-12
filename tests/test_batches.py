@@ -129,7 +129,38 @@ def test_batch(version_env, monkeypatch):
     freeze = send("report_nominate", id=bid)
     assert freeze["selection"]["pairs"][0]["indices"] == [2, 3]
     assert freeze["report"] is None
-    monkeypatch.setattr(module, "evaluate", original)
+
+    def oos_metrics(manifest, bars, index):
+        assert bars
+        return dict(original(manifest, bars, index), trades=1)
+
+    monkeypatch.setattr(module, "evaluate", oos_metrics)
     result = send("report_validate", id=bid)
     assert result["report"]["rows"][0]["status"] == "evaluated"
     assert result == send("report_status", id=bid)
+
+    import hpr.research_pipeline.batch_holdout as holdout
+
+    read = holdout.read_holdout
+    calls = []
+
+    def checked_read(root, job_id, descriptor):
+        with app.state.research_pipeline.tx() as db:
+            assert db.execute(
+                "SELECT 1 FROM batch_holdout WHERE job_id=?", (job_id,)
+            ).fetchone()
+        calls.append(descriptor["sha256"])
+        return read(root, job_id, descriptor)
+
+    monkeypatch.setattr(holdout, "read_holdout", checked_read)
+    endpoint = f"{API}/jobs/{job}/batch/holdout_validate"
+    assert (
+        client.post(endpoint, json={"id": bid, "index": 3}, headers=HEADERS).status_code
+        == 409
+    )
+    assert not calls
+    result = send("holdout_validate", id=bid, index=3, confirm_unseen=True)
+    assert result["scope"] == "Holdout" and result["metrics"] is not None
+    assert send("holdout_status", id=bid)["report"] == result
+    assert send("holdout_validate", id=bid, index=3, confirm_unseen=True) == result
+    assert len(calls) == 1

@@ -188,6 +188,7 @@ class ForwardPaper:
 
     def conflict(self,db,owner,symbol,a,b,exclude=None):
         if db.execute("""SELECT 1 FROM paper_claims WHERE (owner=? OR ?) AND symbol=? AND run_id!=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,exclude or "",b,a)).fetchone():return "Paper period already claimed by this account"
+        if db.execute("""SELECT 1 FROM batch_holdout WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,b,a)).fetchone():return "Paper period overlaps a prior batch Holdout"
         if db.execute("""SELECT 1 FROM holdout_claims WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,b,a)).fetchone():return "Paper period overlaps a prior Holdout"
         for r in db.execute("""SELECT r.parameters FROM runs r JOIN jobs j ON j.id=r.job_id WHERE (j.owner=? OR ?) AND r.stage='historical_data' AND r.engine_version='historical-data-1'""",(owner,self.store.shared)):
             x=json.loads(r["parameters"])
