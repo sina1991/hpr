@@ -1,0 +1,409 @@
+"""Frozen Training sweeps. Never nominate or open a holdout."""
+
+import json, time, os, logging
+from concurrent.futures import ThreadPoolExecutor
+
+from math import prod
+from .store import canonical, digest, PipelineError
+from .catalog import catalog
+from .execution import instrument, date_bound, parse_research, partition_quality
+from ..strategy_settings import StrategySettings, STRATEGY_FIELDS
+from ..backtest import optimization as opt
+from ..backtest.trend import TrendGrid
+from ..backtest.replay import run_spike
+
+LIMIT = opt.MAX_SCENARIOS
+ENGINE = "training-grid-v1"
+POOL = ThreadPoolExecutor(
+    max_workers=max(1, min(8, int(os.getenv("HPR_BATCH_WORKERS", "1"))))
+)
+RANGE = "range_breakout"
+AXES = ("range_bars", "max_range_pips", "breakout_pips", "body_ratio", "rr")
+COMMON = {
+    "capital",
+    "quantity",
+    "spread",
+    "slippage",
+    "commission",
+    "tick_size",
+    "pip_size",
+}
+
+
+def check(ok, msg):
+    if not ok:
+        raise PipelineError(msg)
+
+
+def plan(data, bars, rows, body):
+    check(
+        body.keys() <= {"grids", "risk", "execution", "trend"},
+        "Unsupported batch settings",
+    )
+    grids = body.get("grids")
+    check(
+        isinstance(grids, dict) and grids and grids.keys() <= rows.keys(),
+        "Select known strategies",
+    )
+    cost = body.get("execution", {})
+    check(isinstance(cost, dict) and cost.keys() <= COMMON, "Invalid execution fields")
+    symbol = instrument(data["symbol"])
+    cfg = StrategySettings(
+        **({k: v for k, v in symbol.items() if k in COMMON} | cost)
+    ).model_dump(include=COMMON)
+    risk = body.get("risk", {})
+    check(
+        isinstance(risk, dict)
+        and risk.keys()
+        <= {
+            "sizing_modes",
+            "risk_percent",
+            "contract_size",
+            "min_lot",
+            "max_lot",
+            "lot_step",
+        },
+        "Invalid sizing fields",
+    )
+    sizes = opt.OptimizationConfig(
+        start=0,
+        end=60,
+        range_bars=[5],
+        max_range_pips=[200],
+        breakout_pips=[0],
+        body_ratio=[0.5],
+        rr=[2],
+        **cfg,
+        **({"contract_size": symbol["contract_size"]} | risk),
+    )
+    sizing = [
+        dict(sizing_mode=x["sizing_mode"], risk_percent=x["risk_percent"])
+        for x in sizes.scenarios()
+    ]
+    lots = sizes.model_dump(include={"contract_size", "min_lot", "max_lot", "lot_step"})
+    trend = body.get("trend")
+    variants = (
+        list(TrendGrid.model_validate(trend).variants()) if trend else [{"method": "A"}]
+    )
+    split = date_bound(data["quality_plan"]["oos_start"])
+    start = date_bound(data["partitions"]["research"]["start"])
+    groups = []
+    total = 0
+    issues = {}
+    raw = 0
+    quality_cache = {}
+    for key, g in sorted(grids.items()):
+        row = rows[key]
+        check(isinstance(g, dict), key)
+        allowed = set(AXES) if key == RANGE else STRATEGY_FIELDS[key] - COMMON
+        check(g.keys() <= allowed, f"{key}: allowed {sorted(allowed)}")
+        if key == RANGE:
+            defaults = opt.OptimizationConfig(
+                start=start, end=split - 60, **cfg
+            ).model_dump()
+            g = {k: g.get(k, defaults[k]) for k in AXES}
+        axes = {}
+        for k, values in sorted(g.items()):
+            check(
+                isinstance(values, list)
+                and 0 < len(values) <= 100
+                and all(type(v) in (float, int) for v in values),
+                k,
+            )
+            if key == RANGE:
+                vals = [
+                    getattr(
+                        opt.OptimizationConfig(start=start, end=split - 60, **{k: [v]}),
+                        k,
+                    )[0]
+                    for v in values
+                ]
+            else:
+                vals = [getattr(StrategySettings(**{k: v}), k) for v in values]
+            axes[k] = sorted(set(vals))
+        raw += prod(map(len, g.values())) * len(variants) * len(sizing)
+        n = prod(map(len, axes.values())) * len(variants) * len(sizing)
+        window = max(
+            [row["warmup"], *[max(v) for k, v in axes.items() if k.endswith("_bars")]]
+        )
+        if window not in quality_cache:
+            quality_cache[window] = partition_quality(
+                bars, start, split, data["quality_plan"]["thresholds"], window
+            )["issues"]
+        quality = dict(issues=quality_cache[window])
+        if row["data_issue"] or quality["issues"]:
+            issues[key] = row["data_issue"] or quality["issues"]
+        groups.append(
+            dict(
+                strategy=key,
+                family=row["family"],
+                axes=axes,
+                count=n,
+                offset=total,
+                strategy_version=ENGINE,
+                defaults=(
+                    StrategySettings(**cfg).model_dump(include=STRATEGY_FIELDS[key])
+                    if key != RANGE
+                    else {"sl_buffer_ticks": 1, "min_range_pips": 0}
+                ),
+            )
+        )
+        total += n
+    return dict(
+        engine=ENGINE,
+        version=data.get("data_version"),
+        snapshot=data["partitions"]["research"]["sha256"],
+        symbol=data["symbol"],
+        frame="M1",
+        start=start,
+        end=split,
+        validation=data["quality_plan"],
+        execution=cfg,
+        sizing=sizing,
+        lots=lots,
+        variants=variants,
+        groups=groups,
+        total=total,
+        raw=raw,
+        valid=total if not issues else 0,
+        duplicates=raw - total,
+        chunks=(total + LIMIT - 1) // LIMIT,
+        limit=LIMIT,
+        issues=issues,
+        candle_visits=total * len(bars),
+    )
+
+
+def scenario(m, index):
+    group = next(g for g in reversed(m["groups"]) if g["offset"] <= index)
+    i, t = divmod(index - group["offset"], len(m["variants"]))
+    sizes = m.get("sizing", [{"sizing_mode": "fixed_volume", "risk_percent": None}])
+    i, z = divmod(i, len(sizes))
+    params = {}
+    for k, v in reversed(sorted(group["axes"].items())):
+        i, j = divmod(i, len(v))
+        params[k] = v[j]
+    return group["strategy"], params, m["variants"][t], sizes[z]
+
+
+def experiment_id(m, index):
+    key, parameters, trend, size = scenario(m, index)
+    common = {
+        k: m[k]
+        for k in (
+            "engine",
+            "snapshot",
+            "start",
+            "end",
+            "symbol",
+            "frame",
+            "execution",
+            "lots",
+            "validation",
+        )
+    }
+    defaults = next(g["defaults"] for g in m["groups"] if g["strategy"] == key)
+    return digest([common, key, defaults | parameters, trend, size])
+
+
+def evaluate(m, bars, index):
+    key, p, r, size = scenario(m, index)
+    if key == RANGE:
+        c = opt.OptimizationConfig(
+            start=m["start"],
+            end=m["end"] - 60,
+            **m["execution"],
+            **m.get("lots", {}),
+            **{k: [v] for k, v in p.items()},
+        )
+        s = next(c.scenarios())
+        s.update(size, trend=r)
+        signals = opt.qualify(opt.candidates(bars, s["range_bars"], c.pip_size), c, s)
+        return opt.evaluate(bars, c, s, signals)["metrics"]
+    s = StrategySettings(**m["execution"], **p)
+    trend = False
+    if r["method"] != "A":
+        trend = dict(
+            methods=[r["method"]],
+            frames=[r["frame"]],
+            neutral=r["neutral"],
+            insufficient=r["insufficient"],
+        )
+        if r["method"] == "E":
+            trend["alignment"] = r["periods"]
+        else:
+            trend["periods"] = r["periods"]
+            if r["slope"]:
+                trend["slopes"] = [r["slope"]]
+    c = opt.OptimizationConfig(start=0, end=60, **m["execution"], **m.get("lots", {}))
+    out = run_spike(
+        bars,
+        s.execution_config(),
+        s.detector_config(),
+        key,
+        strategy_settings={key: s},
+        trend_filter=trend,
+        size_order=lambda balance, order, entry: opt.position_size(
+            c, size, balance, entry, order["sl"], order["direction"]
+        ),
+    )
+    return dict(out["metrics"], trend_rejected=out["data"].get("trend_rejected", 0))
+
+
+def indices(start, total):
+    while start < total:
+        end = min(total, (start // LIMIT + 1) * LIMIT)
+        yield from range(start, end)
+        start = end
+
+
+class Batches:
+    def __init__(self, root, store):
+        self.root, self.store = root, store
+        with store.tx() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batches(job,id,manifest,actor,created,status,done,failed,error,PRIMARY KEY(job,id))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_results(job,id,idx,result,error,PRIMARY KEY(job,id,idx))"
+            )
+            db.execute(
+                "UPDATE batches SET status='paused' WHERE status IN ('running','pausing')"
+            )
+
+    def data(self, user, job):
+        incoming = self.store.incoming(user, job, "strategy_configuration")
+        check(
+            incoming and incoming[0]["payload"].get("quality_plan"),
+            "Send Dataset with locked OOS and quality plan",
+        )
+        data = incoming[0]["payload"]
+        d = data["partitions"]["research"]
+        split = date_bound(data["quality_plan"]["oos_start"])
+        bars = parse_research(self.root, job, d, date_bound(d["start"]), split, split)[
+            "training"
+        ][0]
+        return data, bars
+
+    def action(self, user, job, a, b):
+        if a == "preview":
+            data, bars = self.data(user, job)
+            rows = {
+                r["id"]: r
+                for r in catalog(self.root, self.store, user, job)["strategies"]
+            }
+            m = plan(data, bars, rows, b)
+            bid = digest(m)
+        else:
+            bid = b.get("id", "")
+            check(
+                isinstance(bid, str)
+                and type(b.get("offset", 0)) is int
+                and 0 <= b.get("offset", 0) < 2**63,
+                "Invalid batch reference",
+            )
+        with self.store.tx() as db:
+            self.store._job(db, user, job)
+            if a == "list":
+                return [
+                    dict(x)
+                    for x in db.execute(
+                        "SELECT id,status,done,failed FROM batches WHERE job=? ORDER BY created DESC",
+                        (job,),
+                    )
+                ]
+            if a == "preview":
+                db.execute(
+                    "INSERT OR IGNORE INTO batches VALUES(?,?,?,?,?,?,0,0,NULL)",
+                    (
+                        job,
+                        bid,
+                        canonical(m),
+                        user,
+                        time.time(),
+                        "blocked" if m["issues"] else "pending",
+                    ),
+                )
+            row = db.execute(
+                "SELECT * FROM batches WHERE job=? AND id=?", (job, bid)
+            ).fetchone()
+            check(row, "Unknown batch")
+            result = dict(row)
+            m = result["manifest"] = json.loads(row["manifest"])
+            check(
+                digest(m) == bid and m["engine"] == ENGINE, "Manifest or engine changed"
+            )
+            if a in ("approve", "start", "pause"):
+                old, new = {
+                    "approve": (("pending",), "approved"),
+                    "start": (("approved", "paused"), "running"),
+                    "pause": (("running",), "pausing"),
+                }[a]
+                check(row["status"] in old, "Invalid batch transition")
+                db.execute(
+                    "UPDATE batches SET status=?,error=NULL WHERE job=? AND id=?",
+                    (new, job, bid),
+                )
+                self.store.record(db, job, user, "batch_" + a, bid)
+                result["status"] = new
+            else:
+                check(a in ("preview", "status"), "Unknown action")
+            result["results"] = [
+                dict(
+                    index=i,
+                    chunk=i // LIMIT + 1,
+                    experiment=experiment_id(m, i),
+                    scenario=scenario(m, i),
+                    metrics=json.loads(v),
+                    error=e,
+                )
+                for i, v, e in db.execute(
+                    "SELECT idx,result,error FROM batch_results WHERE job=? AND id=? ORDER BY idx LIMIT 50 OFFSET ?",
+                    (job, bid, max(0, int(b.get("offset", 0)))),
+                )
+            ]
+        if a == "start":
+            POOL.submit(self.worker, user, job, bid, m, row["done"])
+        return result
+
+    def worker(self, user, job, bid, m, start):
+        try:
+            data, bars = self.data(user, job)
+            check(
+                data["partitions"]["research"]["sha256"] == m["snapshot"]
+                and data["quality_plan"] == m["validation"],
+                "Snapshot changed",
+            )
+            for i in indices(start, m["total"]):
+                with self.store.tx() as db:
+                    state = db.execute(
+                        "SELECT status FROM batches WHERE job=? AND id=?", (job, bid)
+                    ).fetchone()[0]
+                    if state == "pausing":
+                        db.execute(
+                            "UPDATE batches SET status='paused' WHERE job=? AND id=?",
+                            (job, bid),
+                        )
+                        return
+                    if state != "running":
+                        return
+                try:
+                    v, e = canonical(evaluate(m, bars, i)), None
+                except Exception as exc:
+                    v, e = "null", str(exc)[:500] or type(exc).__name__
+                with self.store.tx() as db:
+                    db.execute(
+                        "INSERT INTO batch_results VALUES(?,?,?,?,?)",
+                        (job, bid, i, v, e),
+                    )
+                    db.execute(
+                        "UPDATE batches SET done=done+1,failed=failed+?,status=CASE WHEN ?=done+1 THEN 'completed' ELSE status END WHERE job=? AND id=?",
+                        (int(e is not None), m["total"], job, bid),
+                    )
+        except Exception as exc:
+            logging.exception("Batch interrupted")
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE batches SET status='paused',error=? WHERE job=? AND id=?",
+                    (str(exc), job, bid),
+                )

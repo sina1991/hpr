@@ -70,3 +70,7 @@ git diff --check
 - [تحویل فنی](docs/research-pipeline/BATCH-STAGE-03-HANDOFF.md) و [گزارش مدیریتی](docs/research-pipeline/BATCH-STAGE-03-REPORT.md) در شاخه feat/versioned-historical-data از f43b4a8. مرحلهٔ ۳ با تأیید کاربر انجام شد. شروع مرحلهٔ ۴ منتظر پاسخ کاربر است.
 - hpr/backtest/trend.py مرجع قواعد A تا E است. فیلتر پیش‌فرض خاموش است. فقط کندل بسته، بدون تغییر خروج و بدون حذف قواعد بومی. parameters.trend و Snapshot نامزد را در مسیرهای بعدی ثابت نگه دار.
 - pytest با ۴۵۲ موفق و یک skipped، سپس ۱۴ آزمون اختصاصی شامل آزمون افزودهٔ Paper و دو مسیر Chromium موفق. محدودیت اتصال Optimization مرحلهٔ ۲ پابرجاست.
+
+## Batch Research ۴ و ۵
+
+[پیش‌نمایش و تأیید](docs/research-pipeline/BATCH-STAGE-04-HANDOFF.md) و [اجرا و بازیابی](docs/research-pipeline/BATCH-STAGE-05-HANDOFF.md) برای Grid روی Training با ۱۵۴ شناسه در Strategy Configuration. گردش کامل تکی فقط Range Breakout است. مقایسه گروه‌ها در مرحله ۶ باقی است.

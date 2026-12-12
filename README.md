@@ -340,3 +340,7 @@ A replay advances while the operator's browser sends steps.
 [راهنمای یکپارچه‌سازی Projects، نصب و بازگشت مرحله ۱۲](docs/research-pipeline/STAGE-12-HANDOFF.md)
 
 [راهنمای Historical Data با ماه‌های کامل، تأیید اولیه و پژوهش مشترک](docs/research-pipeline/SHARED-HISTORICAL-DATA.md)
+
+## Batch Research ۴ و ۵
+
+[پیش‌نمایش و تأیید](docs/research-pipeline/BATCH-STAGE-04-HANDOFF.md) و [اجرا و بازیابی](docs/research-pipeline/BATCH-STAGE-05-HANDOFF.md) برای Grid روی Training با ۱۵۴ شناسه در Strategy Configuration. گردش کامل تکی فقط Range Breakout است. مقایسه گروه‌ها در مرحله ۶ باقی است.

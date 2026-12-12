@@ -260,6 +260,7 @@ async function loadCatalog(job){
    "بیشترین توالی "+s.consecutive,"کندل با حجم مثبت "+s.positive_volume,"بررسی اولیه است. تشکیل الگو و پوشش جلسه در اجرا بررسی می‌شود."].join(" · "):"برای تطبیق داده ابتدا Dataset را ارسال کنید.";
   data.strategies.sort((a,b)=>a.family.localeCompare(b.family,"fa")||a.title.localeCompare(b.title,"fa",{numeric:true}));
   const families=[...new Set(data.strategies.map(r=>r.family))];
+  setupBatch(job,data.strategies,families,data.grid.config);
   $("catalog-family").replaceChildren(new Option("همه خانواده‌ها",""),...families.map(f=>new Option(f,f)));
   filterCatalog();
  }catch(e){if(current?.job.id===job)$("catalog-source").textContent=e.message;}
@@ -276,3 +277,71 @@ $("grid-inspect").onclick=async()=>{
   $("grid-result").textContent="معتبر "+strategyNumber(result.valid)+" · "+result.rejected.map(x=>x.msg||x.axis+"="+x.value+" ("+x.count+") "+x.reason).join(" · ")+(result.blocked?" · ورودی را پیش از ثبت اصلاح کنید":"");
  }catch(e){if(revision===gridRevision)$("grid-result").textContent=e.message;}
 };
+
+let batchTimer;
+function setupBatch(job,rows,families,defaults){
+ clearTimeout(batchTimer);
+ const output=$("bout"),history=$("bhistory"),family=$("bf"),items=$("bitems");
+ const path="jobs/"+job+"/batch/";
+ output.replaceChildren();items.replaceChildren();
+ family.replaceChildren(new Option("همه خانواده‌ها",""),...families.map(f=>new Option(f,f)));
+ const choices=rows.map(r=>{
+  const box=el("div",""),line=el("label","","check"),check=el("input",""),grid=el("div","","field-grid");
+  check.type="checkbox";grid.hidden=true;
+  const range=r.id==="range_breakout";
+  const names=range?["range_bars","max_range_pips","breakout_pips","body_ratio","rr"]:
+   Object.keys(r.parameters).filter(k=>!["quantity","spread","capital","commission","slippage","tick_size","pip_size"].includes(k));
+  check.onchange=()=>{
+   grid.hidden=!check.checked;
+   if(!check.checked||grid.childElementCount)return;
+   for(const k of names){
+    const l=el("label",k),input=el("input","");
+    input.dir="ltr";input.dataset.axis=k;
+    input.value=range?defaults[k].join(", "):r.parameters[k].default??"";
+    l.append(input);grid.append(l);
+   }
+  };
+  line.append(check,document.createTextNode(r.title+" · "+(r.data_issue||"آماده")));
+  box.append(line,grid);items.append(box);
+  return {r,box,check,grid};
+ });
+ family.onchange=()=>choices.forEach(x=>x.box.hidden=!!family.value&&family.value!==x.r.family);
+ $("ball").onclick=()=>choices.filter(x=>!x.box.hidden).forEach(x=>{x.check.checked=true;x.check.onchange()});
+ $("bclear").onclick=()=>choices.forEach(x=>{x.check.checked=false;x.check.onchange()});
+ let seq=0;
+ async function refresh(){
+  const list=await api(path+"list",{});
+  if(current?.job.id===job)history.replaceChildren(new Option("برنامه‌های ذخیره‌شده",""),...list.map(x=>new Option(x.id.slice(0,10)+" · "+x.status,x.id)));
+ }
+ async function act(action,id,offset=0){
+  clearTimeout(batchTimer);const request=++seq;
+  try{
+   const body=action==="preview"?{risk:JSON.parse($("brisk").value),execution:JSON.parse($("bcost").value),trend:readTrend(),grids:Object.fromEntries(choices.filter(x=>x.check.checked).map(x=>[x.r.id,Object.fromEntries([...x.grid.querySelectorAll("input")].filter(i=>i.value.trim()).map(i=>[i.dataset.axis,asciiNumber(i.value).split(/[,،]/).map(parseStrategyNumber)]))]))}:{id,offset};
+   const d=await api(path+action,body);
+   if(request!==seq||current?.job.id!==job)return;
+   const m=d.manifest;
+   output.replaceChildren(el("strong",d.status+" · "+d.done+" / "+m.total+" · خطا "+d.failed),
+    el("p",m.groups.length+" استراتژی · "+m.variants.length+" حالت ورود · "+m.duplicates+" تکراری · "+m.chunks+" بخش · "+m.candle_visits+" بررسی کندل"),
+    el("p","SHA256 "+d.id));
+   for(const g of m.groups)output.append(el("p",g.family+" · "+g.strategy+" · "+g.count));
+   if(d.error||Object.keys(m.issues).length)output.append(el("pre",d.error||JSON.stringify(m.issues,null,2)));
+   const details=el("details","");details.append(el("summary","جزئیات برنامه و داده"),el("pre",JSON.stringify(m,null,2)));output.append(details);
+   function button(title,a,n=0){const b=el("button",title);b.onclick=()=>act(a,d.id,n);output.append(b)}
+   if(d.status==="pending")button("تأیید همین برنامه","approve");
+   if(["approved","paused"].includes(d.status))button("اجرا / ادامه","start");
+   if(d.status==="running")button("توقف موقت","pause");
+   if(offset)button("قبلی","status",offset-50);
+   if(offset+50<d.done)button("بعدی","status",offset+50);
+   for(const row of d.results){
+    const detail=el("details","");
+    detail.append(el("summary",row.scenario[0]+" · "+(row.error||row.metrics.trades+" معامله · خالص "+row.metrics.net_profit)),el("pre",JSON.stringify(row,null,2)));output.append(detail);
+   }
+   if(["running","pausing"].includes(d.status))batchTimer=setTimeout(()=>act("status",d.id,offset),2000);
+   if(action!=="status")await refresh();
+  }catch(e){output.textContent=e.message}
+ }
+ $("batch").oninput=e=>{if(!output.contains(e.target)&&e.target!==history){seq++;clearTimeout(batchTimer);output.replaceChildren()}};
+ $("bpreview").onclick=()=>act("preview");
+ history.onchange=()=>{if(history.value)act("status",history.value)};
+ refresh().catch(e=>output.textContent=e.message);
+}

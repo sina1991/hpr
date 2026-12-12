@@ -269,6 +269,13 @@ def register(app, root, account, render_page, histories):
         return await run_in_threadpool(call,history.upload,owner,job,bytes(data))
 
 
+    from .batch import Batches
+    batches = Batches(root, store)
+
+    @app.post(prefix + "/api/jobs/{job}/batch/{action}")
+    def batch_action(job: str, action: str, body: dict, request: Request):
+        return call(batches.action, account(request), job, action, body)
+
     @app.get(prefix + "/api/jobs/{job}/strategy/catalog")
     def strategy_catalog(job: str, request: Request):
         return call(catalog, root, store, account(request), job)

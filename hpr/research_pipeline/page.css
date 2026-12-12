@@ -138,3 +138,10 @@
 #strategy-form .field-grid input[type=checkbox]{width:1.15rem;min-width:1.15rem;flex:none}
 #strategy-form .check{flex-direction:row;align-items:center;overflow-wrap:anywhere}
 #trend-panel legend,#trend-panel p{max-width:100%;overflow-wrap:anywhere}
+#batch{padding:16px;border:1px solid #4285b8;border-radius:12px;margin:12px 0;min-width:0}
+#batch summary{cursor:pointer;font-weight:bold}
+#batch textarea,#batch select{width:100%;box-sizing:border-box;max-width:100%}
+#batch textarea{border:1px solid #ba8c38;border-radius:6px;padding:8px}
+#batch pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left}
+#bitems{max-height:300px;overflow:auto;margin-block:12px}
+#bout{overflow-wrap:anywhere;border-inline-start:3px solid #229b75;padding:10px}

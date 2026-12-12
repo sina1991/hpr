@@ -67,6 +67,12 @@
 <p id="catalog-count" role="status"></p><div id="catalog-list"></div>
 </fieldset>
 <p id="strategy-wait" class="notice" hidden>ابتدا بسته تأییدشده Dataset را از Historical Data ارسال کنید.</p>
+<details id="batch"><summary>آزمایش دسته‌ای روی Training</summary>
+<p>برای هر پارامتر یک یا چند عدد با ویرگول وارد کنید. داده و مرز OOS از همین پژوهش • حجم قابل تنظیم • تنظیم روند از فرم پایین خوانده می‌شود.</p>
+<div class="field-grid"><label>خانواده<select id="bf"></select></label><button id="ball">انتخاب خانواده</button><button id="bclear">پاک کردن انتخاب</button></div>
+<div id="bitems"></div><label>هزینه و حجم مشترک (JSON)<textarea dir="ltr" id="bcost">{"quantity":1,"spread":0,"commission":0,"slippage":0}</textarea></label>
+<label>روش حجم و درصد ریسک • fixed_volume / initial_risk / equity_risk<textarea id="brisk" dir="ltr">{"sizing_modes":["fixed_volume"],"risk_percent":[1]}</textarea></label>
+<button id="bpreview">پیش‌نمایش دسته</button><select id="bhistory"></select><div id="bout"></div></details>
 <form id="strategy-form" hidden>
 <div class="field-grid"><label>استراتژی<select id="strategy-choice"><option value="range_breakout">Range Breakout</option></select></label><label>داده پژوهش<input id="strategy-market" readonly></label></div>
 <p class="notice">فعلاً تنها Range Breakout در این Pipeline پیاده‌سازی شده؛ سایر استراتژی‌ها پس از تأیید ساختار اضافه می‌شوند. مقادیر چندگانه را با ویرگول جدا کنید؛ مقدار تکراری مجاز نیست.</p>

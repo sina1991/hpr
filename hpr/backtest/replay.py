@@ -361,7 +361,7 @@ class Replay:
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
 
 
-def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None, trend_filter=False):
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None, trend_filter=False, size_order=None):
     """Batch and replay share observed-price order execution."""
     import hashlib, struct
     if not bars: raise ValueError("no closed candles in selected range")
@@ -374,6 +374,8 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     covered=0
     equity=[]; digest=hashlib.sha256(); gaps=missing=0; previous=None
     peak=config.capital; dd=dd_pct=0; realized=0; counted=0
+    if size_order:
+        r.position_sizer = lambda name, order, entry: size_order(config.capital+realized, order, entry)
     for b in bars:
         if previous is not None and b.time>previous+60:
             gaps+=1; missing+=(b.time-previous)//60-1
@@ -390,7 +392,7 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
         p=r.positions[mode]
         realized+=sum(t["net_profit"] for t in r.trades[counted:]); counted=len(r.trades)
         value=config.capital+realized
-        if p: value+=(r.fill(mode,b.close,-p["direction"])-p["entry_price"])*p["direction"]*config.quantity-2*config.commission
+        if p: value+=(r.fill(mode,b.close,-p["direction"])-p["entry_price"])*p["direction"]*p["quantity"]-2*config.commission
         peak=max(peak,value); dd=max(dd,peak-value); dd_pct=max(dd_pct,(peak-value)/peak*100)
         equity.append(dict(time=r.clock,equity=value))
     if liquidate:
