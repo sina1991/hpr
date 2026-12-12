@@ -113,6 +113,33 @@ def main():
                 page.locator("#strat-min_range_pips").fill("250")
                 page.locator("#grid-inspect").click()
                 page.locator("#grid-result").get_by_text("528",exact=False).wait_for()
+                page.locator("#strategy-reset").click()
+                page.locator("#trend-on").check()
+                page.locator("#trend-pair").click()
+                assert "3168" in page.locator("#strategy-formula").inner_text()
+                page.locator("#strategy-reset").click()
+                page.locator("#trend-on").check()
+                assert page.locator("#trend-M1").is_checked()
+                for method in "BCE":
+                    page.locator("#trend-"+method).check()
+                assert "131472" in page.locator("#strategy-formula").inner_text()
+                for key,value in dict(range_bars="5",max_range_pips="200",breakout_pips="0",body_ratio="50",rr="2").items():
+                    page.locator("#strat-"+key).fill(value)
+                page.locator("#trend-M15").check()
+                page.locator("#trend-neutral").select_option("allow")
+                assert "165" in page.locator("#strategy-formula").inner_text()
+                for width in (390,1280):
+                    page.set_viewport_size({"width":width,"height":900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.locator("#strategy-preview").click()
+                page.locator("#strategy-preview-result .strategy-table").wait_for()
+                page.locator("#strategy-save").click()
+                page.get_by_role("button",name="ارسال به Backtest Quality & Execution").wait_for()
+                page.reload()
+                page.locator("#trend-panel").wait_for()
+                assert page.locator("#trend-M15").is_checked()
+                assert page.locator("#trend-neutral").input_value()=="allow"
+                assert "165" in page.locator("#strategy-formula").inner_text()
                 assert not errors,errors
                 browser.close()
                 print("Dataset versions browser acceptance passed: proposal, cancel/confirm activation, pin, reload, handoff, 390/1280px, no JS errors")

@@ -101,7 +101,7 @@ def neighbors(rows):
     for sid,row in rows.items():
         p=row["parameters"]
         for axis in AXES:
-            buckets[(axis,tuple(sorted((k,v) for k,v in p.items() if k!=axis)))].append((p[axis],sid))
+            buckets[(axis,canonical({k:v for k,v in p.items() if k!=axis}))].append((p[axis],sid))
     adjacent=defaultdict(list)
     for points in buckets.values():
         points.sort()
@@ -257,6 +257,7 @@ class ScenarioSelection:
                         if r["scenario"] not in eligible or digest(data)!=r["sha256"]:raise PipelineError("Cost checkpoint mismatch")
                         costs[r["scenario"]]=data
                 self.store.checkpoint(owner,job,run,attempt,dict(phase="cost_stress",done=len(costs),total=total,profiles=len(stress)))
+                trend_cache=engine.TrendCache(bars)
                 for sid in eligible:
                     if sid in costs:continue
                     with self.store.tx() as db:self.store._active(db,owner,job,run,attempt)
@@ -267,7 +268,7 @@ class ScenarioSelection:
                     if k!=key:signals=engine.qualify(raw,cfg,params);key=k
                     results=[]
                     for c in stress:
-                        m=engine.evaluate(bars,c,params,signals)["metrics"]
+                        m=engine.evaluate(bars,c,params,signals,trend_cache=trend_cache)["metrics"]
                         results.append(dict(spread=c.spread,slippage=c.slippage,commission=c.commission,
                                             **{k:m[k] for k in ("net_profit","trades","max_drawdown_pct","profit_factor")}))
                     data=dict(score=min([rows[sid]["metrics"]["net_profit"]]+[r["net_profit"] for r in results]),profiles=results)

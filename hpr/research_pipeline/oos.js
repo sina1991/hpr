@@ -51,8 +51,8 @@ async function oosAction(action){
 async function oosTable(){
  const seq=++oosSeq,job=oosJob,run=oosRun;if(!run)return;
  try{const d=await api(oosPath(job,run+"/results?limit=50&offset="+oosOffset+"&view="+$("oos-view").value+"&method="+$("oos-method").value+"&mode="+$("oos-mode").value));if(seq!==oosSeq||current?.job.id!==job||oosRun!==run)return;
- const table=$("oos-table");table.replaceChildren();const h=el("tr","");["ID","Sizing","Risk %","RR","Train profit $","OOS profit $","Train DD %","OOS DD %","Train trades","OOS trades","Train PF","OOS PF","Daily return retention %","Decision","Details"].forEach(x=>h.append(el("th",x)));table.append(h);
- for(const r of d.rows){const t=r.training,v=r.oos,p=r.parameters,tr=el("tr","");[r.id,p.sizing_mode,p.risk_percent,p.rr,t.net_profit,v.net_profit,t.max_drawdown_pct,v.max_drawdown_pct,t.trades,v.trades,t.profit_factor,v.profit_factor,r.comparison.return_retention_pct,r.advance?"Pass":!r.candidate.qualified?"Exploratory":"Fail"].forEach(x=>tr.append(el("td",oosNum(x))));const td=el("td",""),b=el("button","View");b.onclick=()=>oosDetail(job,run,r.id);td.append(b);tr.append(td);table.append(tr);}
+ const table=$("oos-table");table.replaceChildren();const h=el("tr","");["ID","گروه و روند","حذف روند OOS","Sizing","Risk %","RR","Train profit $","OOS profit $","Train DD %","OOS DD %","Train trades","OOS trades","Train PF","OOS PF","Daily return retention %","Decision","Details"].forEach(x=>h.append(el("th",x)));table.append(h);
+ for(const r of d.rows){const t=r.training,v=r.oos,p=r.parameters,tr=el("tr","");[r.id,trendName(p.trend),v.trend_rejected??0,p.sizing_mode,p.risk_percent,p.rr,t.net_profit,v.net_profit,t.max_drawdown_pct,v.max_drawdown_pct,t.trades,v.trades,t.profit_factor,v.profit_factor,r.comparison.return_retention_pct,r.advance?"Pass":!r.candidate.qualified?"Exploratory":"Fail"].forEach(x=>tr.append(el("td",oosNum(x))));const td=el("td",""),b=el("button","View");b.onclick=()=>oosDetail(job,run,r.id);td.append(b);tr.append(td);table.append(tr);}
  $("oos-page").textContent=(d.count?oosOffset+1:0)+"–"+Math.min(oosOffset+50,d.count)+" / "+d.count;$("oos-prev").disabled=oosOffset===0;$("oos-next").disabled=oosOffset+50>=d.count;
  }catch(e){if(seq===oosSeq)oosMsg(e.message);}
 }
@@ -69,7 +69,7 @@ async function oosDetail(job,run,id){
  try{const d=await api(oosPath(job,run+"/details/"+id));if(seq!==oosDetailSeq||current?.job.id!==job||oosRun!==run)return;
  const host=$("oos-detail");host.replaceChildren(el("h3","Scenario "+id),el("p",d.advance?"آماده Robustness":(!d.candidate.qualified?"اکتشافی · رد Training: "+(oosReasons[d.candidate.rejection]||d.candidate.rejection):"رد OOS")+" · "+d.failure_reasons.map(k=>oosReasons[k]||k).join(" · ")));
  const wrap=el("div","","opt-table-wrap"),metrics=el("table","","oos-metric-table"),head=el("tr","");["Metric","Training","OOS"].forEach(x=>head.append(el("th",x)));metrics.append(head);
- for(const [name,v] of Object.entries(d.training)){const tr=el("tr","");[name,oosNum(v),oosNum(d.oos.metrics[name])].forEach(x=>tr.append(el("td",x)));metrics.append(tr);}wrap.append(metrics);host.append(wrap,el("p","دو نمودار سرمایه مستقل با مقیاس جداگانه؛ نمونه روزانه، نه منحنی پیوسته M1.","notice"));
+ for(const [name,v] of Object.entries(d.training)){if(name==="trend_reasons")continue;const tr=el("tr","");[name,oosNum(v),oosNum(d.oos.metrics[name])].forEach(x=>tr.append(el("td",x)));metrics.append(tr);}wrap.append(metrics);host.append(wrap,el("p","دو نمودار سرمایه مستقل با مقیاس جداگانه؛ نمونه روزانه، نه منحنی پیوسته M1.","notice"));
  oosCurve(host,d.oos.equity_curve,"OOS Equity · daily close");
  const trRun=current.stages[5].incoming[0].payload.optimization_run_id;
  const train=await api(optPath(job,trRun+"/details/"+id));if(seq!==oosDetailSeq||current?.job.id!==job||oosRun!==run)return;

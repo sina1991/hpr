@@ -15,6 +15,7 @@ from pydantic import Field, model_validator
 
 from .. import historical as legacy
 from ..backtest import optimization as engine
+from ..backtest.trend import Trend, allows
 from ..backtest.engine import Candle
 from ..backtest.range_breakout import RangeBreakoutDetector
 from ..backtest.replay import Replay
@@ -67,6 +68,10 @@ class Portfolio:
         self.detector.window.extend(Candle(**b) for b in self.s["window"])
         self.detector.last_time=self.s["last"]["time"] if self.s["last"] else None
         self.signals=[];self.counted=0
+        rule = params.get("trend")
+        self.trend = None
+        if rule and rule["method"] != "A":
+            self.trend = Trend(rule, self.s.setdefault("trend_state", {}))
         r.position_sizer=lambda mode,order,entry:engine.position_size(cfg,params,cfg.capital+sum_realized(),entry,order["sl"],order["direction"])
         def sum_realized():return self.s["realized"]+sum(t["net_profit"] for t in r.trades[self.counted:])
 
@@ -85,6 +90,7 @@ class Portfolio:
             s["gaps"]+=1;s["absent_minutes"]+=(b.time-s["last"]["time"])//60-1
         r.clock=b.time;r.observe(b.time,b.open,at_open=True)
         r.clock=b.time+60;r.observe_m1_close(b);self.mark(b)
+        status = self.trend.step(b) if self.trend else None
         event=self.detector.on_bar(b)
         if event:
             height=(event.range_high-event.range_low)/cfg.pip_size
@@ -93,13 +99,18 @@ class Portfolio:
             if engine.qualify([(0,event,height,distance,body)],cfg,params):
                 s["signals"]+=1
                 accepted=not r.positions[MODE] and MODE not in r.orders
+                evidence = {}
+                if self.trend:
+                    rejected = accepted and not allows(self.trend.rule, event.direction, status)
+                    evidence = dict(trend_status=status, trend_rejected=rejected)
+                    accepted = accepted and not rejected
                 if accepted:
                     direction=1 if event.direction=="bull" else -1
                     offset=cfg.tick_size*cfg.sl_buffer_ticks
                     stop=event.range_low-offset if direction==1 else event.range_high+offset
                     r.orders[MODE]=r.new_order(MODE,direction,"market",b.close,stop,None,event.confirmed_at,event.confirmed_at)
                     r.orders[MODE].update(range_start=event.range_start,range_low=event.range_low,range_high=event.range_high,signal_bar_time=event.third_time)
-                self.signals.append(dict(**asdict(event),accepted=accepted,order_id=r.sequence if accepted else None))
+                self.signals.append(dict(**asdict(event),**evidence,accepted=accepted,order_id=r.sequence if accepted else None))
         s["last"]=asdict(b);s["count"]+=1
 
     def settle(self):

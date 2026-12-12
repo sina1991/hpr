@@ -228,6 +228,7 @@ class OutOfSample:
             bars,quality=self.validate_bars(job,ex,cfg,o);closes=daily_closes(bars)
             total=len(report["candidates"]);done,_,_,_=self.manifest(owner,job,run,report,s,cfg,t,o)
             self.store.checkpoint(owner,job,run,attempt,dict(phase="evaluating",done=done,total=total,elapsed_seconds=prior,eta_seconds=None))
+            trend_cache=engine.TrendCache(bars)
             n=None;key=None
             for index,c in enumerate(report["candidates"][done:],done+1):
                 with self.store.tx() as db:self.store._active(db,owner,job,run,attempt)
@@ -236,7 +237,7 @@ class OutOfSample:
                     n=params["range_bars"];raw=engine.candidates(bars,n,cfg.pip_size);key=None
                 k=tuple(params[a] for a in ("range_bars","max_range_pips","breakout_pips","body_ratio"))
                 if k!=key:signals=engine.qualify(raw,cfg,params);key=k
-                result=compact(engine.evaluate(bars,cfg,params,signals,detail=True),cfg.capital,closes,bars[0].time)
+                result=compact(engine.evaluate(bars,cfg,params,signals,detail=True,trend_cache=trend_cache),cfg.capital,closes,bars[0].time)
                 reasons=failure_reasons(result["metrics"],s)
                 value=dict(candidate=c,parameters=params,training=base["metrics"],oos=dict(metrics=result["metrics"],equity_curve=result["equity_curve"]),
                            comparison=comparison(base["metrics"],result["metrics"],cfg.capital,t,o),

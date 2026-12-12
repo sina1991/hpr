@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..backtest.optimization import MAX_SCENARIOS, MODE, Window, Positive, Nonnegative, Ratio
+from ..backtest.trend import TrendInput, expand
 from .historical_data import ENGINE as DATA_ENGINE, verified_snapshot
 from .store import PipelineError, digest
 
@@ -42,7 +43,7 @@ class StrategyInput(BaseModel):
     sl_buffer_ticks: Annotated[int, Field(ge=0, le=100)] = 1
     direction: Literal["both"] = "both"
     confirmation_bars: Literal[1] = 1
-    trend_filter: Literal[False] = False
+    trend_filter: TrendInput = False
     break_even: Literal[False] = False
     max_duration: Literal["unlimited"] = "unlimited"
 
@@ -60,7 +61,7 @@ class StrategyInput(BaseModel):
 
     @property
     def total(self):
-        return prod(len(getattr(self,key)) for key in AXES)
+        return prod(len(getattr(self,key)) for key in AXES) * (self.trend_filter.total if self.trend_filter else 1)
 
     def normalized(self):
         values = self.model_dump(mode="json")
@@ -76,8 +77,9 @@ class StrategyInput(BaseModel):
 
 def scenarios(config):
     """Stable order of unique strategy-only scenarios; execution sizing is not expanded here."""
+    trend = StrategyInput.model_validate(config).trend_filter
     for values in product(*(config[key] for key in AXES)):
-        yield dict(zip(AXES,values,strict=True))
+        yield from expand(trend, dict(zip(AXES,values,strict=True)))
 
 
 def defaults():
@@ -121,11 +123,19 @@ class StrategyConfiguration:
         config=model.normalized()
         dataset=self.dataset(owner,job)
         counts={key:len(config[key]) for key in AXES}
+        rules = RULES
+        order = list(AXES)
+        if model.trend_filter:
+            counts["trend"] = model.trend_filter.total
+            order.append("trend")
+            rules = dict(RULES, trend=dict(version=1, decision="signal_close_before_order",
+                         price="last_complete_utc_bucket_close", seed="sma", gap="reset",
+                         boundary="reset_each_partition", exit="unchanged"))
         return dict(strategy_spec_version=SPEC_VERSION,strategy=config["strategy"],
                     strategy_version=STRATEGIES[config["strategy"]]["strategy_version"],
-                    dataset=dataset,config=config,rules=RULES,
+                    dataset=dataset,config=config,rules=rules,
                     grid=dict(axes=counts,combination_count=model.total,limit=MAX_SCENARIOS,
-                              order=list(AXES),sha256=digest(config)),
+                              order=order,sha256=digest(config)),
                     evaluation="not_run",sizing="deferred_to_execution")
 
     def preview(self,owner,job,config):

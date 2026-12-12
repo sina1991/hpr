@@ -203,6 +203,7 @@ class TrainingOptimization:
             if row["parameters"]!=self.parameters(p,t):raise PipelineError("Run input mismatch")
             bars=training_bars(self.root,job,t);closes=daily_closes(bars)
             done,_,_=self.manifest(owner,job,run,cfg)
+            trend_cache=engine.TrendCache(bars)
             group=None;n=None
             for i,scenario in enumerate(cfg.scenarios(),1):
                 if i<=done:continue
@@ -211,7 +212,7 @@ class TrainingOptimization:
                     n=scenario["range_bars"]; raw=engine.candidates(bars,n,cfg.pip_size);group=None
                 key=tuple(scenario[k] for k in ("range_bars","max_range_pips","breakout_pips","body_ratio"))
                 if group!=key:signals=engine.qualify(raw,cfg,scenario);group=key
-                result=compact(engine.evaluate(bars,cfg,scenario,signals,detail=True),cfg.capital,closes,bars[0].time)
+                result=compact(engine.evaluate(bars,cfg,scenario,signals,detail=True,trend_cache=trend_cache),cfg.capital,closes,bars[0].time)
                 elapsed=prior+time.monotonic()-started
                 progress=dict(done=i,total=cfg.total,elapsed_seconds=round(elapsed,2),eta_seconds=round(elapsed/i*(cfg.total-i),2))
                 with self.store.tx() as db:

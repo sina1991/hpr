@@ -79,10 +79,23 @@
 <label>حداقل بدنه کندل شکست (%)<input id="strat-body_ratio" required inputmode="decimal" dir="ltr"></label>
 <label>تعداد کندل تأیید<input readonly value="1"></label>
 <label>جهت<input readonly value="Both"></label>
-<label>فیلتر روند<input readonly value="Off"></label>
+<label class="check"><input type="checkbox" id="trend-on"> فیلتر روند و گروه‌های مقایسه</label>
 <label>ورود<input readonly value="Next M1 Open"></label>
 </div><p>شکست فقط با Close بیرون از سقف یا کف محدودهٔ کندل‌های بسته قبلی تأیید می‌شود. در صورت نبود Open دقیق کندل بعدی، سفارش منقضی می‌شود.</p>
 </fieldset>
+<fieldset id="trend-panel" class="hist-basic" hidden><legend>شرط ورود در لحظه تأیید سیگنال</legend>
+<p>فقط Close آخرین کندل کامل UTC ملاک است. برای خرید مقادیر باید صعودی و برای فروش نزولی باشند. شرط‌های اصلی و خروج حفظ می‌شوند.</p>
+<button type="button" class="stage-preview" id="trend-pair">مقایسه کوچک A و D · M1 · EMA50 · شیب ۳</button>
+<div id="trend-methods" class="field-grid"></div><div id="trend-frames" class="field-grid"></div>
+<div class="field-grid">
+<label>دوره‌های EMA برای B تا D<input dir="ltr" id="trend-periods"></label>
+<label>فاصله شیب به کندل برای C و D<input dir="ltr" id="trend-slopes"></label>
+<label>ترتیب EMA برای E از سریع به کند<input dir="ltr" id="trend-alignment"></label>
+<label>روند خنثی<select id="trend-neutral"><option value="block">منع ورود</option><option value="allow">اجازه ورود</option></select></label>
+<label>داده ناکافی<select id="trend-insufficient"><option value="block">منع ورود</option><option value="allow">اجازه ورود</option></select></label></div>
+<details class="stage-advanced"><summary>محاسبه و وقفه‌ها</summary>
+<p>EMA با میانگین ساده آغاز می‌شود. شیب اختلاف EMA با مقدار قبلی در فاصله انتخابی است. برابری یا تعارض شرط‌ها خنثی است. وقفه M1 یا شروع بازه جدید باعث شروع دوباره محاسبه می‌شود. هر فهرست را با ویرگول جدا کنید. گروه A یک بار و گروه E یک بار در هر تایم‌فریم شمرده می‌شود.</p></details>
+<p id="trend-summary" role="status"></p></fieldset>
 <fieldset id="strategy-sl"><legend>02 · SL Based / TP / R:R</legend>
 <div class="field-grid"><label>روش تعیین حد ضرر<input readonly value="SL Based · Range Boundary"></label><label>SL Buffer (Tick)<input id="strat-sl_buffer_ticks" required inputmode="numeric" dir="ltr"></label><label>R:R (Reward / Risk)<input id="strat-rr" required inputmode="decimal" dir="ltr"></label></div>
 <p>خرید: SL پشت کف محدوده؛ فروش: SL پشت سقف محدوده. فاصله ریسک از قیمت واقعی ورود تا SL محاسبه می‌شود؛ TP با R:R تعیین می‌شود. اگر SL در سمت نادرست قیمت ورود باشد سفارش رد می‌شود.</p>

@@ -5,6 +5,7 @@ from collections import defaultdict
 import sqlite3
 from contextlib import closing
 from .engine import Config, Candle
+from .trend import Trend, TrendGrid, allows
 from .strategy_pack import VOLUME_STRATEGIES
 from .spike import SpikeConfig, combine_strategy_events
 from ..storage import Store
@@ -42,12 +43,12 @@ def candle_feed(bar, points=()):
 class Replay:
     def __init__(self, path, start, end, config=Config(), detector=SpikeConfig(),
                  mode="m1", wait=10, reward=2, enabled=("immediate","pullback"), sl_buffer=.01,
-                 *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
+                 *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None, trend_filter=False):
         if start < 0 or end < start or end-start > 7*86400:
             raise ValueError("replay range must be at most seven days")
         self.initialize(start,config,detector,mode,wait,reward,enabled,sl_buffer,
                         tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,
-                        stop_pips=stop_pips,strategy_settings=strategy_settings)
+                        stop_pips=stop_pips,strategy_settings=strategy_settings,trend_filter=trend_filter)
         with closing(Store(path,read_only=True).connect()) as db:
             db.execute("BEGIN")
             self.bars=[dict(r) for r in db.execute("SELECT time,open,high,low,close FROM candles WHERE is_open=0 AND time+60<=? ORDER BY time DESC LIMIT 120",(start,))][::-1]
@@ -79,7 +80,7 @@ class Replay:
         if not self.feed: raise ValueError("no observations in the selected range")
 
     def initialize(self,start,config,detector,mode,wait,reward,enabled,sl_buffer,
-                   *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
+                   *, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None, trend_filter=False):
         if mode not in ("m1","samples","hybrid"):
             raise ValueError("invalid replay mode")
         if not enabled or set(enabled)-STRATEGIES.keys():
@@ -95,6 +96,13 @@ class Replay:
         distance = self.strategy_settings.get(FIXED_STOP_STRATEGY, default).fixed_distance
         if not math.isfinite(distance) or distance <= 0:
             raise ValueError("stop distance must be positive and finite")
+        self.entry_trend = None
+        self.trend_rejected = dict.fromkeys(enabled, 0)
+        if trend_filter is not False:
+            grid = TrendGrid.model_validate(trend_filter)
+            if grid.total != 1 or mode == "samples":
+                raise ValueError("Replay requires one trend variant and closed M1 candles")
+            self.entry_trend = Trend(next(grid.variants()))
         self.exit_overrides={"tp_price":tp_price,"sl_price":sl_price}
         self.mode=mode
         self.configs = {name: settings.execution_config() for name, settings in self.strategy_settings.items()}
@@ -245,6 +253,7 @@ class Replay:
         return stop, target
 
     def close_bar(self, bar):
+        status = self.entry_trend.step(bar) if self.entry_trend else None
         self.bars.append({key: value for key, value in asdict(bar).items() if key != "tick_volume"})
         events = {}
         for mode, detector in self.detectors.items():
@@ -253,6 +262,10 @@ class Replay:
                 continue
             events[mode] = [asdict(event)]
             if not event.qualified or self.positions[mode] or mode in self.orders:
+                continue
+            if self.entry_trend and not allows(self.entry_trend.rule, event.direction, status):
+                self.trend_rejected[mode] += 1
+                events[mode][0].update(qualified=False, trend_status=status, trend_rejected=True)
                 continue
             d = 1 if event.direction == "bull" else -1
             settings = self.strategy_settings[mode]
@@ -348,14 +361,14 @@ class Replay:
                     next_delay=max(0,self.feed[self.cursor][0]-self.clock) if self.cursor<len(self.feed) else None)
 
 
-def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None):
+def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, liquidate=True, *, samples=None, tp_price=None, sl_price=None, pip_size=.01, stop_pips=25, strategy_settings=None, trend_filter=False):
     """Batch and replay share observed-price order execution."""
     import hashlib, struct
     if not bars: raise ValueError("no closed candles in selected range")
     r=Replay.__new__(Replay)
     r.initialize(bars[0].time,config,detector,"m1",wait,reward,(mode,),sl_buffer,
                  tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,
-                 stop_pips=stop_pips,strategy_settings=strategy_settings)
+                 stop_pips=stop_pips,strategy_settings=strategy_settings,trend_filter=trend_filter)
     config=r.configs[mode]
     samples=samples or {}
     covered=0
@@ -389,6 +402,8 @@ def run_spike(bars, config, detector, mode, wait=10, reward=2, sl_buffer=.01, li
     data = dict(candles=len(bars), sample_minutes=covered, m1_minutes=len(bars)-covered,
                 first_time=bars[0].time, last_time=bars[-1].time, gaps=gaps,
                 absent_minutes=missing, sha256=digest.hexdigest())
+    if r.entry_trend:
+        data.update(trend=r.entry_trend.rule, trend_rejected=r.trend_rejected[mode])
     if mode in VOLUME_STRATEGIES:
         data["vwap"] = r.detectors[mode].coverage()
     return dict(config=asdict(config),exit_overrides=settings.model_dump(include={"sl_price", "tp_price"}),

@@ -135,3 +135,6 @@
 #inventory .catalog-blocked{color:light-dark(#963719,#ffb290)}
 #inventory details{background:color-mix(in srgb,#e9a323 14%,Canvas)}
 #inventory select{max-width:100%}
+#strategy-form .field-grid input[type=checkbox]{width:1.15rem;min-width:1.15rem;flex:none}
+#strategy-form .check{flex-direction:row;align-items:center;overflow-wrap:anywhere}
+#trend-panel legend,#trend-panel p{max-width:100%;overflow-wrap:anywhere}

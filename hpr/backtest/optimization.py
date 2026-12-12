@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .range_breakout import RangeBreakoutDetector
 from .replay import Replay
+from .trend import TrendCache, TrendInput, allows, expand
 from ..strategy_settings import StrategySettings
 
 MODE = "range_breakout"
@@ -36,7 +37,7 @@ class OptimizationConfig(BaseModel):
     sl_buffer_ticks: int = Field(1, ge=0, le=100)
     direction: Literal["both"] = "both"
     confirmation_bars: Literal[1] = 1
-    trend_filter: Literal[False] = False
+    trend_filter: TrendInput = False
     break_even: Literal[False] = False
     max_duration: Literal["unlimited"] = "unlimited"
     capital: float = Field(10000, gt=0, le=1e12)
@@ -58,7 +59,7 @@ class OptimizationConfig(BaseModel):
 
     @property
     def total(self):
-        return len(self.range_bars)*len(self.max_range_pips)*len(self.breakout_pips)*len(self.body_ratio)*len(self.rr)*sum(1 if m=="fixed_volume" else len(self.risk_percent) for m in self.sizing_modes)
+        return (self.trend_filter.total if self.trend_filter else 1)*len(self.range_bars)*len(self.max_range_pips)*len(self.breakout_pips)*len(self.body_ratio)*len(self.rr)*sum(1 if m=="fixed_volume" else len(self.risk_percent) for m in self.sizing_modes)
 
     @model_validator(mode="after")
     def check_grid(self):
@@ -79,8 +80,8 @@ class OptimizationConfig(BaseModel):
         for n, height, distance, body, rr in product(self.range_bars, self.max_range_pips, self.breakout_pips, self.body_ratio, self.rr):
             for mode in self.sizing_modes:
                 for risk in ([None] if mode=="fixed_volume" else self.risk_percent):
-                    yield dict(range_bars=n, max_range_pips=height, breakout_pips=distance, body_ratio=body, rr=rr,
-                               sizing_mode=mode,risk_percent=risk)
+                    yield from expand(self.trend_filter, dict(range_bars=n, max_range_pips=height, breakout_pips=distance, body_ratio=body, rr=rr,
+                               sizing_mode=mode,risk_percent=risk))
 
 
 def snapshot(bars):
@@ -146,8 +147,16 @@ def position_size(config, scenario, balance, entry, stop, direction):
                 planned_stop_loss=quantity*unit_loss+fees)
 
 
-def evaluate(bars, config, scenario, signals, *, detail=False):
+def evaluate(bars, config, scenario, signals, *, detail=False, trend_cache=None):
     """Skip flat bars; process each exposed bar exactly as the regular M1 replay."""
+    rule = scenario.get("trend")
+    states = None
+    blocked = {"bull": 0, "bear": 0, "neutral": 0, "insufficient": 0}
+    if rule and rule["method"] != "A":
+        cache = trend_cache or TrendCache(bars)
+        if cache.bars is not bars:
+            raise ValueError("Trend cache belongs to another partition")
+        states = cache.states(rule)
     settings = StrategySettings(range_bars=scenario["range_bars"], reward=scenario["rr"],
         capital=config.capital, quantity=config.quantity, spread=config.spread,
         slippage=config.slippage, commission=config.commission, pip_size=config.pip_size,
@@ -184,6 +193,13 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
 
     while cursor < len(signals):
         i,event = signals[cursor]
+        # Cursor has already skipped signals while a position was open.
+        if states is not None:
+            status = TrendCache.labels[states[i]]
+            if not allows(rule, event.direction, status):
+                blocked[status] += 1
+                cursor += 1
+                continue
         direction = 1 if event.direction=="bull" else -1
         stop = event.range_low-offset if direction==1 else event.range_high+offset
         r.clock = event.confirmed_at
@@ -232,6 +248,8 @@ def evaluate(bars, config, scenario, signals, *, detail=False):
         end_of_data_exits=sum(t["reason"]=="end_of_data" for t in r.trades),
         sizing_rejections=sum(o.get("rejection") in ("insufficient_risk_budget","below_minimum_lot") for o in r.order_history),
         average_duration_seconds=sum(t["duration_seconds"] for t in r.trades)/count if count else None)
+    if rule:
+        metrics.update(trend_rejected=sum(blocked.values()), trend_reasons=blocked)
     result = dict(parameters=scenario,metrics=metrics)
     if detail:
         final = dict(time=bars[-1].time+60,equity=config.capital+realized)

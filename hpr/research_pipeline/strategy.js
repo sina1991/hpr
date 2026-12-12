@@ -16,9 +16,54 @@ function parseStrategyNumber(value){
  if(!Number.isFinite(number))throw Error("عدد باید متناهی باشد.");
  return number;
 }
+const trendLabels={A:"قواعد پایه",B:"قیمت نسبت به EMA",C:"شیب EMA",D:"قیمت و شیب",E:"ترتیب EMAها"};
+const trendFrames=["M1","M5","M15","M30","H1"];
+for(const [group,keys] of [["methods",Object.keys(trendLabels)],["frames",trendFrames]]){
+ for(const k of keys){
+  const label=el("label","","check"), input=el("input","");
+  input.type="checkbox";input.value=k;input.id="trend-"+k;
+  label.append(input,document.createTextNode(trendLabels[k]?k+" · "+trendLabels[k]:k));
+  $("trend-"+group).append(label);
+ }
+}
+function fillTrend(t){
+ $("trend-on").checked=!!t;
+ $("trend-panel").hidden=!t;
+ const v=t||{methods:["A","D"],frames:["M1"],periods:[5,10,20,30,50,60,100,150,200],slopes:[1,3,5,10],alignment:[10,20,50],neutral:"block",insufficient:"block"};
+ for(const group of ["methods","frames"])for(const input of $("trend-"+group).querySelectorAll("input"))input.checked=v[group].includes(input.value);
+ for(const key of ["periods","slopes","alignment","neutral","insufficient"])$("trend-"+key).value=v[key];
+}
+$("trend-pair").onclick=()=>{
+ fillTrend({methods:["A","D"],frames:["M1"],periods:[50],slopes:[3],alignment:[10,20,50],neutral:"block",insufficient:"block"});
+ $("trend-on").dispatchEvent(new Event("input",{bubbles:true}));
+};
+function readTrend(){
+ $("trend-panel").hidden=!$("trend-on").checked;
+ if($("trend-panel").hidden)return false;
+ const grid={neutral:$("trend-neutral").value,insufficient:$("trend-insufficient").value};
+ for(const group of ["methods","frames"])grid[group]=Array.from($("trend-"+group).querySelectorAll("input:checked"),x=>x.value);
+ if(!grid.frames.length||!grid.methods.some(m=>m!=="A"))throw Error("یک تایم‌فریم و حداقل یک روش B تا E انتخاب کنید.");
+ for(const key of ["periods","slopes","alignment"]){
+  const a=asciiNumber($("trend-"+key).value).split(",").map(parseStrategyNumber);
+  const slope=key==="slopes",align=key==="alignment";
+  if(a.length>(align?10:30)||align&&a.length<2||new Set(a).size!==a.length||a.some(n=>!Number.isInteger(n)||n<(slope?1:2)||n>(slope?500:2000)))throw Error("فهرست نامعتبر یا تکراری "+key+" · دوره ۲ تا ۲۰۰۰، شیب ۱ تا ۵۰۰");
+  grid[key]=a.sort((a,b)=>a-b);
+ }
+ return grid;
+}
+function trendCount(t){
+ if(!t)return 1;
+ return t.methods.reduce((n,m)=>n+(m==="A"?1:t.frames.length*(m==="E"?1:t.periods.length*(m==="B"?1:t.slopes.length))),0);
+}
+function trendText(t){
+ return t.methods.join(" / ")+" · "+t.frames.join(", ")+" · EMA "+t.periods+" · شیب "+t.slopes+" · ترتیب "+t.alignment+" · خنثی "+t.neutral+" · ناکافی "+t.insufficient;
+}
+function trendName(t){
+ return t?[t.method,t.frame,t.periods?.join("/"),t.slope||""].filter(Boolean).join(" · "):"A";
+}
 function strategyConfig(inspect=false){
  if(!strategyDefaults)throw Error("پیش‌فرض‌ها هنوز دریافت نشده‌اند.");
- const config={...strategyDefaults.config,strategy:$("strategy-choice").value};
+ const config={...strategyDefaults.config,strategy:$("strategy-choice").value,trend_filter:readTrend()};
  for(const key of STRATEGY_EDITABLE){
   const input=$("strat-"+key);
   if(STRATEGY_AXES.includes(key)){
@@ -41,19 +86,27 @@ function strategyUpdateButtons(){
  const hasInput=!!current?.stages.find(s=>s.id==="strategy_configuration")?.incoming.length;
  const enabled=hasInput&&!!strategyDefaults&&!strategyBusy&&!strategyLocked;
  for(const key of STRATEGY_EDITABLE)$("strat-"+key).disabled=!enabled;
+ $("trend-on").disabled=!enabled;$("trend-panel").disabled=!enabled;
  $("strategy-choice").disabled=!enabled;
  $("strategy-reset").disabled=!enabled;$("strategy-preview").disabled=!enabled;
  $("strategy-save").disabled=!enabled||!strategyReviewed;
 }
 function strategyCount(){
  try{
-  const c=strategyConfig(),counts=STRATEGY_AXES.map(k=>c[k].length),total=counts.reduce((a,b)=>a*b,1);
+  $("trend-summary").textContent="";
+  const c=strategyConfig(),counts=STRATEGY_AXES.map(k=>c[k].length);
+  if(c.trend_filter){
+   counts.push(trendCount(c.trend_filter));
+   $("trend-summary").textContent=trendCount(c.trend_filter)+" حالت ورود · سقف موتور ۲۰۰۰۰ با احتساب حجم";
+  }
+  const total=counts.reduce((a,b)=>a*b,1);
   $("strategy-count").textContent=strategyNumber(total);
   $("strategy-formula").textContent=counts.join(" × ")+" = "+total;
   $("strategy-count-note").textContent=total>strategyDefaults.max_combinations?"تعداد ترکیب‌ها بیش از ظرفیت موتور فعلی است.":"ترکیب‌های پایه؛ روش حجم و درصد ریسک در این تعداد لحاظ نشده‌اند.";
  }catch(e){$("strategy-count").textContent="—";$("strategy-formula").textContent="";$("strategy-count-note").textContent=e.message;}
 }
 function strategyFill(config){
+ fillTrend(config.trend_filter);
  $("strategy-choice").value=config.strategy;
  for(const key of STRATEGY_EDITABLE){
   let value=config[key];
@@ -64,6 +117,7 @@ function strategyFill(config){
 }
 function renderStrategyPackage(card,payload){
  const g=payload.grid;
+ if(payload.config?.trend_filter)card.append(el("p",trendText(payload.config.trend_filter),"meta"));
  card.append(el("p",payload.strategy+" · "+strategyNumber(g.combination_count)+" ترکیب پایه"),
   el("p",payload.dataset.symbol+" · "+payload.dataset.period+" · "+payload.dataset.research_start+" → "+payload.dataset.research_end_exclusive,"meta"),
   el("p","تعریف پارامترها تأیید شده؛ هنوز هیچ Backtest اجرا نشده است."),
@@ -99,6 +153,8 @@ function showStrategyPreview(data){
  const summary=el("div","","strategy-summary"),spec=data.specification,g=spec.grid;
  summary.append(el("strong","اعتبارسنجی سمت سرور موفق · "+strategyNumber(g.combination_count)+" ترکیب"),el("p","Dataset: "+spec.dataset.symbol+" · "+strategyNumber(spec.dataset.research_count)+" کندل پژوهش"),el("p","SHA256: "+g.sha256,"meta"),el("p","این فقط تعریف استراتژی است؛ نتیجه سود، زیان یا اعتبار علمی تولید نشده است."));
  for(const w of data.warnings)summary.append(el("p","هشدار: "+w,"notice"));
+ if(spec.config.trend_filter)summary.append(el("p",trendText(spec.config.trend_filter),"meta"),
+  el("p","Range Breakout شرط روند داخلی ندارد. گروه A قواعد پایه را حفظ می‌کند. روش‌های دیگر فقط پیش از سفارش اعمال می‌شوند."));
  output.append(summary,el("h3","نمونه ۵ ترکیب اول"));
  const wrapper=el("div","","strategy-table-wrap"),table=el("table","","strategy-table");
  const heading=el("tr","");["N","Max Pip","Break Pip","Body %","RR"].forEach(x=>heading.append(el("th",x)));table.append(heading);
@@ -111,7 +167,7 @@ async function strategyAction(action){
  let config;
  try{
   config=strategyConfig();
-  if(STRATEGY_AXES.reduce((n,k)=>n*config[k].length,1)>strategyDefaults.max_combinations)throw Error("تعداد ترکیب‌ها بیش از حد مجاز موتور است.");
+  if(STRATEGY_AXES.reduce((n,k)=>n*config[k].length,trendCount(config.trend_filter))>strategyDefaults.max_combinations)throw Error("تعداد ترکیب‌ها بیش از حد مجاز موتور است.");
  }catch(e){strategyMessage(e.message);return;}
  const signature=JSON.stringify(config);
  if(action==="start"&&strategyReviewed!==signature){strategyMessage("ابتدا تنظیمات فعلی را پیش‌نمایش کنید.");return;}
@@ -161,6 +217,9 @@ function filterCatalog(){
  for(const r of rows){
   const card=el("article","","hist-summary");
   card.append(el("strong",r.family+" · "+r.title),el("p",r.logic));
+  if(r.profile==="trend")card.append(el("p","شرط داخلی SMA20 حفظ می‌شود. EMA با همان دوره هم معادل دقیق آن نیست."));
+  if(r.id==="moving_average_pullback")card.append(el("p","شرط EMA20 روی پولبک است. ارزیابی دوباره روی کندل تأیید ممکن است نتیجه را تغییر دهد."));
+  if(["psar_flip","stochastic_trend_pullback"].includes(r.id))card.append(el("p","شرط داخلی EMA50 حفظ می‌شود. همپوشانی احتمالی به زمان و روش محاسبه بستگی دارد."));
   const paths=["Replay","Backtest","Optimization"].filter(k=>r[k.toLowerCase()]);
   if(r.research)paths.push("گردش پژوهش");
   card.append(el("p","پشتیبانی موتور · "+paths.join(" / ")),
