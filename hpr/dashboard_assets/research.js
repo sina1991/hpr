@@ -174,6 +174,12 @@ const strategyFieldLabels={
   quantity:['حجم (اونس)',.001], spread:['Spread',0],
   slippage:['Slippage',0], commission:['Commission',0],
   wait:['حداکثر انتظار (کندل)',1], pip_size:['اندازهٔ یک پیپ (دلار)',.000001],
+  entry_pips:['حداقل بدنهٔ کندل ورود (پیپ)',.000001],
+  tp_pips:['حد سود هر پله (پیپ)',.000001],
+  sl_stage_1:['حد ضرر پلهٔ اول مرحلهٔ ۱ (پیپ)',.000001],
+  sl_stage_2:['حد ضرر پلهٔ اول مرحلهٔ ۲ (پیپ)',.000001],
+  sl_stage_3:['حد ضرر پلهٔ اول مرحلهٔ ۳ (پیپ)',.000001],
+  sl_step_pips:['افزایش حد ضرر در هر پله (پیپ)',0],
   stop_pips:['فاصلهٔ حد ضرر (پیپ)',.000001], range_bars:['تعداد کندل‌های محدوده',2],
 };
 const strategyFieldOrder={
@@ -181,17 +187,18 @@ const strategyFieldOrder={
   pullback:['wait','sl_buffer','sl_price','reward','tp_price'],
   immediate_25pip:['stop_pips','pip_size','reward','tp_price'],
   range_breakout:['range_bars','reward'],
+  paper_chain:['entry_pips','tp_pips','sl_stage_1','sl_stage_2','sl_stage_3','sl_step_pips'],
 };
 const editor=$('strategyEditor'),editorFields=$('strategyEditorFields');
 const importer=$('importStrategy'),exporter=$('exportStrategy');
 const drafts=new Map();
 const saveStrategy=$('saveStrategy'),editorStatus=$('strategyEditorStatus');
-const strategyEndpoint=mode=>'research/strategy-settings/'+encodeURIComponent(mode);
+const strategyEndpoint=(mode,action='')=>'research/strategy-settings/'+encodeURIComponent(mode)+action+'?'+marketQuery;
 let editorLoad=0;
 const strategyProfiles=new Map();
 
 function showStrategyFields(mode, values){
-  const sections=[
+  const sections=mode==='paper_chain'?[['فاصله‌ها بر حسب پیپ',strategyFieldOrder[mode]]]:[
     ...(mode==='range_breakout'?[]:[['تشخیص P-Gap',['min_gap','body','location']]]),
     [mode==='range_breakout'?'محدوده و هدف':'ورود، حد ضرر و حد سود',strategyFieldOrder[mode]],
     ['حجم و هزینه‌های این استراتژی',['capital','quantity','spread','slippage','commission']],
@@ -231,8 +238,8 @@ async function loadStrategyEditor(mode){
   const load=++editorLoad;
   saveStrategy.disabled=importer.disabled=true;
   editorFields.replaceChildren();
-  if(mode==='compare'||mode==='paper_chain')return;
-  exporter.href=strategyEndpoint(mode)+'/export';
+  if(mode==='compare')return;
+  exporter.href=strategyEndpoint(mode,'/export');
   if(drafts.has(mode)){
     showStrategyFields(mode,drafts.get(mode));
     saveStrategy.disabled=importer.disabled=false;
@@ -284,7 +291,7 @@ importer.addEventListener('change',async()=>{
     let document;
     try{document=JSON.parse(await file.text())}catch{throw Error('فایل JSON معتبر نیست.')}
     if(!document||document.strategy!==mode)throw Error('فایل تنظیمات به این استراتژی تعلق ندارد.');
-    const response=await fetch(strategyEndpoint(mode)+'/import',{
+    const response=await fetch(strategyEndpoint(mode,'/import'),{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(document),
     });
     if(!response.ok)throw Error('فایل با قالب یا فیلدهای این استراتژی سازگار نیست.');
@@ -314,7 +321,7 @@ function selectStrategyTab(tab){
   const workspace=$('strategyWorkspace');
   $(tab.getAttribute('aria-controls')).append(workspace);
   workspace.hidden=false;
-  $('strategySettingsPanel').hidden=activeStrategy==='compare'||activeStrategy==='paper_chain';
+  $('strategySettingsPanel').hidden=activeStrategy==='compare';
   for(const guide of guides)guide.hidden=guide.dataset.strategyGuide!==activeStrategy;
   $('compareChoices').hidden=activeStrategy!=='compare';
   loadStrategyEditor(activeStrategy);

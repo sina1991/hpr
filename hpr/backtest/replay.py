@@ -86,15 +86,18 @@ class Replay:
             raise ValueError("Range Breakout requires M1 or Hybrid to use the actual candle open")
         if PAPER_CHAIN in enabled and mode != "hybrid":
             raise ValueError("Paper Chain requires Hybrid with covered 10-second samples")
-        self.chain = PaperChain(chain_pip_size if chain_pip_size is not None else pip_size) if PAPER_CHAIN in enabled else None
         default = StrategySettings(wait=wait, reward=reward, sl_buffer=sl_buffer,
                                    tp_price=tp_price, sl_price=sl_price,
                                    pip_size=pip_size, stop_pips=stop_pips,
                                    min_gap=detector.min_gap, body=detector.min_body_ratio,
                                    location=detector.min_close_location, **asdict(config))
         self.strategy_settings = {name: (strategy_settings or {}).get(name, default) for name in enabled}
-        if self.chain:
-            self.strategy_settings[PAPER_CHAIN] = StrategySettings(capital=30000, pip_size=float(self.chain.pip))
+        self.chain = None
+        if PAPER_CHAIN in enabled:
+            market_pip = chain_pip_size if chain_pip_size is not None else pip_size
+            chain_settings = self.strategy_settings[PAPER_CHAIN].model_dump(include=STRATEGY_FIELDS[PAPER_CHAIN])
+            self.strategy_settings[PAPER_CHAIN] = StrategySettings(**chain_settings, capital=30000, pip_size=market_pip)
+            self.chain = PaperChain(market_pip, self.strategy_settings[PAPER_CHAIN])
         distance = self.strategy_settings.get(FIXED_STOP_STRATEGY, default).fixed_distance
         if not math.isfinite(distance) or distance <= 0:
             raise ValueError("stop distance must be positive and finite")

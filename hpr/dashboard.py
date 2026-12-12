@@ -95,11 +95,11 @@ def create_app(path=None, *, root_path=""):
             from .backtest.engine import Candle
             from .backtest.spike import SpikeDetector
             store = Store(live_path, read_only=True)
-            preset = read_preset(request, strategy) if strategy and strategy != PAPER_CHAIN else None
+            preset = read_preset(request, strategy, symbol) if strategy else None
             lookback = preset.range_bars if strategy == RANGE_BREAKOUT_STRATEGY else 2
             rows = store.candles(limit=limit + lookback, include_open=True)
             if strategy == PAPER_CHAIN:
-                detector = ChainDetector(PIP_SIZES[symbol])
+                detector = ChainDetector(PIP_SIZES[symbol], preset.entry_pips)
             else:
                 detector = preset.signal_detector(strategy) if preset else SpikeDetector(SpikeConfig(min_gap, body, location))
             events = []
@@ -173,18 +173,23 @@ def create_app(path=None, *, root_path=""):
             return settings_dir
         return settings_dir / account_id(request)
 
-    def read_preset(request, strategy):
+    def strategy_directory(request, strategy, symbol):
+        directory = preset_directory(request)
+        return directory / symbol if strategy == PAPER_CHAIN else directory
+
+    def read_preset(request, strategy, symbol):
+        market_paths(symbol)
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
         try:
-            return load_settings(preset_directory(request), strategy)
+            return load_settings(strategy_directory(request, strategy, symbol), strategy)
         except (OSError, ValueError) as exc:
             logger.exception("Could not read settings for %s", strategy)
             raise HTTPException(503, "Saved strategy settings unavailable") from exc
 
     @app.get("/research/strategy-settings/{strategy}")
-    def strategy_preset(request: Request, strategy: str):
-        settings = read_preset(request, strategy)
+    def strategy_preset(request: Request, strategy: str, symbol: str = "XAUUSD"):
+        settings = read_preset(request, strategy, symbol)
         headers = {"Cache-Control": "no-store"}
         if account_name(request):
             headers["X-HPR-Profile"] = account_id(request)
@@ -193,16 +198,14 @@ def create_app(path=None, *, root_path=""):
     def validate_preset(strategy, values):
         if strategy not in STRATEGY_FIELDS:
             raise HTTPException(404, "Unknown strategy")
-        if strategy == PAPER_CHAIN:
-            raise HTTPException(422, "Paper Chain has fixed rules")
         if values.model_fields_set - STRATEGY_FIELDS[strategy]:
             raise HTTPException(422, "Settings do not apply to this strategy")
         if not math.isfinite(values.fixed_distance) or values.fixed_distance <= 0:
             raise HTTPException(422, "Stop distance must be positive and finite")
 
     @app.get("/research/strategy-settings/{strategy}/export")
-    def export_strategy_preset(request: Request, strategy: str):
-        settings = read_preset(request, strategy).model_dump(include=STRATEGY_FIELDS[strategy])
+    def export_strategy_preset(request: Request, strategy: str, symbol: str = "XAUUSD"):
+        settings = read_preset(request, strategy, symbol).model_dump(include=STRATEGY_FIELDS[strategy])
         return JSONResponse(
             {"version": 1, "strategy": strategy, "settings": settings},
             headers={"Content-Disposition": f'attachment; filename="hpr-{strategy}.json"',
@@ -220,13 +223,14 @@ def create_app(path=None, *, root_path=""):
         return values.model_dump(include=STRATEGY_FIELDS[strategy])
 
     @app.put("/research/strategy-settings/{strategy}")
-    def update_strategy_preset(request: Request, strategy: str, values: StrategySettings):
+    def update_strategy_preset(request: Request, strategy: str, values: StrategySettings, symbol: str = "XAUUSD"):
+        market_paths(symbol)
         validate_preset(strategy, values)
         profile = request.headers.get("x-hpr-profile")
         if (require_account or profile or account_name(request)) and profile != account_id(request):
             raise HTTPException(409, "Settings belong to a different active session")
         try:
-            save_settings(preset_directory(request), strategy, values)
+            save_settings(strategy_directory(request, strategy, symbol), strategy, values)
         except OSError as exc:
             logger.exception("Could not save settings for %s", strategy)
             raise HTTPException(503, "Could not save strategy settings") from exc
@@ -287,7 +291,7 @@ def create_app(path=None, *, root_path=""):
                     if now-sessions[key][0]>3600: del sessions[key]
                 if len(sessions)>=8: raise ValueError("replay session limit reached")
                 enabled = strategies.split(",")
-                presets = {name:read_preset(request, name) for name in enabled} if use_saved else None
+                presets = {name:read_preset(request, name, symbol) for name in enabled} if use_saved else None
                 replay=Replay(path,start,end,Config(capital,quantity,spread,slippage,commission),
                               SpikeConfig(min_gap,body,location),mode,wait,reward,enabled,sl_buffer,
                               tp_price=tp_price,sl_price=sl_price,pip_size=pip_size,strategy_settings=presets,
@@ -415,7 +419,7 @@ def create_app(path=None, *, root_path=""):
                 raise ValueError("Paper Chain requires Hybrid with covered 10-second samples")
             split_report = use_saved or RANGE_BREAKOUT_STRATEGY in enabled or PAPER_CHAIN in enabled
             for strategy in enabled:
-                preset = read_preset(request, strategy) if use_saved else None
+                preset = read_preset(request, strategy, symbol) if use_saved else None
                 options = dict(legacy_options, pip_size=PIP_SIZES[symbol]) if strategy == PAPER_CHAIN else legacy_options
                 result = run_spike(bars,cfg,detector,strategy,liquidate=not live,samples=samples,
                                    strategy_settings={strategy:preset} if preset is not None else None,

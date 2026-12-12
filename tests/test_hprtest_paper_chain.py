@@ -117,3 +117,42 @@ def test_chain_losses_advance_stage_and_require_fresh_candle():
     ]
     assert result["paper_chain"]["cycle"] == 2
     assert result["paper_chain"]["balance"] == 29_709.55
+
+
+def test_saved_chain_distances_are_account_and_market_specific(markets):
+    headers = {"x-hpr-user": "operator@example.test"}
+    path = "/research/strategy-settings/paper_chain"
+    params = {"symbol": "EURUSD"}
+    response = markets.get(path, headers=headers, params=params)
+    assert response.json()["entry_pips"] == 6
+    headers["x-hpr-profile"] = response.headers["x-hpr-profile"]
+    settings = dict(response.json(), entry_pips=3, tp_pips=2, sl_stage_1=4, sl_step_pips=.5)
+    assert markets.put(path, params=params, headers=headers, json=settings).json() == settings
+    export = markets.get(f"{path}/export", params=params, headers=headers).json()
+    assert export["settings"] == settings
+    assert markets.post(f"{path}/import", json=export).json() == settings
+    assert markets.get(path, headers=headers).json()["entry_pips"] == 6
+    other = {"x-hpr-user": "another@example.test"}
+    assert markets.get(path, headers=other, params=params).json()["entry_pips"] == 6
+
+    args = dict(symbol="EURUSD", strategies="paper_chain", mode="hybrid", use_saved=True,
+                start=START, end=START+300)
+    result = markets.get("/research/run", params=args, headers=headers).json()["results"][0]
+    assert result["strategy_settings"] == settings
+    assert result["trades"][0]["tp"] == 1.1002
+    assert result["trades"][0]["sl"] == 1.0996
+    assert result["trades"][0]["net_profit"] == 33.32
+    state = markets.post("/research/replay", params=args, headers=headers).json()
+    assert state["strategy_settings"]["paper_chain"] == settings
+    key = state["session"]
+    while not state["finished"]:
+        state = markets.post(f"/research/replay/{key}/step",
+                             params={"advance_seconds": 120}, headers=headers).json()
+    assert state["closed_trades"] == result["trades"]
+
+    from hpr.backtest.engine import Candle
+    from hpr.backtest.paper_chain import ChainDetector
+
+    candle = Candle(START, 1.1000, 1.1003, 1.0990, 1.1003)
+    assert ChainDetector(.0001, 3).on_bar(candle)
+    assert ChainDetector(.0001, 6).on_bar(candle) is None

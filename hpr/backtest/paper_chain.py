@@ -5,7 +5,6 @@ from decimal import Decimal
 PAPER_CHAIN = "paper_chain"
 PIP_SIZES = {"XAUUSD": .01, "EURUSD": .0001}
 TARGETS = tuple(map(Decimal, ("16.66", "30.66", "43.50")))
-STOPS = tuple(map(Decimal, ("5", "2.5", "3")))
 
 
 @dataclass(frozen=True)
@@ -21,19 +20,24 @@ class ChainSignal:
 
 
 class ChainDetector:
-    def __init__(self, pip_size):
+    def __init__(self, pip_size, entry_pips):
         self.pip = Decimal(str(pip_size))
+        self.minimum_body = self.pip * Decimal(str(entry_pips))
 
     def on_bar(self, bar):
         body = Decimal(str(bar.close)) - Decimal(str(bar.open))
-        if abs(body) >= 6 * self.pip:
+        if abs(body) >= self.minimum_body:
             return ChainSignal("bull" if body > 0 else "bear", bar.time, bar.time + 60,
                                min(bar.open, bar.close), max(bar.open, bar.close), float(abs(body)))
 
 
 class PaperChain:
-    def __init__(self, pip_size):
-        self.detector = ChainDetector(pip_size)
+    def __init__(self, pip_size, settings):
+        self.detector = ChainDetector(pip_size, settings.entry_pips)
+        self.tp_pips = Decimal(str(settings.tp_pips))
+        self.stops = tuple(Decimal(str(value)) for value in
+                           (settings.sl_stage_1, settings.sl_stage_2, settings.sl_stage_3))
+        self.sl_step = Decimal(str(settings.sl_step_pips))
         self.pip = self.detector.pip
         self.cycle = self.stage = self.step = 1
         self.last_minute = self.signal_after = None
@@ -66,9 +70,9 @@ class PaperChain:
 
     def enter(self, replay, order, stamp, price):
         direction = order["direction"]
-        stop = STOPS[self.stage - 1] + self.step - 1
+        stop = self.stops[self.stage - 1] + (self.step - 1) * self.sl_step
         levels = dict(sl=float(price - direction * stop * self.pip),
-                      tp=float(price + direction * self.pip))
+                      tp=float(price + direction * self.tp_pips * self.pip))
         order.update(levels, cycle=self.cycle, stage=self.stage, step=self.step)
         replay.open_trade(PAPER_CHAIN, order, stamp, float(price), evidence="sample_10s")
         replay.positions[PAPER_CHAIN]["quantity"] = float(TARGETS[self.stage - 1] / self.pip)

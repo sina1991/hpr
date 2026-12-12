@@ -17,7 +17,7 @@ DETECTION_FIELDS = frozenset({"min_gap", "body", "location"})
 EXECUTION_FIELDS = frozenset({"capital", "quantity", "spread", "slippage", "commission"})
 COMMON_FIELDS = DETECTION_FIELDS | EXECUTION_FIELDS | {"reward", "tp_price"}
 STRATEGY_FIELDS = {
-    PAPER_CHAIN: frozenset(),
+    PAPER_CHAIN: frozenset({"entry_pips", "tp_pips", "sl_stage_1", "sl_stage_2", "sl_stage_3", "sl_step_pips"}),
     "immediate": COMMON_FIELDS | {"sl_price", "sl_buffer"},
     "pullback": COMMON_FIELDS | {"sl_price", "sl_buffer", "wait"},
     FIXED_STOP_STRATEGY: COMMON_FIELDS | {"pip_size", "stop_pips"},
@@ -27,6 +27,13 @@ STRATEGY_FIELDS = {
 
 class StrategySettings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+
+    entry_pips: float = Field(6, gt=0)
+    tp_pips: float = Field(1, gt=0)
+    sl_stage_1: float = Field(5, gt=0)
+    sl_stage_2: float = Field(2.5, gt=0)
+    sl_stage_3: float = Field(3, gt=0)
+    sl_step_pips: float = Field(1, ge=0)
 
     range_bars: int = Field(6, ge=2, le=120)
     min_gap: float = Field(0, ge=0)
