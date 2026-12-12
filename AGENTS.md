@@ -74,3 +74,7 @@ git diff --check
 ## Batch Research ۴ و ۵
 
 [پیش‌نمایش و تأیید](docs/research-pipeline/BATCH-STAGE-04-HANDOFF.md) و [اجرا و بازیابی](docs/research-pipeline/BATCH-STAGE-05-HANDOFF.md) برای Grid روی Training با ۱۵۴ شناسه در Strategy Configuration. گردش کامل تکی فقط Range Breakout است. مقایسه گروه‌ها در مرحله ۶ باقی است.
+
+## Batch Research ۶ و ۷
+
+[گزارش جفتی OOS](docs/research-pipeline/BATCH-STAGE-06-HANDOFF.md) و [پذیرش و وظایف](docs/research-pipeline/BATCH-STAGE-07-HANDOFF.md). انتخاب جفت‌ها قبل از خواندن OOS ثبت می‌شود.

@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from math import prod
 from .store import canonical, digest, PipelineError
 from .catalog import catalog
+from .batch_report import nominate, validate
 from .execution import instrument, date_bound, parse_research, partition_quality
 from ..strategy_settings import StrategySettings, STRATEGY_FIELDS
 from ..backtest import optimization as opt
@@ -268,6 +269,9 @@ class Batches:
                 "CREATE TABLE IF NOT EXISTS batch_results(job,id,idx,result,error,PRIMARY KEY(job,id,idx))"
             )
             db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_reports(job,id,selection,report,PRIMARY KEY(job,id))"
+            )
+            db.execute(
                 "UPDATE batches SET status='paused' WHERE status IN ('running','pausing')"
             )
 
@@ -285,7 +289,51 @@ class Batches:
         ][0]
         return data, bars
 
+    def report(self, user, job, bid, action):
+        check(isinstance(bid, str), "Invalid batch reference")
+        with self.store.tx() as db:
+            self.store._job(db, user, job)
+            batch = db.execute(
+                "SELECT manifest,status FROM batches WHERE job=? AND id=?", (job, bid)
+            ).fetchone()
+            check(batch and batch["status"] == "completed", "Complete Training first")
+            manifest = json.loads(batch["manifest"])
+            check(
+                digest(manifest) == bid and manifest["engine"] == ENGINE,
+                "Manifest or engine changed",
+            )
+            row = db.execute(
+                "SELECT selection,report FROM batch_reports WHERE job=? AND id=?",
+                (job, bid),
+            ).fetchone()
+            if row is None:
+                check(action == "report_nominate", "Freeze nominations first")
+                frozen = nominate(db, job, bid, manifest)
+                db.execute(
+                    "INSERT INTO batch_reports VALUES(?,?,?,NULL)",
+                    (job, bid, canonical(frozen)),
+                )
+                self.store.record(db, job, user, "batch_oos_nominated", bid)
+                return {"selection": frozen, "report": None}
+            frozen = json.loads(row["selection"])
+            if row["report"] or action != "report_validate":
+                return {
+                    "selection": frozen,
+                    "report": json.loads(row["report"]) if row["report"] else None,
+                }
+        data = self.store.incoming(user, job, "strategy_configuration")[0]["payload"]
+        report = validate(self.root, job, data, manifest, frozen, evaluate, scenario)
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE batch_reports SET report=? WHERE job=? AND id=? AND report IS NULL",
+                (canonical(report), job, bid),
+            )
+        return {"selection": frozen, "report": report}
+
     def action(self, user, job, a, b):
+        if a in ("report_nominate", "report_validate", "report_status"):
+            return self.report(user, job, b.get("id"), a)
+
         if a == "preview":
             data, bars = self.data(user, job)
             rows = {

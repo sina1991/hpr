@@ -112,3 +112,24 @@ def test_batch(version_env, monkeypatch):
     )
     assert pair["manifest"]["total"] == 3168
     assert experiment_id(pair["manifest"], 0) == experiment_id(big["manifest"], 0)
+
+    obj = send(
+        "preview",
+        grids={"failed_breakout": {"reward": [1, 2]}},
+        trend={"methods": ["A", "D"], "periods": [50], "slopes": [3]},
+    )
+    bid = obj["id"]
+    send("approve", id=bid)
+
+    def training_metrics(m, bars, i):
+        return {"trades": 1, "net_profit": [0, 3, 1, 7][i]}
+
+    monkeypatch.setattr(module, "evaluate", training_metrics)
+    send("start", id=bid)
+    freeze = send("report_nominate", id=bid)
+    assert freeze["selection"]["pairs"][0]["indices"] == [2, 3]
+    assert freeze["report"] is None
+    monkeypatch.setattr(module, "evaluate", original)
+    result = send("report_validate", id=bid)
+    assert result["report"]["rows"][0]["status"] == "evaluated"
+    assert result == send("report_status", id=bid)

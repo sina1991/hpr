@@ -330,6 +330,12 @@ function setupBatch(job,rows,families,defaults){
    if(d.status==="pending")button("تأیید همین برنامه","approve");
    if(["approved","paused"].includes(d.status))button("اجرا / ادامه","start");
    if(d.status==="running")button("توقف موقت","pause");
+   if(d.status==="completed"){
+    const report=el("section","");
+    const show=el("button","گزارش مقایسه OOS");
+    show.onclick=()=>loadBatchReport(path,d.id,report,"report_status");
+    output.append(show,report);
+   }
    if(offset)button("قبلی","status",offset-50);
    if(offset+50<d.done)button("بعدی","status",offset+50);
    for(const row of d.results){
@@ -344,4 +350,48 @@ function setupBatch(job,rows,families,defaults){
  $("bpreview").onclick=()=>act("preview");
  history.onchange=()=>{if(history.value)act("status",history.value)};
  refresh().catch(e=>output.textContent=e.message);
+}
+
+async function loadBatchReport(path,id,target,action){
+ target.textContent="در حال دریافت گزارش…";
+ try{
+  const {selection,report}=await api(path+action,{id});
+  target.replaceChildren();
+  if(report){
+   const family=el("select","");
+   family.append(new Option("همه خانواده‌ها",""),...[...new Set(report.rows.map(r=>r.family))].map(f=>new Option(f,f)));
+   const list=el("div","");
+   family.onchange=()=>{
+    list.replaceChildren();
+    const rows=report.rows.filter(r=>!family.value||r.family===family.value);
+    rows.sort((a,b)=>(b.delta?.net_profit??-Infinity)-(a.delta?.net_profit??-Infinity));
+    for(const row of rows){
+     const details=el("details","");
+     const value=row.status==="evaluated"?"تغییر سود خالص "+row.delta.net_profit.toFixed(2):row.status;
+     details.append(el("summary",row.strategy+" · "+value),el("pre",JSON.stringify(row,null,2)));
+     list.append(details);
+    }
+   };
+   const save=el("button","دریافت گزارش JSON");
+   save.onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify({selection,report},null,2)],{type:"application/json"}));
+    const a=el("a","");a.href=url;a.download="hpr-oos-"+id.slice(0,12)+".json";a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+   };
+   target.append(el("p","رتبه‌بندی نمایشی بر اساس تغییر سود خالص OOS پس از قفل انتخاب در Training"),family,save,list);
+   family.onchange();
+  }else{
+   target.append(el("p",selection.pairs.filter(p=>p.indices).length+" جفت از Training قفل شد."));
+   const run=el("button","اجرای جفت‌های قفل‌شده روی OOS");
+   run.onclick=()=>loadBatchReport(path,id,target,"report_validate");
+   target.append(run);
+  }
+ }catch(e){
+  target.textContent=e.message;
+  if(action==="report_status"){
+   const freeze=el("button","انتخاب و قفل جفت‌ها از Training");
+   freeze.onclick=()=>loadBatchReport(path,id,target,"report_nominate");
+   target.append(freeze);
+  }
+ }
 }

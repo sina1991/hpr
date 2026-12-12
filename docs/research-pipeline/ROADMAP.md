@@ -20,3 +20,5 @@
 ## Batch Research ۴ و ۵
 
 [پیش‌نمایش و تأیید](BATCH-STAGE-04-HANDOFF.md) و [اجرا و بازیابی](BATCH-STAGE-05-HANDOFF.md) برای Grid روی Training با ۱۵۴ شناسه در Strategy Configuration. گردش کامل تکی فقط Range Breakout است. مقایسه گروه‌ها در مرحله ۶ باقی است.
+
+[گزارش مقایسه OOS](BATCH-STAGE-06-HANDOFF.md) و [آزمون و وظایف ایجنت‌ها](BATCH-STAGE-07-HANDOFF.md).
