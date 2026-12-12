@@ -20,8 +20,8 @@ if [[ -f $unit ]] && ! grep -Fxq 'Description=HPR Test EURUSD paper replay' "$un
     printf 'An unmanaged hpr-eurusd-test.service already exists.\n' >&2
     exit 1
 fi
-if ! systemctl is-active --quiet hpr-eurusd-test.service && [[ -n $(ss -H -ltn 'sport = :8769') ]]; then
-    printf 'Port 8769 is already in use.\n' >&2
+if ! systemctl is-active --quiet hpr-eurusd-test.service && [[ -n $(ss -H -ltn 'sport = :8779') ]]; then
+    printf 'Port 8779 is already in use.\n' >&2
     exit 1
 fi
 install -d -m 0700 /var/lib/hpr-eurusd-test
@@ -56,7 +56,7 @@ systemctl daemon-reload
 systemctl enable hpr-eurusd-test.service
 systemctl restart hpr-eurusd-test.service
 for attempt in {1..20}; do
-    if curl -fsS --max-time 2 http://127.0.0.1:8769/research/status; then
+    if curl -fsS --max-time 2 http://127.0.0.1:8779/research/status; then
         exit 0
     fi
     sleep 1

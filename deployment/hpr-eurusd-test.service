@@ -11,7 +11,7 @@ Environment=HPR_REQUIRE_ACCOUNT=1
 Environment=HPR_EURUSD_CHAIN=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/hpr-eurusd-test.env
-ExecStart=/opt/hpr-eurusd-test/.venv/bin/python -m hpr dashboard --port 8769 --root-path /hpr-eurusd-test
+ExecStart=/opt/hpr-eurusd-test/.venv/bin/python -m hpr dashboard --port 8779 --root-path /hpr-eurusd-test
 StateDirectory=hpr-eurusd-test
 StateDirectoryMode=0700
 Restart=on-failure

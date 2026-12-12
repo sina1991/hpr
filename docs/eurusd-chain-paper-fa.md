@@ -1,6 +1,6 @@
 # نصب HPR Test EURUSD
 
-از شاخهٔ آزمایشی `feat/eurusd-chain-paper` در مخزن‌های HPR و login استفاده کنید. این اسلات روی `127.0.0.1:8769` و پشت درگاه در `/hpr-eurusd-test/` اجرا می‌شود. نصب‌کنندهٔ HPR فقط سرویس این اسلات را فعال یا بازنشانی می‌کند. مسیر SQLite ورودی باید متعلق به Collector EURUSD باشد.
+از شاخهٔ آزمایشی `feat/eurusd-chain-paper` در مخزن‌های HPR و login استفاده کنید. این اسلات روی `127.0.0.1:8779` و پشت درگاه در `/hpr-eurusd-test/` اجرا می‌شود. نصب‌کنندهٔ HPR فقط سرویس این اسلات را فعال یا بازنشانی می‌کند. مسیر SQLite ورودی باید متعلق به Collector EURUSD باشد.
 
 ## اسلات آزمایشی
 
@@ -22,12 +22,12 @@ systemctl cat hpr-eurousd@collect.service | rg 'Environment|ExecStart'
 clear
 bash /opt/hpr-eurusd-test/scripts/install-hpr-eurusd-test.sh /path/to/eurusd.sqlite3
 systemctl is-active hpr-eurusd-test.service
-curl -fsS http://127.0.0.1:8769/research/status
+curl -fsS http://127.0.0.1:8779/research/status
 ```
 
 ## ثبت در Projects
 
-دستور زیر از نصب موجود درگاه ورود و همان دامنه و حساب اپراتور استفاده می‌کند. پیش از اجرا، بررسی کنید که نسخهٔ درگاه نصب‌شده برای مسیرهای موجود با شاخهٔ login سازگار است.
+دستور زیر با همان دامنه و حساب اپراتور، مسیر جدید را به پیکربندی موجود Nginx اضافه می‌کند و لینک اسلات را به فهرست موجود Projects می‌افزاید. پس از اعتبارسنجی، فقط Nginx بازخوانی می‌شود.
 
 ```bash
 clear
