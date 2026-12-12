@@ -1,0 +1,9 @@
+symbol,strategy,method,trades,sensitivity,cost,walk_forward,monte_carlo,passed
+XAUUSD,failed_breakout,D,61,True,False,True,False,False
+XAUUSD,inside_bar_breakout,A,409,False,False,False,False,False
+XAUUSD,inside_bar_breakout,D,321,False,False,False,False,False
+XAUUSD,failed_breakout,A,399,False,False,False,False,False
+EURUSD,failed_breakout,D,55,False,False,False,False,False
+EURUSD,failed_breakout,A,263,False,False,True,False,False
+EURUSD,inside_bar_breakout,A,308,False,False,False,False,False
+EURUSD,inside_bar_breakout,D,246,False,False,False,False,False

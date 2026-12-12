@@ -78,3 +78,6 @@ git diff --check
 ## Batch Research ۶ و ۷
 
 [گزارش جفتی OOS](docs/research-pipeline/BATCH-STAGE-06-HANDOFF.md) و [پذیرش و وظایف](docs/research-pipeline/BATCH-STAGE-07-HANDOFF.md). انتخاب جفت‌ها قبل از خواندن OOS ثبت می‌شود.
+
+## ایجنت پژوهش دسته‌ای
+مسیر اجرای خودکار، ارزیابی پایداری، Paper روزانه و بازیابی در [راهنما](docs/research-pipeline/STRATEGY-TEST-AGENT.md) ثبت شده است. آزمون‌های tests/test_batches.py و tests/browser_dataset_versions.py را با دادهٔ آزمایشی اجرا کنید.

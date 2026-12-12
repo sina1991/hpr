@@ -232,7 +232,7 @@ def experiment_id(m, index):
     return digest([common, key, defaults | parameters, trend, size])
 
 
-def evaluate(m, bars, index):
+def evaluate(m, bars, index, *, detail=False):
     key, p, r, size = scenario(m, index)
     if key == RANGE:
         c = opt.OptimizationConfig(
@@ -245,7 +245,8 @@ def evaluate(m, bars, index):
         s = next(c.scenarios())
         s.update(size, trend=r)
         signals = opt.qualify(opt.candidates(bars, s["range_bars"], c.pip_size), c, s)
-        return opt.evaluate(bars, c, s, signals)["metrics"]
+        result = opt.evaluate(bars, c, s, signals, detail=detail)
+        return result if detail else result["metrics"]
     s = StrategySettings(**m["execution"], **p)
     trend = False
     if r["method"] != "A":
@@ -273,7 +274,8 @@ def evaluate(m, bars, index):
             c, size, balance, entry, order["sl"], order["direction"]
         ),
     )
-    return dict(out["metrics"], trend_rejected=out["data"].get("trend_rejected", 0))
+    out["metrics"]["trend_rejected"] = out["data"].get("trend_rejected", 0)
+    return out if detail else out["metrics"]
 
 
 def indices(start, total):
@@ -283,11 +285,69 @@ def indices(start, total):
         start = end
 
 
+def _initialize_worker(manifest, bars):
+    global _worker_inputs
+    _worker_inputs = (manifest, bars)
+
+
+def _calculate(index):
+    try:
+        return canonical(evaluate(*_worker_inputs, index)), None
+    except Exception as exc:
+        return "null", str(exc)[:500] or type(exc).__name__
+
+
+def ordered_results(m, bars, start):
+    """Bound outstanding work and commit only consecutive results."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    workers = min(
+        max(1, int(os.getenv("HPR_SCENARIO_PROCESSES", "1"))), 8, os.cpu_count() or 1
+    )
+    if workers == 1 or m["total"] - start < 2:
+        for i in indices(start, m["total"]):
+            try:
+                result = canonical(evaluate(m, bars, i)), None
+            except Exception as exc:
+                result = "null", str(exc)[:500] or type(exc).__name__
+            yield i, result
+        return
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        mp_context=get_context("spawn"),
+        initializer=_initialize_worker,
+        initargs=(m, bars),
+    ) as pool:
+        for first in range(start, m["total"], workers):
+            pending = [
+                (i, pool.submit(_calculate, i))
+                for i in range(first, min(first + workers, m["total"]))
+            ]
+            for i, future in pending:
+                yield i, future.result()
+
+
 class Batches:
-    def __init__(self, root, store, final_validation=None):
+    def __init__(self, root, store, final_validation=None, paper=None):
+        self.paper = paper
         self.root, self.store = root, store
         self.final_validation = final_validation
         with store.tx() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_checks(job,id,idx,report,PRIMARY KEY(job,id,idx))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_agents(job,id,status,error,PRIMARY KEY(job,id))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_days(job,id,day,candles,PRIMARY KEY(job,id,day))"
+            )
+            db.execute(
+                "UPDATE batch_agents SET status=? WHERE status='running'",
+                ("recovering" if paper else "paused",),
+            )
+
             db.execute(
                 "CREATE TABLE IF NOT EXISTS batches(job,id,manifest,actor,created,status,done,failed,error,PRIMARY KEY(job,id))"
             )
@@ -298,7 +358,8 @@ class Batches:
                 "CREATE TABLE IF NOT EXISTS batch_reports(job,id,selection,report,PRIMARY KEY(job,id))"
             )
             db.execute(
-                "UPDATE batches SET status='paused' WHERE status IN ('running','pausing')"
+                "UPDATE batches SET status=CASE WHEN status='pausing' THEN 'paused' ELSE ? END WHERE status IN ('running','pausing')",
+                ("recovering" if paper else "paused",),
             )
 
     def data(self, user, job):
@@ -399,7 +460,43 @@ class Batches:
                 skipped=manifest.get("skipped", {}),
             )
 
+    def investigate(self, user, job, bid):
+        from .batch_agent import run_research
+
+        try:
+            run_research(self, user, job, bid)
+            status, error = "completed", None
+        except Exception as exc:
+            logging.exception("Research interrupted")
+            status, error = "paused", str(exc)[:500]
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE batch_agents SET status=?,error=? WHERE job=? AND id=?",
+                (status, error, job, bid),
+            )
+
     def action(self, user, job, a, b):
+        if a in ("agent_start", "agent_report", "agent_forward"):
+            from .batch_agent import summary, forward
+
+            bid = b.get("id")
+            check(isinstance(bid, str), "Invalid batch")
+            if a == "agent_start":
+                with self.store.tx() as db:
+                    self.store._job(db, user, job)
+                    row = db.execute(
+                        "SELECT status FROM batches WHERE job=? AND id=?", (job, bid)
+                    ).fetchone()
+                    check(row and row[0] == "completed", "Complete Training first")
+                    changed = db.execute(
+                        "INSERT INTO batch_agents VALUES(?,?,'running',NULL) ON CONFLICT(job,id) DO UPDATE SET status='running',error=NULL WHERE status='paused'",
+                        (job, bid),
+                    ).rowcount
+                if changed:
+                    POOL.submit(self.investigate, user, job, bid)
+            if a == "agent_forward":
+                return forward(self, user, job, bid, b)
+            return summary(self, user, job, bid)
         if a == "coverage_report":
             return self.coverage_report(user, job, b.get("id"))
         if a in ("holdout_validate", "holdout_status"):
@@ -456,6 +553,21 @@ class Batches:
             check(
                 digest(m) == bid and m["engine"] == ENGINE, "Manifest or engine changed"
             )
+            if a == "auto_start":
+                check(
+                    row["status"] in ("approved", "paused"),
+                    "Approve batch before starting",
+                )
+                check(
+                    len(m["variants"]) > 1
+                    and any(v["method"] == "A" for v in m["variants"]),
+                    "Select A and a trend method",
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO batch_agents VALUES(?,?,'queued',NULL)",
+                    (job, bid),
+                )
+                a = "start"
             if a in ("approve", "start", "pause"):
                 old, new = {
                     "approve": (("pending",), "approved"),
@@ -497,32 +609,30 @@ class Batches:
                 and data["quality_plan"] == m["validation"],
                 "Snapshot changed",
             )
-            for i in indices(start, m["total"]):
+            for i, (v, e) in ordered_results(m, bars, start):
                 with self.store.tx() as db:
                     state = db.execute(
                         "SELECT status FROM batches WHERE job=? AND id=?", (job, bid)
                     ).fetchone()[0]
-                    if state == "pausing":
-                        db.execute(
-                            "UPDATE batches SET status='paused' WHERE job=? AND id=?",
-                            (job, bid),
-                        )
+                    if state not in ("running", "pausing"):
                         return
-                    if state != "running":
-                        return
-                try:
-                    v, e = canonical(evaluate(m, bars, i)), None
-                except Exception as exc:
-                    v, e = "null", str(exc)[:500] or type(exc).__name__
-                with self.store.tx() as db:
                     db.execute(
                         "INSERT INTO batch_results VALUES(?,?,?,?,?)",
                         (job, bid, i, v, e),
                     )
                     db.execute(
-                        "UPDATE batches SET done=done+1,failed=failed+?,status=CASE WHEN ?=done+1 THEN 'completed' ELSE status END WHERE job=? AND id=?",
+                        "UPDATE batches SET done=done+1,failed=failed+?,status=CASE WHEN ?=done+1 THEN 'completed' WHEN status='pausing' THEN 'paused' ELSE status END WHERE job=? AND id=?",
                         (int(e is not None), m["total"], job, bid),
                     )
+                    if state == "pausing":
+                        return
+            with self.store.tx() as db:
+                queued = db.execute(
+                    "UPDATE batch_agents SET status='running' WHERE job=? AND id=? AND status='queued'",
+                    (job, bid),
+                ).rowcount
+            if queued:
+                self.investigate(user, job, bid)
         except Exception as exc:
             logging.exception("Batch interrupted")
             with self.store.tx() as db:

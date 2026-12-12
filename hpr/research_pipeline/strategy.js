@@ -334,12 +334,17 @@ function setupBatch(job,rows,families,defaults){
    function button(title,a,n=0){const b=el("button",title);b.onclick=()=>act(a,d.id,n);output.append(b)}
    if(d.status==="pending")button("تأیید همین برنامه","approve");
    if(["approved","paused"].includes(d.status))button("اجرا / ادامه","start");
+   if(["approved","paused"].includes(d.status)&&m.variants.length>1&&m.variants.some(v=>v.method==="A"))button("اجرای خودکار تا پایان پایداری","auto_start");
    if(d.status==="running")button("توقف موقت","pause");
    if(d.status==="completed"){
     const report=el("section","");
     const show=el("button","گزارش مقایسه OOS");
     show.onclick=()=>loadBatchReport(path,d.id,report,"report_status");
     output.append(show,report);
+    const agentButton=el("button","ایجنت پژوهش و گزارش جامع");
+    const agentPanel=el("section","");
+    agentButton.onclick=()=>researchAgent(path,d.id,agentPanel,"agent_report");
+    output.append(agentButton,agentPanel);
    }
    if(m.suite){
     output.append(el("p",m.requested_strategies+" شناسه · "+Object.keys(m.skipped).length+" ناسازگار با داده"));
@@ -433,4 +438,57 @@ async function loadBatchReport(path,id,target,action){
    target.append(freeze);
   }
  }
+}
+
+async function researchAgent(path,id,panel,action){
+ panel.textContent="در حال بررسی پژوهش…";
+ try{
+  const result=await api(path+action,{id});
+  if(!panel.isConnected)return;
+  const state=result.agent?.status;
+  panel.replaceChildren(el("h3","پایداری و رتبه‌بندی"));
+  const run=el("button","قفل جفت‌ها، ارزیابی OOS و اجرای چهار آزمون پایداری");
+  run.onclick=()=>researchAgent(path,id,panel,"agent_start");
+  if(!state||state==="paused")panel.append(run);
+  if(result.agent?.error)panel.append(el("p",result.agent.error));
+  if(state==="running"){
+   panel.append(el("p","در حال ارزیابی · "+result.ranking.length+" سناریو بررسی شد"));
+   setTimeout(()=>{if(panel.isConnected)researchAgent(path,id,panel,"agent_report")},4000);
+  }
+  if(state==="completed"&&!result.ranking.length)panel.append(el("p","جفت قابل ارزیابی پیدا نشد. گزارش OOS را بررسی کنید."));
+  panel.append(el("p","ترتیب بر اساس عبور از آزمون‌ها، افت سرمایه کمتر و سود خالص بیشتر در OOS"));
+  for(const entry of result.ranking){
+   const row=el("details","");
+   const title=entry.family+" · "+entry.strategy+" · #"+entry.index+" · "+(entry.passed?"پایدار":"عبور نکرد")+" · "+entry.baseline.trades+" معامله";
+   row.append(el("summary",title),el("pre",JSON.stringify(entry,null,2)));
+   panel.append(row);
+  }
+  if(result.holdout?.metrics?.trades){
+   const mode=el("select","");
+   mode.append(new Option("آینده از فردای UTC","prospective"),new Option("بازپخش روزهای گذشته","replay"));
+   const start=el("input",""),end=el("input","");
+   start.type=end.type="date";
+   const button=el("button",result.paper?"به‌روزرسانی Paper":"قفل بازه و شروع شبیه‌سازی Paper");
+   const msg=el("p","");
+   if(!result.paper)panel.append(mode,el("label","شروع UTC"),start,el("label","پایان غیرشامل UTC"),end);
+   button.onclick=async()=>{
+    button.disabled=true;
+    try{
+     await api(path+"agent_forward",{id,settings:{mode:mode.value,start:start.value,end_exclusive:end.value,confirm_paper:true}});
+     await researchAgent(path,id,panel,"agent_report");
+    }catch(error){msg.textContent=error.message;button.disabled=false}
+   };
+   panel.append(button,msg);
+   if(result.paper)panel.append(el("pre",JSON.stringify(result.paper,null,2)));
+  }
+  const download=el("button","دریافت گزارش جامع JSON");
+  download.onclick=()=>{
+   const a=el("a","");
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
+   a.download="hpr-research-"+id.slice(0,12)+".json";
+   a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  panel.append(download);
+ }catch(error){panel.textContent=error.message}
 }

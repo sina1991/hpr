@@ -120,6 +120,8 @@ def main():
                 page.locator("#bout button").first.click(timeout=8000)
                 page.get_by_text("اجرا / ادامه",exact=True).click()
                 page.locator("#bout strong").filter(has_text="completed").wait_for(timeout=15000)
+                page.get_by_role("button",name="ایجنت پژوهش و گزارش جامع").click()
+                page.get_by_text("پایداری و رتبه‌بندی",exact=True).wait_for()
                 page.get_by_role("button",name="گزارش مقایسه OOS").click()
                 page.get_by_role("button",name="انتخاب و قفل جفت‌ها از Training").click()
                 page.locator("#bout section").get_by_text("Select group A",exact=False).wait_for()

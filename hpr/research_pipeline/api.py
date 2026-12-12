@@ -270,7 +270,9 @@ def register(app, root, account, render_page, histories):
 
 
     from .batch import Batches
-    batches = Batches(root, store, final_validation)
+    from .batch_agent import install_recovery
+    batches = Batches(root, store, final_validation, paper)
+    install_recovery(app, batches)
 
     @app.post(prefix + "/api/jobs/{job}/batch/{action}")
     def batch_action(job: str, action: str, body: dict, request: Request):

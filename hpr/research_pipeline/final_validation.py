@@ -59,6 +59,7 @@ class FinalValidation:
                 run_id TEXT PRIMARY KEY REFERENCES runs(id),owner TEXT NOT NULL,job_id TEXT NOT NULL REFERENCES jobs(id),
                 symbol TEXT NOT NULL,start_utc INTEGER NOT NULL,end_exclusive_utc INTEGER NOT NULL,
                 snapshot_sha256 TEXT NOT NULL,created_at INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS batch_forward(job,id,owner,symbol,start_utc,end_exclusive_utc,settings,report,PRIMARY KEY(job,id))""")
             db.execute("""CREATE TABLE IF NOT EXISTS batch_holdout(
                 job_id TEXT PRIMARY KEY REFERENCES jobs(id), batch TEXT NOT NULL, owner TEXT NOT NULL,
                 symbol TEXT NOT NULL, start_utc INTEGER NOT NULL, end_exclusive_utc INTEGER NOT NULL,
@@ -95,6 +96,8 @@ class FinalValidation:
     def conflict(self,db,owner,dataset,hold,exclude_run=None):
         """Conservative owner-wide ledger; never expose another job's content."""
         a,b=self.bounds(hold);symbol=dataset["payload"]["symbol"]
+        if db.execute("SELECT 1 FROM batch_forward WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?",(owner,self.store.shared,symbol,b,a)).fetchone():
+            return "holdout_overlaps_batch_paper"
         if db.execute("""SELECT 1 FROM batch_holdout WHERE (owner=? OR ?)
                        AND (snapshot_sha256=? OR (symbol=? AND start_utc<? AND end_exclusive_utc>?))""",
                        (owner,self.store.shared,hold["sha256"],symbol,b,a)).fetchone():

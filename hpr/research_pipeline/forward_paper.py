@@ -187,6 +187,8 @@ class ForwardPaper:
         return r
 
     def conflict(self,db,owner,symbol,a,b,exclude=None):
+        if db.execute("SELECT 1 FROM batch_forward WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?",(owner,self.store.shared,symbol,b,a)).fetchone():
+            return "Paper period overlaps batch Paper"
         if db.execute("""SELECT 1 FROM paper_claims WHERE (owner=? OR ?) AND symbol=? AND run_id!=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,exclude or "",b,a)).fetchone():return "Paper period already claimed by this account"
         if db.execute("""SELECT 1 FROM batch_holdout WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,b,a)).fetchone():return "Paper period overlaps a prior batch Holdout"
         if db.execute("""SELECT 1 FROM holdout_claims WHERE (owner=? OR ?) AND symbol=? AND start_utc<? AND end_exclusive_utc>?""",(owner,self.store.shared,symbol,b,a)).fetchone():return "Paper period overlaps a prior Holdout"

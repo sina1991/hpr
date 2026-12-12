@@ -159,11 +159,57 @@ def test_batch(version_env, monkeypatch):
         == 409
     )
     assert not calls
+    monkeypatch.setattr(holdout, "evaluate", oos_metrics)
     result = send("holdout_validate", id=bid, index=3, confirm_unseen=True)
     assert result["scope"] == "Holdout" and result["metrics"] is not None
     assert send("holdout_status", id=bid)["report"] == result
     assert send("holdout_validate", id=bid, index=3, confirm_unseen=True) == result
     assert len(calls) == 1
+
+    from hpr.research_pipeline import batch_agent
+
+    def detail(manifest, bars, index, **kwargs):
+        result = original(manifest, bars, index, **kwargs)
+        if kwargs.get("detail"):
+            result["metrics"]["trades"] = 1
+        return result
+
+    monkeypatch.setattr(batch_agent, "evaluate", detail)
+    report = send("agent_start", id=bid)
+    assert report["agent"]["status"] == "completed", report["agent"]
+    assert len(report["ranking"]) == 2
+    assert set(report["ranking"][0]["tests"]) == {
+        "cost",
+        "monte_carlo",
+        "sensitivity",
+        "walk_forward",
+    }
+    from datetime import datetime, timezone
+
+    def fetch(p, s, day, progress):
+        stamp = int(
+            datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp()
+        )
+        return [
+            (stamp + j * 60, 2000.0, 2001.0, 1999.0, 2000.5, None, 0)
+            for j in range(1440)
+        ], "cache"
+
+    monkeypatch.setattr(app.state.forward_paper, "acquire", fetch)
+    monkeypatch.setattr(batch_agent, "evaluate", original)
+    forward = send(
+        "agent_forward",
+        id=bid,
+        settings=dict(
+            start="2024-03-04",
+            end_exclusive="2024-03-09",
+            mode="replay",
+            confirm_paper=True,
+        ),
+    )
+    assert forward["status"] == "completed", forward
+    assert send("agent_report", id=bid)["paper"] == forward
+    assert send("agent_forward", id=bid) == forward
 
     suite = send("preview", suite="coverage")
     manifest = suite["manifest"]
@@ -181,3 +227,34 @@ def test_batch(version_env, monkeypatch):
     report = send("coverage_report", id=suite["id"])
     assert report["status"] == "completed"
     assert all(row["done"] == 1 and not row["errors"] for row in report["rows"])
+
+
+def test_auto_research(version_env, monkeypatch):
+    root, app, client, manager, new_job, propose, version, package = version_env
+    activate(client, version)
+    job = new_job()
+    _, stage = wait(client, job, bind(client, job, version).json()["run"]["id"])
+    app.state.research_pipeline.send(
+        OWNER, job, stage["outgoing"][0]["id"], "strategy_configuration"
+    )
+
+    def submit(action, **body):
+        response = client.post(
+            f"{API}/jobs/{job}/batch/{action}", json=body, headers=HEADERS
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    monkeypatch.setattr(POOL, "submit", lambda f, *a: f(*a))
+    plan = submit(
+        "preview",
+        grids={"failed_breakout": {}},
+        trend=dict(methods=["A", "D"], periods=[5], slopes=[1]),
+    )
+    bid = plan["id"]
+    submit("approve", id=bid)
+    submit("auto_start", id=bid)
+    report = submit("agent_report", id=bid)
+    assert report["agent"]["status"] == "completed"
+    assert report["oos"]["rows"][0]["status"] == "no_training_pair"
+    assert report["holdout"] is None
